@@ -9,6 +9,7 @@ import com.gtog.event.domain.model.IncompatibleEventScheduleException;
 import com.gtog.event.domain.model.InvalidCandidateDateCountException;
 import com.gtog.event.domain.model.MissingCandidateDateException;
 import com.gtog.event.domain.model.DatePollSchedule;
+import com.gtog.event.domain.model.FixedDateSchedule;
 
 import com.gtog.event.domain.model.Event;
 import com.gtog.event.domain.model.EventType;
@@ -37,8 +38,8 @@ public class EventMapper {
 				event.getHostId(),
 				event.getTitle(),
 				event.getDescription(),
-				event.getStartsAt(),
-				event.getEndsAt(),
+				null,
+				null,
 				event.getTimeZone(),
 				event.getModality().name(),
 				event.getStatus().name(),
@@ -52,7 +53,7 @@ public class EventMapper {
 				event.getCancellationReason(),
 				event.getVersion(),
 				event.getGuests().stream().map(guestMapper::toDocument).toList(),
-				new PublicInvitationDocument(event.getPublicInvitation().enabled(), event.getPublicInvitation().token()), event.getEventType().name(), toDatePollDocument(event));
+				new PublicInvitationDocument(event.getPublicInvitation().enabled(), event.getPublicInvitation().token()), event.getEventType().name(), toDatePollDocument(event), event.getFixedDates() == null ? null : FixedDatesDocument.from(event.getFixedDates()));
 	}
 
 	public Event toDomain(EventDocument document) {
@@ -71,7 +72,7 @@ public class EventMapper {
 
 	private Event reconstitute(EventDocument document) {
 		return Event.reconstituteBuilder()
-				.schedule(toDatePollSchedule(document))
+				.schedule(readSchedule(document))
 				.id(document.getId())
 				.hostId(document.getHostId())
 				.title(document.getTitle())
@@ -99,6 +100,15 @@ public class EventMapper {
 		if (!(event.getSchedule() instanceof DatePollSchedule poll)) { return null; }
 		return new DatePollDocument(poll.candidateDates().stream().map(candidate -> new DatePollDocument.Candidate(
 				candidate.id(), candidate.date().toString(), candidate.startTime() == null ? null : candidate.startTime().toString())).toList(), poll.pollRevision(), poll.selectedCandidateDateId(), poll.noticeClaimedRevision());
+	}
+
+	private com.gtog.event.domain.model.EventSchedule readSchedule(EventDocument document) {
+		var fixedDates = document.getFixedDates();
+		if (fixedDates == null) { return toDatePollSchedule(document); }
+		if (EventType.DATE_POLL.name().equals(document.getEventType()) || document.getDatePoll() != null) {
+			throw new IncompatibleEventScheduleException();
+		}
+		return FixedDateSchedule.create(fixedDates.toDomain(), document.getTimeZone());
 	}
 
 	private DatePollSchedule toDatePollSchedule(EventDocument document) {

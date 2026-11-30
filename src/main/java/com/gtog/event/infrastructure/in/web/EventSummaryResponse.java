@@ -1,7 +1,10 @@
 package com.gtog.event.infrastructure.in.web;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import com.gtog.event.domain.model.EventStatus;
@@ -37,11 +40,14 @@ public record EventSummaryResponse(
 
 		@Schema(description = "Invitados cuya opción cuenta como asistencia; cero en consultas de disponibilidad", example = "1")
 		int attending,
-		@Schema(description = "Tipo temporal del evento") EventType eventType) {
+		@Schema(description = "Tipo temporal del evento") EventType eventType,
+		@JsonInclude(JsonInclude.Include.NON_NULL) LocalDate startDate, @JsonInclude(JsonInclude.Include.NON_NULL) LocalTime startTime,
+		@JsonInclude(JsonInclude.Include.NON_NULL) LocalDate endDate, @JsonInclude(JsonInclude.Include.NON_NULL) LocalTime endTime) {
 
 	public static EventSummaryResponse from(EventSummary summary) {
 		var event = summary.event();
 		var totals = summary.totals();
+		var dates = event.getFixedDates();
 		return new EventSummaryResponse(
 				event.getId(),
 				event.getTitle(),
@@ -51,6 +57,7 @@ public record EventSummaryResponse(
 				totals.guests(),
 				totals.answered(),
 				totals.pending(),
-				totals.attending(), event.getEventType());
+				totals.attending(), event.getEventType(), dates == null ? null : dates.startDate(), dates == null ? null : dates.startTime(),
+				dates == null ? null : dates.endDate(), dates == null ? null : dates.endTime());
 	}
 }

@@ -94,10 +94,12 @@ class EventListingAttendanceIntegrationTest {
 
 		mvc.perform(get("/api/events")).andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", SECURITY_CACHE_CONTROL))
-				.andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].length()").value(10))
+				.andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].length()").value(14))
 				.andExpect(jsonPath("$[0].eventType").value("FIXED_DATE"))
 				.andExpect(jsonPath("$[0].id").value(event.getId()))
 				.andExpect(jsonPath("$[0].title").value(event.getTitle()))
+				.andExpect(jsonPath("$[0].startDate").exists()).andExpect(jsonPath("$[0].startTime").exists())
+				.andExpect(jsonPath("$[0].endDate").exists()).andExpect(jsonPath("$[0].endTime").exists())
 				.andExpect(jsonPath("$[0].startsAt").exists()).andExpect(jsonPath("$[0].modality").value("IN_PERSON"))
 				.andExpect(jsonPath("$[0].status").value("PUBLISHED"))
 				.andExpect(jsonPath("$[0].totalGuests").value(totals.get("guests")))

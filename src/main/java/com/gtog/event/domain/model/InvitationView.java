@@ -9,7 +9,7 @@ public record InvitationView(String guestName, String title, String description,
 		Modality modality, LocalDateTime startsAt, LocalDateTime endsAt, String timeZone,
 		Instant startsAtInstant, Instant endsAtInstant, Venue venue, List<Option> responseOptions,
 		boolean allowComment, boolean allowResponseChange, LocalDateTime responseDeadline,
-		Instant cancelledAt, String cancellationReason, OnlineAccessInfo onlineAccessInfo, OnlineAccess onlineAccess, MyResponse myResponse, boolean canChangeResponse, boolean canRespond, EventType eventType, DatePollView datePoll, MyAvailability myAvailability, PollResults pollResults) {
+		Instant cancelledAt, String cancellationReason, OnlineAccessInfo onlineAccessInfo, OnlineAccess onlineAccess, MyResponse myResponse, boolean canChangeResponse, boolean canRespond, EventType eventType, DatePollView datePoll, MyAvailability myAvailability, PollResults pollResults, FixedDateFields fixedDates) {
 
 	public record MyAvailability(long pollRevision, List<String> candidateDateIds, Instant answeredAt, Instant updatedAt) {}
 

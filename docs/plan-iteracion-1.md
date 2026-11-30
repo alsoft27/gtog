@@ -1,6 +1,6 @@
 # gtog — Plan, decisiones y deuda técnica
 
-Estado a 25 de noviembre de 2026. Es el documento para retomar el proyecto: dónde estamos, qué queda, qué se
+Estado a 30 de noviembre de 2026. Es el documento para retomar el proyecto: dónde estamos, qué queda, qué se
 decidió y por qué, qué está pendiente de decidir y qué deuda hay. Qué hace la aplicación está en
 `definicion-funcional.md`; el contrato técnico de cada agregado, en `modelo-evento.md`, `modelo-invitado.md` y
 `modelo-usuario.md`. Las instrucciones para el agente están en `AGENTS.md`.
@@ -12,11 +12,11 @@ decidió y por qué, qué está pendiente de decidir y qué deuda hay. Qué hace
 El backend del MVP está implementado de R1 a R12. **R12 cerrada:** sesión manual, verificación y puerta
 de creación, y recuperación de contraseña; RF-1.2 y RF-1.3 cumplidas. Siguen pendientes los bloqueadores
 de despliegue público de §7 y la deuda abierta de §6, incluida D-UNVERIFIED-SQUATTING.
-El frontend Angular no se ha empezado.
+El frontend Angular se desarrolla y valida en el repositorio separado `gtog_app`.
 Los recorridos y ejemplos del API están en [casos-de-uso.md](casos-de-uso.md), con la verificación de rutas, seguridad y resultados.
 
-`mvn clean verify`: 1.261 tests, 0 fallos, 0 errores y 0 omitidos en el paso 8, que añade seis
-casos. El paso 7 añadió un caso de integración, el paso 6 añadió cuatro casos y el paso 5, doce. El paso 4 añadió 35 casos: 10 de dominio, 5 de compositores
+`mvn clean verify`: 1.273 tests, 0 fallos, 0 errores y 0 omitidos tras los ajustes de fecha fija
+y ubicación. El paso 8 verificó 1.261 tests y añadió seis casos. El paso 7 añadió un caso de integración, el paso 6 añadió cuatro casos y el paso 5, doce. El paso 4 añadió 35 casos: 10 de dominio, 5 de compositores
 y 20 con servidor real. Adapta solo las dos expectativas temporales de publicación del paso 2;
 los tests de mensajes de fecha fija permanecen intactos. El paso 3 añadió 56 casos sin modificar tests anteriores. El paso 2 añadió 58 casos
 y adaptó el constructor del unitario de creación, conservando sus aserciones. En el paso 1 el listado
@@ -329,11 +329,26 @@ enviarlo dos veces. Los logs no incluyen correos ni tokens.
 `app.events.poll-notice-interval=PT1M` es el retraso inicial y entre exploraciones
 terminadas. No se notifica a los invitados. Hay un recorrido SMTP manual en §1.
 
+### Ajustes de fecha fija y ubicación para Angular
+
+- FIXED_DATE admite fecha de inicio y zona, con hora de inicio y fin opcionales. Se conservan
+  los formatos anteriores de escritura y lectura HTTP y la lectura de Mongo sin migración.
+- El cierre exclusivo usa el instante de fin informado o el comienzo del día siguiente a la
+  fecha de fin disponible, o a la fecha de inicio si falta fin. El plazo inclusivo puede cerrar
+  antes. La política es común a respuestas y altas públicas. La transición automática a
+  FINISHED sigue en D-FINISHED.
+- HOURS_BEFORE exige hora de inicio en FIXED_DATE. DATE_POLL conserva sus reglas.
+- Venue exige nombre y dirección. Las coordenadas son opcionales y deben ir en pareja y en
+  rango. El identificador externo y las indicaciones son opcionales. La edición rechaza
+  un lugar enviado para ONLINE.
+- El calendario exporta fechas sin hora como fechas de día completo; los mensajes y las vistas
+  conservan la precisión original. Los esquemas y ejemplos están en [OpenAPI](openapi.json).
+
 ### Aplazado
 
 - **Telegram.** Sin endpoint. El enlace `t.me/share/url=` del diseño original está mal formado y la hipótesis
   de que abre un selector de chat y no un contacto concreto sigue sin verificar.
-- **Frontend Angular.** No empezado. Notas acumuladas en §8.
+- **Frontend Angular.** Desarrollo en el repositorio `gtog_app`. Notas del backend en §8.
 
 ---
 
@@ -784,6 +799,8 @@ salud de Mongo), D-7 (opciones en eventos publicados, R8), D-CONFIRMED-LINK (R8)
 - La página del invitado se diseña primero para móvil y se sirve con `Referrer-Policy: no-referrer`.
 - `canRespond` y `canChangeResponse` vienen calculados: no reimplementar el plazo, el fin del evento ni el
   estado.
+- En FIXED_DATE, usa campos de fecha y hora separados. Conserva `00:00` si se eligió.
+  Deshabilita HOURS_BEFORE si falta hora de inicio. Para el lugar presencial basta nombre y dirección.
 - El invitado no ve qué opciones cuentan como asistencia. En DATE_POLL, mostrar `pollResults` solo
   cuando el servidor lo devuelva. Una selección vacía con `answered=true` significa «ninguna».
 - Mostrar `SENT` como "enviada" o "marcada como enviada", nunca como entregada. En el panel, un invitado puede

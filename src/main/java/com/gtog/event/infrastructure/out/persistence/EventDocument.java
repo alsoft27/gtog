@@ -36,6 +36,7 @@ public class EventDocument {
 	private final PublicInvitationDocument publicInvitation;
 	private final String eventType;
 	private final DatePollDocument datePoll;
+	private final FixedDatesDocument fixedDates;
 
 	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
 			LocalDateTime endsAt, String timeZone, String modality, String status,
@@ -79,13 +80,24 @@ public class EventDocument {
 				version, guests, publicInvitation, eventType, null);
 	}
 
-	@PersistenceCreator
 	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
 			LocalDateTime endsAt, String timeZone, String modality, String status,
 			List<ResponseOptionDocument> responseOptions, boolean allowComment, boolean allowResponseChange,
 			LocalDateTime responseDeadline, VenueDocument venue, OnlineAccessDocument onlineAccess,
 			Instant cancelledAt, String cancellationReason, Long version, List<GuestDocument> guests,
 			PublicInvitationDocument publicInvitation, String eventType, DatePollDocument datePoll) {
+			this(id, hostId, title, description, startsAt, endsAt, timeZone, modality, status, responseOptions,
+					allowComment, allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt,
+					cancellationReason, version, guests, publicInvitation, eventType, datePoll, null);
+	}
+
+	@PersistenceCreator
+	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
+			LocalDateTime endsAt, String timeZone, String modality, String status,
+			List<ResponseOptionDocument> responseOptions, boolean allowComment, boolean allowResponseChange,
+			LocalDateTime responseDeadline, VenueDocument venue, OnlineAccessDocument onlineAccess,
+			Instant cancelledAt, String cancellationReason, Long version, List<GuestDocument> guests,
+			PublicInvitationDocument publicInvitation, String eventType, DatePollDocument datePoll, FixedDatesDocument fixedDates) {
 		this.id = id;
 		this.hostId = hostId;
 		this.title = title;
@@ -108,6 +120,7 @@ public class EventDocument {
 		this.publicInvitation = publicInvitation;
 		this.eventType = eventType;
 		this.datePoll = datePoll;
+		this.fixedDates = fixedDates;
 	}
 
 	public String getId() {
@@ -185,6 +198,7 @@ public class EventDocument {
 	public Long getVersion() {
 		return version;
 	}
+	FixedDatesDocument getFixedDates() { return fixedDates; }
 	public DatePollDocument getDatePoll() { return datePoll; }
 	public String getEventType() { return eventType; }
 	public PublicInvitationDocument getPublicInvitation() { return publicInvitation; }

@@ -71,15 +71,23 @@ public class PublicInvitationRepositoryAdapter implements PublicInvitationReposi
 		Document filter = new Document("_id", snapshot.getId()).append("publicInvitation.token", joinToken).append("status", "PUBLISHED")
 				.append("guests.token", new Document("$ne", guest.getToken()))
 				// Protege la configuración validada sin comparar version ni repetir la política temporal en Mongo.
-				.append("endsAt", mongo.getConverter().convertToMongoType(snapshot.getEndsAt()))
 				.append("timeZone", snapshot.getTimeZone())
 				.append("responseDeadline", mongo.getConverter().convertToMongoType(snapshot.getResponseDeadline()));
 		if (snapshot.getSchedule() instanceof DatePollSchedule poll) {
 			filter.append("eventType", "DATE_POLL")
 					.append("datePoll.pollRevision", poll.pollRevision() == 0 ? new Document("$in", java.util.Arrays.asList(0L, null)) : poll.pollRevision())
-					.append("datePoll.selectedCandidateDateId", poll.selectedCandidateDateId());
+					.append("datePoll.selectedCandidateDateId", poll.selectedCandidateDateId()).append("endsAt", null);
 		} else {
 			filter.append("eventType", new Document("$in", java.util.Arrays.asList("FIXED_DATE", null)));
+			var dates = FixedDatesDocument.from(snapshot.getFixedDates());
+			var current = new Document("fixedDates.startDate", dates.startDate()).append("fixedDates.startTime", dates.startTime())
+					.append("fixedDates.endDate", dates.endDate()).append("fixedDates.endTime", dates.endTime());
+			var legacy = new Document("fixedDates", null)
+					.append("startsAt", mongo.getConverter().convertToMongoType(snapshot.getStartsAt()))
+					.append("endsAt", mongo.getConverter().convertToMongoType(snapshot.getEndsAt()));
+			// Un extremo sin hora no puede coincidir con una representación anterior que carece de esa fecha.
+			filter.append("$or", snapshot.getStartsAt() != null && (dates.endDate() == null || snapshot.getEndsAt() != null)
+					? List.of(current, legacy) : List.of(current));
 		}
 		// Ambos topes se comprueban en el $push, para que dos altas no consuman la misma plaza.
 		filter.append("$expr", new Document("$and", List.of(

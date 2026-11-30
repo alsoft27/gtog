@@ -26,15 +26,36 @@ las validaciones del tipo temporal. `Event` conserva sus getters de fechas y con
 existentes; no se introducen fechas ni horas de relleno. La rehidratación conserva su contrato previo,
 sin volver a aplicar las validaciones de creación.
 
-Mongo conserva `startsAt`, `endsAt` y `timeZone` en la raíz del documento y añade `eventType` como cadena.
-La ausencia del discriminador se interpreta como `FIXED_DATE`, sin migración ni escrituras de relleno al rehidratar.
-El siguiente guardado completo añade el discriminador; las actualizaciones parciales conservan los datos
-existentes. Un tipo almacenado desconocido no se interpreta como fecha fija: es un error de integridad
-de almacenamiento (500 saneado).
+Mongo guarda la fecha fija como `fixedDates: {startDate,startTime?,endDate?,endTime?}` con
+valores ISO, más `timeZone` y `eventType` en la raíz. El mapper admite documentos con `startsAt`
+y `endsAt` anteriores, sin migración ni escrituras al leer. Un guardado completo usa la nueva
+representación. El discriminador ausente sigue indicando FIXED_DATE. Un tipo desconocido produce 500 saneado.
 
 `EventResponse`, `EventSummaryResponse`, `InvitationResponse` y la vista previa del enlace público
 añaden `eventType`; mantienen todos los campos anteriores y sus políticas de privacidad y caché.
 `EventSchedule` nunca se serializa directamente en la frontera web.
+
+### Fecha definida con componentes opcionales
+
+`FixedDateSchedule` recibe `FixedDateFields` con fecha de inicio obligatoria y hora de inicio,
+fecha de fin y hora de fin opcionales. La hora de fin exige fecha. Se comprueba el orden de fechas
+y, si se pueden construir los dos extremos, se comprueba también la hora local y el orden en UTC.
+El valor `00:00` informado es una hora real. Los campos `startsAt`/`endsAt` y sus instantes
+derivados solo se forman para extremos con fecha y hora.
+
+El alta y la edición aceptan los cuatro componentes o el formato anterior `startsAt`/`endsAt`.
+Mezclar valores de ambos formatos da 422. Las vistas devuelven los componentes presentes,
+manteniendo los campos de compatibilidad. La vista del invitado y el alta por enlace solo
+devuelven instantes UTC cuando se conoce la hora correspondiente. El filtro de escritura del alta
+pública compara la configuración temporal leída, incluyendo la representación antigua en Mongo,
+sin comparar la versión global por una apertura de otro invitado.
+
+`FixedDateSchedule.hasEnded(now)` calcula el cierre exclusivo. Si hay hora de fin, usa el instante
+del fin. Si no, usa el inicio del día siguiente a `endDate` o, si falta, a `startDate` en
+`timeZone`. Así respeta días de 23 o 25 horas sin guardar tiempos de cierre. Las respuestas,
+la inscripción pública y sus indicadores comparten `Event.responseAcceptancePolicy(now)`,
+que además comprueba estado y plazo. `HOURS_BEFORE` exige hora de inicio en la creación,
+edición general, sustitución de acceso en línea y publicación de FIXED_DATE (422).
 
 ### Borradores de consulta de disponibilidad (`DATE_POLL`)
 
@@ -175,7 +196,7 @@ persistido sin generar identidad ni aplicar defaults nuevos; valida la integrida
 | `description` | `String` | Descripción libre. Opcional. |
 | `eventType` | `EventType` (derivado de `schedule`) | `FIXED_DATE` o `DATE_POLL`. Ausente en documentos antiguos: `FIXED_DATE`. |
 | `schedule` | `EventSchedule` | `FixedDateSchedule` o `DatePollSchedule`. |
-| `startsAt` / `endsAt` | `LocalDateTime` (nullable) | En `FIXED_DATE`, inicio y fin locales; el fin debe ser posterior al inicio en UTC. En `DATE_POLL`, null. |
+| `startsAt` / `endsAt` | `LocalDateTime` (nullable) | Derivados solo cuando el extremo tiene fecha y hora. En `DATE_POLL`, null. |
 | `timeZone` | `String` | Zona horaria IANA (`region/ciudad`, p. ej. `Europe/Madrid`). Se valida con `ZoneId.of(...)`; si no existe, `InvalidTimeZoneException`. |
 | `modality` | `Modality` | `IN_PERSON` o `ONLINE`. Un evento nunca es las dos cosas (modalidad híbrida fuera de alcance). |
 | `status` | `EventStatus` | `DRAFT`, `PUBLISHED`, `CANCELLED`, `FINISHED`. La transición a `FINISHED` sigue pendiente (D-FINISHED). |
@@ -184,7 +205,7 @@ persistido sin generar identidad ni aplicar defaults nuevos; valida la integrida
 | `responseOptions` | `List<ResponseOption>` | En `FIXED_DATE`, entre 2 y 5 embebidas; vacío en `DATE_POLL`. |
 | `allowComment` | `boolean` | Si el invitado puede añadir un comentario a su respuesta. Default `false`: es un dato personal que el anfitrión debe activar de forma consciente. |
 | `allowResponseChange` | `boolean` | Si el invitado puede cambiar su respuesta tras enviarla. Default `true`. |
-| `responseDeadline` | `LocalDateTime` | En `FIXED_DATE` es opcional y no posterior a `startsAt`; obligatorio en `DATE_POLL`. Sin valor por defecto. |
+| `responseDeadline` | `LocalDateTime` | En `FIXED_DATE` es opcional. Como máximo el instante local de inicio si hay hora o el día de inicio si no la hay; obligatorio en `DATE_POLL`. Sin valor por defecto. |
 | `venue` | `Venue` (nullable) | Ver más abajo. Obligatorio si `modality` es `IN_PERSON`, prohibido si es `ONLINE`. |
 | `onlineAccess` | `OnlineAccess` (nullable) | Ver más abajo. Obligatorio si `modality` es `ONLINE`, prohibido si es `IN_PERSON`. |
 | `guests` | `List<Guest>` | Invitados del mismo agregado, sin respuesta embebida. Lista vacía por defecto. Ver `docs/modelo-invitado.md`. |
@@ -197,7 +218,7 @@ la zona.
 En consultas sin selección devuelven null, sin crear instantes auxiliares.
 
 Para `FIXED_DATE`, `acceptsResponses(now)` centraliza las condiciones de tiempo y estado: PUBLISHED,
-`responseDeadline == null || now <= responseDeadline` y `now < endsAtInstant()`. El plazo se convierte a
+`responseDeadline == null || now <= responseDeadline` y cierre exclusivo aún no alcanzado. El plazo se convierte a
 instante con la zona del evento. `requireAcceptingResponses(now)` lanza `ResponseNotAcceptedException` (409)
 si falla alguna condición; la aplicación transforma DRAFT en el mismo 404 de un token desconocido antes de
 validar la respuesta. El instante procede de Clock inyectado. La regla rige primeras respuestas y cambios;
@@ -211,9 +232,9 @@ el plazo obligatorio gobierna la ventana. Los borradores de consulta actuales no
 | Regla | Excepción | HTTP |
 |---|---|---|
 | El título es obligatorio | `BlankEventTitleException` | 422 |
-| En `FIXED_DATE`, `endsAt` debe ser posterior a `startsAt` | `InvalidEventPeriodException` | 422 |
+| En `FIXED_DATE`, el fin debe ser coherente con el inicio según la precisión disponible | `InvalidEventPeriodException` | 422 |
 | `timeZone` debe ser una zona IANA válida | `InvalidTimeZoneException` | 422 |
-| En `FIXED_DATE`, `responseDeadline`, si viene, no posterior a `startsAt` | `InvalidResponseDeadlineException` | 422 |
+| En `FIXED_DATE`, `responseDeadline`, si viene, no posterior al inicio conocido | `InvalidResponseDeadlineException` | 422 |
 | Entre 2 y 5 opciones de respuesta en `FIXED_DATE` | `InvalidResponseOptionCountException` | 422 |
 | Al menos una opción cuenta como asistencia | `NoAttendanceResponseOptionException` | 422 |
 | Etiquetas de opción no vacías | `BlankResponseOptionLabelException` | 422 |
@@ -223,7 +244,9 @@ el plazo obligatorio gobierna la ventana. Los borradores de consulta actuales no
 | `IN_PERSON` prohíbe `onlineAccess` | `UnexpectedOnlineAccessException` | 422 |
 | `ONLINE` requiere `onlineAccess` | `MissingOnlineAccessException` | 422 |
 | `ONLINE` prohíbe `venue` | `UnexpectedVenueException` | 422 |
-| Campos obligatorios de `Venue` (`placeName`, `address`, `latitude`, `longitude`, `placeId`) | `MissingVenueFieldException` | 422 |
+| Nombre y dirección de `Venue`, coordenadas en pareja y `placeId` no vacío si se envía | `MissingVenueFieldException` | 422 |
+| Coordenadas no finitas o fuera de rango | `InvalidVenueCoordinatesException` | 422 |
+| `HOURS_BEFORE` sin hora de inicio en fecha fija | `StartTimeRequiredForVisibilityException` | 422 |
 | Campos obligatorios de `OnlineAccess` (`platform`, `url`, `linkVisibility`) | `MissingOnlineAccessFieldException` | 422 |
 | `url` de `OnlineAccess` debe ser `http`/`https` válida | `InvalidOnlineAccessUrlException` | 422 |
 | `hoursBefore` obligatorio si `linkVisibility` es `HOURS_BEFORE` | `MissingHoursBeforeException` | 422 |
@@ -325,13 +348,9 @@ conserva, pero una opción inexistente no confirma asistencia ni abre ON_CONFIRM
 
 ## `Venue` (ubicación)
 
-`record` en `domain.model`. Todos los campos obligatorios salvo `directions`: `placeName`, `address`, `latitude`
-(`Double`, no `double` — para poder distinguir "no vino" de la coordenada real `0.0`), `longitude` (`Double`),
-`placeId`.
-
-**El backend no llama a la API de Google Maps ni a ninguna otra.** Confía en que el cliente ya ha resuelto el
-lugar (buscándolo, geocodificándolo) y manda los datos finales. No se valida que `placeId` exista de verdad ni
-que `latitude`/`longitude` sean coherentes con `address` — esa resolución es responsabilidad del cliente.
+`record` en `domain.model`. El nombre y la dirección son obligatorios. Las coordenadas son
+opcionales, pero latitud y longitud van juntas y deben ser finitas y estar en [-90, 90] y [-180, 180].
+`placeId` e indicaciones son opcionales. El backend no llama a proveedores de mapas.
 
 ## `OnlineAccess` (acceso en línea)
 
@@ -386,10 +405,10 @@ LinkVisibility { ON_CONFIRMATION, HOURS_BEFORE, ALWAYS }
 ### Plazo editable (preparación de R8)
 
 `Event.changeResponseDeadline(deadline, now)` permite cambiar el plazo en DRAFT y en PUBLISHED solo antes
-de `startsAtInstant()` para fecha fija. En consultas admite DRAFT y PUBLISHED, con plazo
+de `startsAtInstant()` si hay hora, o hasta el día anterior a `startDate` si no la hay. En consultas admite DRAFT y PUBLISHED, con plazo
 no nulo y sin comparar con un inicio inexistente. El inicio exacto en fecha fija y los estados CANCELLED/FINISHED producen
 `ResponseDeadlineNotEditableException` (409). El instante procede del Clock inyectado en aplicación.
-La misma validación que usan creación y `edit()` exige plazo no posterior a startsAt
+La misma validación que usan creación y `edit()` exige plazo no posterior al inicio conocido
 (`InvalidResponseDeadlineException`, 422) en fecha fija. null elimina el plazo solo en `FIXED_DATE`;
 en `DATE_POLL` da `MissingDatePollDeadlineException` (422). Un plazo pasado es válido.
 
@@ -468,6 +487,10 @@ public record CreateEventRequest(
     String description,
     LocalDateTime startsAt,
     LocalDateTime endsAt,
+    LocalDate startDate,
+    LocalTime startTime,
+    LocalDate endDate,
+    LocalTime endTime,
     @NotBlank String timeZone,
     @NotNull Modality modality,
     List<@Valid CreateResponseOptionRequest> responseOptions,
@@ -482,7 +505,7 @@ public record CreateEventRequest(
 ) implements TemporalEventRequest {}
 ```
 
-`ValidFixedDateFields` conserva el 400 anterior si faltan inicio o fin en la petición de fecha fija;
+`ValidFixedDateFields` conserva el 400 anterior si faltan tanto `startDate` como `startsAt` en la petición de fecha fija;
 las fechas no se exigen en consultas. Las reglas de candidatas y plazo se validan en el dominio (422).
 
 ### Rutas
@@ -492,7 +515,7 @@ las fechas no se exigen en consultas. Las reglas de candidatas y plazo se valida
 | `POST` | `/api/events` | `CreateEventRequest` | `201` + `Location`, `400`, `422` |
 | `GET` | `/api/events/{id}` | — | `200` (`EventResponse` completo), `404` |
 | `GET` | `/api/events/{id}/dashboard` | — (sesión del propietario) | `200` (`EventDashboardResponse`) con no-store exacto; `401`, `404` |
-| `GET` | `/api/events` | — (el host se lee del principal autenticado) | `200` (lista de `EventSummaryResponse`: `id`, `title`, `startsAt`, `modality`, `status`, `totalGuests`, `answered`, `pending`, `attending`, `eventType`), `401` si no hay sesión |
+| `GET` | `/api/events` | — (el host se lee del principal autenticado) | `200` (lista de `EventSummaryResponse`: `id`, `title`, `startsAt`, componentes de fecha disponibles, `modality`, `status`, `totalGuests`, `answered`, `pending`, `attending`, `eventType`), `401` si no hay sesión |
 | `PUT` | `/api/events/{id}` | `UpdateEventRequest` (título, fechas, zona horaria, modalidad, venue/onlineAccess opcionales, `allowComment`, `allowResponseChange`, `responseDeadline`) | `200` (`EventResponse` completo), `404`, `409` (no `DRAFT`), `422` |
 | `PUT` | `/api/events/{id}/response-deadline` | `{ "responseDeadline": LocalDateTime o null }`, sesión y CSRF | `200` (`EventResponse`), `401`, `403`, `404` (inexistente o ajeno), `409` (estado, inicio alcanzado o carrera), `422` (plazo posterior al inicio) |
 | `PUT` | `/api/events/{id}/candidate-dates` | `{pollRevision,candidateDates:[{id?,date,startTime?}]}`, sesión y CSRF | `200` (`EventResponse`), `400`, `401`, `403`, `404`, `409` (tipo/estado/revisión/versión), `422` (reglas de candidatas/revisión) |

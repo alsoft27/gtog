@@ -8,7 +8,7 @@ import jakarta.validation.Payload;
 @Retention(RetentionPolicy.RUNTIME)
 @Constraint(validatedBy = FixedDateFieldsValidator.class)
 public @interface ValidFixedDateFields {
-	String message() default "startsAt and endsAt are required for FIXED_DATE";
+	String message() default "startDate or startsAt is required for FIXED_DATE";
 	Class<?>[] groups() default {};
 	Class<? extends Payload>[] payload() default {};
 }

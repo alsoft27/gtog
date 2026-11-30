@@ -1,6 +1,8 @@
 package com.gtog.event.infrastructure.in.web;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 import jakarta.validation.Valid;
@@ -23,11 +25,16 @@ public record CreateEventRequest(
 		@Schema(description = "Descripcion opcional del evento", example = "Trae algo para compartir")
 		String description,
 
-		@Schema(description = "Inicio obligatorio para FIXED_DATE; omitido en DATE_POLL. Hora local del evento", example = "2026-09-01T20:00:00")
+		@Schema(description = "Inicio en formato anterior. Alternativa a los campos startDate/startTime/endDate/endTime.", example = "2026-09-01T20:00:00")
 		LocalDateTime startsAt,
 
-		@Schema(description = "Fin obligatorio para FIXED_DATE y posterior a startsAt; omitido en DATE_POLL", example = "2026-09-01T23:00:00")
+		@Schema(description = "Fin opcional en formato anterior; usar junto con startsAt.", example = "2026-09-01T23:00:00")
 		LocalDateTime endsAt,
+
+		@Schema(description = "Fecha de inicio obligatoria para FIXED_DATE si no se envía startsAt.") LocalDate startDate,
+		@Schema(description = "Hora local opcional. Medianoche es una hora válida.") LocalTime startTime,
+		@Schema(description = "Fecha opcional, nunca anterior a startDate.") LocalDate endDate,
+		@Schema(description = "Hora local opcional. Requiere endDate.") LocalTime endTime,
 
 		@Schema(description = "Zona horaria del evento en formato IANA (region/ciudad)", example = "Europe/Madrid")
 		@NotBlank String timeZone,
@@ -48,8 +55,7 @@ public record CreateEventRequest(
 				example = "true")
 		Boolean allowResponseChange,
 
-		@Schema(description = "Fecha limite para responder, en la zona horaria del evento; no puede ser posterior "
-				+ "a startsAt para FIXED_DATE. Obligatorio para DATE_POLL.", example = "2026-08-30T23:59:59")
+		@Schema(description = "Plazo en la zona del evento. FIXED_DATE no admite un plazo posterior al inicio conocido. Obligatorio para DATE_POLL.", example = "2026-08-30T23:59:59")
 		LocalDateTime responseDeadline,
 
 		@Schema(description = "Ubicacion del evento. Obligatoria si modality es IN_PERSON, prohibida si es ONLINE.")

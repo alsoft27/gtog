@@ -191,6 +191,7 @@ public class Event {
 		if (modality != Modality.ONLINE) {
 			throw new ModalityConflictException("Event %s is IN_PERSON and does not accept online access".formatted(id));
 		}
+		if (schedule instanceof FixedDateSchedule fixed) { fixed.validateOnlineAccess(onlineAccess); }
 		this.onlineAccess = onlineAccess;
 	}
 
@@ -212,6 +213,7 @@ public class Event {
 		if (getEventType() == EventType.FIXED_DATE && responseOptions.size() < 2) {
 			throw new IncompleteEventForPublishException("at least two response options are required");
 		}
+		if (schedule instanceof FixedDateSchedule fixed) { fixed.validateOnlineAccess(onlineAccess); }
 		PublicInvitation publishedLink = publicInvitation;
 		if (publicInvitation.enabled()) {
 			String token = tokens.generate();
@@ -256,7 +258,7 @@ public class Event {
 	}
 
 	public void changeResponseDeadline(LocalDateTime responseDeadline, Instant now) {
-		if (status != EventStatus.DRAFT && !(status == EventStatus.PUBLISHED && (schedule instanceof DatePollSchedule || now.isBefore(startsAtInstant())))) {
+		if (status != EventStatus.DRAFT && !(status == EventStatus.PUBLISHED && (schedule instanceof DatePollSchedule || ((FixedDateSchedule) schedule).isBeforeStart(now)))) {
 			throw new ResponseDeadlineNotEditableException();
 		}
 		schedule.validateResponseDeadline(responseDeadline);
@@ -273,14 +275,20 @@ public class Event {
 		if (edit.eventType() != null && edit.eventType() != getEventType()) { throw new IncompatibleEventScheduleException(); }
 		EventSchedule updatedSchedule;
 		if (schedule instanceof DatePollSchedule poll) {
-			if (edit.startsAt() != null || edit.endsAt() != null) { throw new IncompatibleEventScheduleException(); }
+			if (edit.startsAt() != null || edit.endsAt() != null || edit.fixedDates() != null) { throw new IncompatibleEventScheduleException(); }
 			updatedSchedule = poll.withTimeZone(edit.timeZone());
 		} else {
-			updatedSchedule = FixedDateSchedule.create(edit.startsAt(), edit.endsAt(), edit.timeZone());
+			var dates = resolveFixedDates(edit.fixedDates(), edit.startsAt(), edit.endsAt());
+			updatedSchedule = FixedDateSchedule.create(dates, edit.timeZone());
 		}
 		updatedSchedule.validateResponseDeadline(edit.responseDeadline());
 
 		Modality newModality = edit.modality();
+		if (newModality == Modality.ONLINE && edit.venue() != null) { throw new ModalityConflictException("ONLINE events do not admit a venue"); }
+		if (newModality == Modality.ONLINE && updatedSchedule instanceof FixedDateSchedule fixed) {
+			fixed.validateOnlineAccess(edit.onlineAccess() != null ? edit.onlineAccess()
+					: newModality == this.modality ? onlineAccess : null);
+		}
 		if (newModality != this.modality) {
 			if (newModality == Modality.IN_PERSON) {
 				if (edit.venue() == null) {
@@ -419,6 +427,16 @@ public class Event {
 		return description;
 	}
 
+	private static FixedDateFields resolveFixedDates(FixedDateFields dates, LocalDateTime start, LocalDateTime end) {
+		if (dates == null) { return FixedDateFields.fromLegacy(start, end); }
+		if (start != null || end != null) { throw new InvalidEventPeriodException("Use either date-time fields or separate date and time fields"); }
+		return dates;
+	}
+
+	public FixedDateFields getFixedDates() {
+		return schedule instanceof FixedDateSchedule fixed ? fixed.dates() : null;
+	}
+
 	public LocalDateTime getStartsAt() {
 		return schedule instanceof FixedDateSchedule fixed ? fixed.startsAt() : null;
 	}
@@ -524,6 +542,10 @@ public class Event {
 			return this;
 		}
 
+		private FixedDateFields fixedDates;
+
+		public Builder fixedDates(FixedDateFields dates) { this.fixedDates = dates; return this; }
+
 		public Builder startsAt(LocalDateTime startsAt) {
 			this.startsAt = startsAt;
 			return this;
@@ -580,14 +602,17 @@ public class Event {
 			}
 			EventSchedule schedule;
 			if (eventType == EventType.DATE_POLL) {
+				if (fixedDates != null) { throw new IncompatibleEventScheduleException(); }
 				validatePollFields(startsAt, endsAt, responseOptions);
 				schedule = DatePollSchedule.create(datePoll, timeZone, datePollLimits);
 			} else {
 				if (datePoll != null) { throw new IncompatibleEventScheduleException(); }
-				schedule = FixedDateSchedule.create(startsAt, endsAt, timeZone);
+				var dates = resolveFixedDates(fixedDates, startsAt, endsAt);
+				schedule = FixedDateSchedule.create(dates, timeZone);
 			}
 			schedule.validateResponseDeadline(responseDeadline);
 			validateModalityInvariant(modality, venue, onlineAccess);
+			if (schedule instanceof FixedDateSchedule fixed) { fixed.validateOnlineAccess(onlineAccess); }
 			List<ResponseOption> resolvedResponseOptions = schedule.type() == EventType.DATE_POLL ? List.of() : buildInitialResponseOptions(responseOptions);
 			if (schedule.type() == EventType.FIXED_DATE) { validateResponseOptions(resolvedResponseOptions); }
 			Event event = new Event(UUID.randomUUID().toString(), hostId, title, description, schedule,

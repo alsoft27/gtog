@@ -41,7 +41,7 @@ public final class InvitationViewFactory {
 				response == null ? null : new InvitationView.MyResponse(response.responseOptionId(), response.comment(), response.answeredAt(), response.updatedAt()),
 				hasResponse && canRespond, canRespond, event.getEventType(), DatePollView.from(event.getSchedule()),
 				availability == null ? null : new InvitationView.MyAvailability(availability.pollRevision(),
-						availability.candidateDateIds(), availability.answeredAt(), availability.updatedAt()), pollResults);
+						availability.candidateDateIds(), availability.answeredAt(), availability.updatedAt()), pollResults, event.getFixedDates());
 	}
 
 	private static boolean guestHasConfirmed(Event event, GuestResponse response) {

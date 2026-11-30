@@ -2,7 +2,9 @@ package com.gtog.event.infrastructure.out.calendar;
 
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.Instant;
 import java.time.ZoneId;
 import net.fortuna.ical4j.data.CalendarBuilder;
@@ -13,6 +15,7 @@ import net.fortuna.ical4j.model.property.DtStart;
 import net.fortuna.ical4j.model.property.DtEnd;
 import org.junit.jupiter.api.Test;
 import com.gtog.event.domain.model.InvitationCalendarData;
+import com.gtog.event.domain.model.FixedDateFields;
 import static com.gtog.event.InvitationTestFixtures.NOW;
 import static com.gtog.event.InvitationTestFixtures.event;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,6 +87,30 @@ class ICal4jInvitationCalendarAdapterTest {
 		assertThat(Instant.from(parsedStart.getDate())).isEqualTo(start.atZone(ZoneId.of("Europe/Madrid")).toInstant());
 		assertThat(Instant.from(parsedEnd.getDate())).isEqualTo(end.atZone(ZoneId.of("Europe/Madrid")).toInstant());
 		assertThat(body).contains("DTSTART;TZID=Europe/Madrid:20270328T013000", "DTEND;TZID=Europe/Madrid:20270328T033000");
+	}
+
+	@Test
+	void exportsInclusiveDateRangesAndNeverMixesDateAndDateTimeProperties() throws Exception {
+		var day = LocalDate.of(2027, 10, 30);
+		var allDay = render(new FixedDateFields(day, null, day.plusDays(1), null));
+		assertThat(parse(allDay).validate().hasErrors()).isFalse();
+		assertThat(allDay).contains("DTSTART;VALUE=DATE:20271030", "DTEND;VALUE=DATE:20271101")
+				.doesNotContain("TZID", "T000000");
+
+		var mixed = render(new FixedDateFields(day, LocalTime.of(19, 30), day.plusDays(1), null));
+		assertThat(parse(mixed).validate().hasErrors()).isFalse();
+		assertThat(mixed).contains("DTSTART;TZID=Europe/Madrid:20271030T193000", "DESCRIPTION:Fin: 2027-10-31")
+				.doesNotContain("DTEND");
+
+		var datedStart = render(new FixedDateFields(day, null, day.plusDays(1), LocalTime.NOON));
+		assertThat(parse(datedStart).validate().hasErrors()).isFalse();
+		assertThat(datedStart).contains("DTSTART;VALUE=DATE:20271030", "DESCRIPTION:Fin: 2027-10-31T12:00 (Europe/Madrid)")
+				.doesNotContain("DTEND");
+	}
+
+	private String render(FixedDateFields dates) {
+		return new String(adapter.render(new InvitationCalendarData("event-id", "Fechas", null, dates,
+				"Europe/Madrid", null, null, NOW)), StandardCharsets.UTF_8);
 	}
 
 	private String render(String title, String description, String timeZone) {

@@ -9,12 +9,14 @@ public record Venue(String placeName, String address, Double latitude, Double lo
 	public Venue {
 		requireNonBlank(placeName, "placeName");
 		requireNonBlank(address, "address");
-		requireNonBlank(placeId, "placeId");
-		if (latitude == null) {
-			throw new MissingVenueFieldException("latitude");
-		}
-		if (longitude == null) {
-			throw new MissingVenueFieldException("longitude");
+		if (placeId != null) { requireNonBlank(placeId, "placeId"); }
+		if (latitude != null || longitude != null) {
+			if (latitude == null) { throw new MissingVenueFieldException("latitude"); }
+			if (longitude == null) { throw new MissingVenueFieldException("longitude"); }
+			if (!Double.isFinite(latitude) || latitude < -90 || latitude > 90
+					|| !Double.isFinite(longitude) || longitude < -180 || longitude > 180) {
+				throw new InvalidVenueCoordinatesException();
+			}
 		}
 	}
 

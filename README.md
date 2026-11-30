@@ -72,6 +72,10 @@ La aplicación se niega a arrancar con el bypass activo si `app.public-base-url`
 Para comprobar el aviso de una consulta por SMTP real, usa `rest-api-poll-notice.http` con una
 cuenta anfitriona ya verificada.
 
+Para probar fechas fijas desde Angular, envía `startDate` y los componentes opcionales que el anfitrión
+haya indicado. Un lugar presencial requiere solo `placeName` y `address`. El contrato anterior
+`startsAt`/`endsAt` sigue aceptado. Las respuestas públicas solo incluyen instantes UTC con hora real.
+
 El [contrato OpenAPI versionado](docs/openapi.json) se puede importar en un cliente OpenAPI.
 Usa `http://localhost:8080` como URL base en local. Si cambia el API, parte de `/v3/api-docs` y
 contrasta la exportación con `SecurityConfig`, los DTOs y los tests. Springdoc omite el logout

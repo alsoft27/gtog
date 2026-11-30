@@ -31,6 +31,7 @@ public class CreateEventService implements CreateEventUseCase {
 				.hostId(command.hostId())
 				.title(command.title())
 				.description(command.description())
+				.fixedDates(command.fixedDates())
 				.startsAt(command.startsAt())
 				.endsAt(command.endsAt())
 				.timeZone(command.timeZone())

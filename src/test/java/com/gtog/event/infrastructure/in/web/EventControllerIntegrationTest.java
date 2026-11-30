@@ -117,15 +117,19 @@ class EventControllerIntegrationTest {
 				.andExpect(status().isCreated())
 				.andExpect(header().exists("Location"))
 				.andExpect(jsonPath("$.status").value("DRAFT"))
-				.andExpect(jsonPath("$.hostId").value("host-id-1"));
+				.andExpect(jsonPath("$.hostId").value("host-id-1"))
+				.andExpect(jsonPath("$.startsAt").value("2026-09-01T20:00:00"))
+				.andExpect(jsonPath("$.endsAt").value("2026-09-01T23:00:00"));
 
 		List<EventDocument> stored = eventMongoRepository.findAll();
 		assertThat(stored).hasSize(1);
 		EventDocument document = stored.get(0);
 		assertThat(document.getHostId()).isEqualTo("host-id-1");
 		assertThat(document.getTitle()).isEqualTo("Cumpleaños");
-		assertThat(document.getStartsAt()).isEqualTo(LocalDateTime.of(2026, 9, 1, 20, 0));
-		assertThat(document.getEndsAt()).isEqualTo(LocalDateTime.of(2026, 9, 1, 23, 0));
+		var raw = mongoTemplate.getCollection("events").find(new org.bson.Document("_id", document.getId())).first();
+		assertThat(raw).doesNotContainKeys("startsAt", "endsAt");
+		assertThat(raw.get("fixedDates", org.bson.Document.class)).containsAllEntriesOf(java.util.Map.of(
+				"startDate", "2026-09-01", "startTime", "20:00", "endDate", "2026-09-01", "endTime", "23:00"));
 		assertThat(document.getTimeZone()).isEqualTo("Europe/Madrid");
 		assertThat(document.getModality()).isEqualTo("IN_PERSON");
 		assertThat(document.getStatus()).isEqualTo("DRAFT");

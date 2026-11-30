@@ -139,11 +139,36 @@ de tiempo de pared idéntico bajo cualquier carga. El formato inválido sigue de
 | 4 | `POST /api/events/{id}/publish` | 200, evento en `PUBLISHED`; genera el enlace público si se pidió |
 | 5 | Convocar: ver abajo | |
 
-**Cuerpo de la creación con fecha definida:** título, descripción, `startsAt`, `endsAt` y `timeZone`; `modality` (`IN_PERSON` u
+**Cuerpo de la creación con fecha definida:** título, descripción, `startDate` y `timeZone`. `startTime`, `endDate` y `endTime` son opcionales; `modality` (`IN_PERSON` u
 `ONLINE`); `venue` si es presencial u `onlineAccess` si es en línea; y, opcionales, `responseOptions`,
 `allowComment`, `allowResponseChange`, `responseDeadline` y `publicInvitationEnabled` (false por defecto).
 Este último expresa intención en DRAFT: el enlace nace al publicar. PUT del evento no lo modifica;
 GET/PUT `/api/events/{id}/public-invitation` consultan/cambian el interruptor (ver UC-5).
+`venue` admite solo `placeName` y `address`. Las coordenadas son opcionales y van juntas.
+Para compatibilidad, `startsAt`/`endsAt` siguen aceptándose sin combinarse con los campos separados.
+`HOURS_BEFORE` exige `startTime` o un `startsAt` completo para fecha fija.
+
+```http
+POST /api/events
+Content-Type: application/json
+
+{"title":"Encuentro","startDate":"2027-05-10","timeZone":"Europe/Madrid",
+ "modality":"IN_PERSON","venue":{"placeName":"Centro cultural","address":"Calle Mayor 12"}}
+```
+
+Extracto del `201 Created`, con `Location: /api/events/event-demo`:
+
+```json
+{"id":"event-demo","eventType":"FIXED_DATE","status":"DRAFT","startDate":"2027-05-10",
+ "startsAt":null,"endsAt":null,"timeZone":"Europe/Madrid",
+ "venue":{"placeName":"Centro cultural","address":"Calle Mayor 12","latitude":null,"longitude":null,
+          "placeId":null,"directions":null}}
+```
+
+En la invitación pública se omiten las horas e instantes ausentes. En fecha fija, el alta por enlace
+y las respuestas usan el mismo cierre exclusivo. Una hora de fin lo fija al instante exacto.
+Sin ella se usa el comienzo del día siguiente al fin o, si no hay fecha de fin, al inicio.
+Un plazo anterior puede cerrar antes.
 
 **Por defecto en fecha definida:** opciones "Asisto" (cuenta como asistencia) y "No asisto"; `allowComment=false`;
 `allowResponseChange=true`.
@@ -315,7 +340,7 @@ con una lista explícita no vacía.
 |---|---|
 | Sin sesión | 401 |
 | Correo sin verificar al crear el evento | 403 con `code=EMAIL_NOT_VERIFIED`; no se exige en el alta de invitados |
-| Fin no posterior al inicio, zona inválida, título vacío | 422 |
+| Fin anterior o incompatible con el inicio, zona inválida, título vacío | 422 |
 | Modalidad incoherente con `venue` u `onlineAccess` en la creación | 422 |
 | Plazo posterior al inicio del evento | 422 |
 | Menos de 2 o más de 5 opciones, ninguna que cuente como asistencia, etiquetas vacías o repetidas | 422 |
@@ -476,7 +501,7 @@ no sale en myResponse ni en el resto del cuerpo. FINISHED sigue permitiendo desc
 
 | Qué quiere ver | Llamada | Devuelve |
 |---|---|---|
-| Todos sus eventos | `GET /api/events` | Lista con `id`, `title`, `startsAt`, `modality`, `status` y los contadores `totalGuests`, `answered`, `pending` y `attending`. Solo los propios |
+| Todos sus eventos | `GET /api/events` | Lista con `id`, `title`, `startsAt`, los componentes de fecha disponibles, `modality`, `status` y los contadores `totalGuests`, `answered`, `pending` y `attending`. Solo los propios |
 | Un evento completo | `GET /api/events/{id}` | Configuración, opciones, ubicación o acceso en línea sin filtrar, y datos de cancelación |
 | El panel del evento | `GET /api/events/{id}/dashboard` | Totales, una fila por invitado y desglose por opción en fecha fija o por candidata en consultas |
 | Solo los invitados | `GET /api/events/{id}/guests` | Invitados con su contacto, canal, estado y `invitationPath` |
@@ -519,7 +544,7 @@ existe en el evento, y `null` si no ha respondido.
   El listado usa respondidos y pendientes de la misma revisión. `attending` vale cero.
 - Para reenviar a quien no ha respondido, el anfitrión toma las filas con `answered=false` y las pasa como
   `guestIds` al envío de UC-2.
-- `FINISHED` no ocurre nunca. Para mostrar un evento como terminado, la interfaz lo deriva de `endsAt`.
+- `FINISHED` no ocurre nunca. Usa `canRespond` y `canJoin` para saber si la API admite respuestas o altas. Un cierre no convierte el evento en FINISHED.
 
 ### Ejemplo UC-4
 

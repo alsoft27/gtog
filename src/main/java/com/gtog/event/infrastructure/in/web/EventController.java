@@ -130,7 +130,7 @@ public class EventController {
 				request.allowResponseChange(),
 				request.responseDeadline(),
 				venue,
-				onlineAccess, request.publicInvitationEnabled(), request.eventType(), request.datePoll() == null ? null : request.datePoll().toDomain());
+				onlineAccess, request.publicInvitationEnabled(), request.eventType(), request.datePoll() == null ? null : request.datePoll().toDomain(), request.fixedDates());
 		Event event = createEventUseCase.createEvent(command);
 		return ResponseEntity.created(URI.create("/api/events/" + event.getId())).body(EventResponse.from(event));
 	}
@@ -197,13 +197,13 @@ public class EventController {
 		boolean allowResponseChange = request.allowResponseChange() == null || request.allowResponseChange();
 		EventEdit edit = new EventEdit(request.title(), request.description(), request.startsAt(), request.endsAt(),
 				request.timeZone(), request.modality(), venue, onlineAccess, allowComment, allowResponseChange,
-				request.responseDeadline(), request.eventType());
+				request.responseDeadline(), request.eventType(), request.fixedDates());
 		UpdateEventCommand command = new UpdateEventCommand(principal.getUserId(), id, edit);
 		return EventResponse.from(updateEventUseCase.update(command));
 	}
 
 	@Operation(summary = "Cambia el plazo de respuesta",
-			description = "Permitido en DRAFT o en PUBLISHED antes del instante de inicio. null elimina el plazo; "
+			description = "En FIXED_DATE se permite en DRAFT o en PUBLISHED antes del instante de inicio, o antes de startDate si falta hora. En DATE_POLL se permite en DRAFT o PUBLISHED. Solo en fecha fija null elimina el plazo; "
 					+ "un plazo pasado se acepta. Fecha local interpretada con la zona del evento. Requiere sesion y CSRF.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "Plazo actualizado",

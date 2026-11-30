@@ -6,8 +6,7 @@ están en `plan-iteracion-1.md`; el contrato técnico de cada agregado, en `mode
 
 **Estado:** el backend del MVP (iteración 1) está implementado de R1 a R12, incluida la verificación de correo
 y la recuperación de contraseña. También está cerrada la consulta de fechas por definir.
-El frontend Angular no se ha empezado; los bloqueadores de despliegue
-público siguen en el plan.
+El frontend Angular se desarrolla en `gtog_app`. Los bloqueadores de despliegue público siguen en el plan.
 
 ---
 
@@ -40,14 +39,16 @@ Actores posteriores al MVP: co-organizador, invitado registrado y administrador 
 
 ## 3. El recorrido completo
 
-**Crear el evento con fecha definida.** El anfitrión define título, descripción, fecha, hora de inicio y fin y la zona horaria en
-que ocurre. Elige la modalidad, que condiciona el resto:
+**Crear el evento con fecha definida.** El anfitrión define el título, una fecha de inicio y la zona horaria.
+La descripción, la hora de inicio y la fecha de fin son opcionales. Puede indicar una hora de fin solo
+junto con la fecha de fin. El fin no puede ser de un día anterior al inicio. En el mismo día, si ambas
+horas están informadas, la de fin debe ser posterior. Una hora ausente se conserva como tal.
 
-- **Presencial:** dirección con el autocompletado de Google Places y marcador ajustable. Se guardan el
-  nombre del lugar, la dirección, las coordenadas y el `place_id`, más indicaciones libres. El backend no
-  llama a Google: confía en los datos que el cliente ya resolvió.
+- **Presencial:** nombre del lugar y dirección obligatorios. Las indicaciones y el identificador externo
+  son opcionales. Las coordenadas son opcionales y se informan juntas, dentro de sus rangos. El anfitrión
+  puede escribir el lugar directamente. Una futura visualización de mapas pertenece al frontend.
 - **En línea:** plataforma, enlace de la reunión y, opcionalmente, identificador de sala y contraseña. El
-  anfitrión decide cuándo se muestra el enlace: al confirmar asistencia, N horas antes del inicio, o siempre.
+  anfitrión decide cuándo se muestra el enlace: al confirmar asistencia, N horas antes del inicio, o siempre. Para fecha definida, la segunda opción exige hora de inicio.
 
 **Definir cómo se responde en fecha definida.** Las opciones de respuesta no son fijas: el anfitrión define entre dos y cinco,
 con el texto y el orden que quiera, y marca cuáles cuentan como asistencia. Por defecto, "Asisto" y "No
@@ -171,7 +172,7 @@ está en los modelos.
 | ID | Requisito | Estado |
 |---|---|---|
 | RF-3.1 | Modalidad presencial o en línea, nunca ambas | ✓ R3 |
-| RF-3.2 | Presencial: nombre, dirección, coordenadas y `place_id` | ✓ R3 (autocompletado: F) |
+| RF-3.2 | Presencial: nombre y dirección obligatorios; coordenadas en pareja y `placeId` opcionales | ✓ R3 (autocompletado: F) |
 | RF-3.3 | Mapa con marcador arrastrable | F |
 | RF-3.4 | Indicaciones adicionales en texto libre | ✓ R3 |
 | RF-3.5 | Mapa embebido y botón "cómo llegar" en la página del invitado | F |
@@ -197,10 +198,16 @@ una excepción para editar la ubicación de un evento publicado, con notificaci�
 | RF-4.8 | Edición de opciones en DRAFT y, con límites, en PUBLISHED | ✓ R8 |
 | RF-4.9 | Panel con el conteo por opción y los invitados sin responder | ✓ R9 |
 
-**Plazo (RF-4.7).** Se aplica a toda escritura, la primera respuesta y los cambios. Se acepta en el instante
-exacto del plazo y se rechaza después. Solo se responde con el evento publicado y antes de su fin (en el fin
-exacto ya no). El anfitrión puede cambiar o quitar el plazo en DRAFT, y en PUBLISHED antes del inicio. Nunca
-puede ser posterior al inicio. Un plazo pasado es válido y cierra las respuestas.
+**Plazo (RF-4.7).** Se aplica a primeras respuestas, cambios e inscripción pública. El evento debe seguir
+publicado. El plazo es inclusivo, pero el cierre del evento es exclusivo. Si existe fecha y hora de fin,
+se cierra en ese instante. Si solo hay fecha de fin, se cierra al iniciar el día siguiente en la zona
+del evento. Si falta la fecha de fin, se cierra al iniciar el día siguiente de la fecha de inicio.
+El plazo, si es anterior, cierra antes. Esto no cambia el estado a FINISHED.
+
+En fecha definida, un borrador permite cambiar o quitar el plazo. Publicado, permite cambiarlo antes
+del instante de inicio si existe hora, o hasta el día anterior al inicio si solo hay fecha. El plazo
+no puede ser posterior al inicio conocido, o al día de inicio si falta la hora. Un plazo pasado es válido.
+DATE_POLL mantiene su plazo obligatorio y sus reglas de votación.
 
 **Opciones en PUBLISHED (RF-4.8).** Se pueden renombrar y añadir. No se puede eliminar una opción con
 respuestas ni cambiar su `countsAsAttendance`, porque cambiaría retroactivamente quién está confirmado y quién

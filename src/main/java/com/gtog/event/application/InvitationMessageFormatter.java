@@ -10,6 +10,7 @@ import com.gtog.event.domain.model.FixedDateSchedule;
 import com.gtog.event.domain.model.DatePollSchedule;
 
 public final class InvitationMessageFormatter {
+	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.forLanguageTag("es"));
 	private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm", Locale.forLanguageTag("es"));
 	private InvitationMessageFormatter() {}
 
@@ -21,17 +22,14 @@ public final class InvitationMessageFormatter {
 		return singleLine(venue.placeName()) + " — " + singleLine(venue.address());
 	}
 
-	// Solo información pública: nunca recibe OnlineAccess ni secretos de la sala.
-	public static String scheduleAndLocation(LocalDateTime startsAt, LocalDateTime endsAt, String timeZone,
-			String venue, String platform) {
-		return "Inicio: " + startsAt.format(DATE_TIME) + "\nFin: " + endsAt.format(DATE_TIME)
-				+ "\nZona horaria: " + timeZone + "\n"
-				+ (venue != null ? "Lugar: " + venue : "Plataforma: " + singleLine(platform)) + "\n";
-	}
-
 	public static String scheduleAndLocation(EventSchedule schedule, LocalDateTime responseDeadline, String venue, String platform) {
 		if (schedule instanceof FixedDateSchedule fixed) {
-			return scheduleAndLocation(fixed.startsAt(), fixed.endsAt(), fixed.timeZone(), venue, platform);
+			var dates = fixed.dates();
+			return "Inicio: " + (fixed.startsAt() == null ? dates.startDate().format(DATE) : fixed.startsAt().format(DATE_TIME))
+					+ (dates.endDate() == null ? "" : "\nFin: " + (fixed.endsAt() == null
+							? dates.endDate().format(DATE) : fixed.endsAt().format(DATE_TIME)))
+					+ "\nZona horaria: " + fixed.timeZone() + "\n"
+					+ (venue != null ? "Lugar: " + venue : "Plataforma: " + singleLine(platform)) + "\n";
 		}
 		DatePollSchedule poll = (DatePollSchedule) schedule;
 		var date = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.forLanguageTag("es"));

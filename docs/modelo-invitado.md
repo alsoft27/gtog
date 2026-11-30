@@ -440,7 +440,7 @@ no incluye contactos, identificadores de invitados, tokens ni marcas de tiempo d
 ### Contrato InvitationResponse
 
 - `guest`: exclusivamente `name`, sin id ni contactos.
-- `title`, `description`, `status`, `modality`, `startsAt`, `endsAt`, `timeZone`, `startsAtInstant` y `endsAtInstant`.
+- `title`, `description`, `status`, `modality`, `startsAt`, `endsAt`, `timeZone`, `startsAtInstant` y `endsAtInstant`. En FIXED_DATE también se exponen `startDate` y los componentes opcionales disponibles. Los instantes solo se devuelven con fecha y hora.
 - `eventType`: `FIXED_DATE` también para eventos antiguos sin discriminador, o `DATE_POLL`.
 - `datePoll`, solo en consultas: candidatas con id, fecha y hora opcional, revisión y selección
   si existe. Se omiten las fechas definitivas y sus instantes mientras no existan. En consultas se
@@ -559,7 +559,7 @@ existente, allowResponseChange y las mismas condiciones de tiempo y estado. El p
 incluida la primera: se acepta exactamente en el plazo, pero nunca en el instante exacto del fin.
 
 En fecha fija, GET y PUT incluyen además `canRespond` (boolean). Es true si el evento está PUBLISHED, no ha vencido el
-plazo (inclusive), now es anterior a endsAtInstant y, si existe respuesta, allowResponseChange es true.
+plazo (inclusive), no se ha alcanzado el cierre exclusivo calculado por el evento y, si existe respuesta, allowResponseChange es true. El cierre de fecha fija usa la hora de fin si existe, o el comienzo del día siguiente a la fecha de fin o, si falta, a la de inicio.
 Sin respuesta y con ventana abierta puede ser true aunque canChangeResponse sea false. Este último
 conserva su significado: `existe respuesta && canRespond`. CANCELLED y FINISHED devuelven ambos false;
 DRAFT sigue oculto con 404. Tras una primera respuesta sin cambios permitidos, el PUT devuelve 200 pero
@@ -597,7 +597,7 @@ y `Cache-Control: no-store` exacto. No marca OPENED ni escribe el evento.
 | CANCELLED | 409 con ProblemDetail, instancia constante y no-store exacto; no se descarga un archivo |
 | FINISHED | 200; sin enlace online, porque visibleOnlineAccess exige PUBLISHED |
 
-La tabla de 200 con archivo corresponde a FIXED_DATE. Una consulta DATE_POLL
+La tabla de 200 con archivo corresponde a FIXED_DATE. Sin hora de inicio se usa una fecha de día completo. Un rango de fechas sin horas se exporta con el fin exclusivo del día siguiente. Si la precisión de inicio y fin es distinta, el dato de fin figura en la descripción y no se escribe DTEND. Sin fecha de fin no se exporta DTEND. Una consulta DATE_POLL
 devuelve 409, también en FINISHED, sin invocar iCal4j. Mantiene no-store exacto, instance constante y
 ausencia del token en el cuerpo. El paso 7 añade la consulta de votos al cierre.
 
@@ -609,7 +609,7 @@ ON_CONFIRMATION muestra el enlace solo con una opción que cuenta; cambiar a otr
 incluye el umbral exacto; ALWAYS puede mostrarlo antes de responder. Opción inexistente no confirma.
 
 El adaptador `ICal4jInvitationCalendarAdapter`, en `infrastructure/out/calendar`, usa iCal4j 4.2.0. Incluye
-VTIMEZONE y DTSTART/DTEND con TZID, UID estable `eventId@gtog` (igual para los invitados del mismo evento)
+VTIMEZONE y TZID para el inicio con hora, UID estable `eventId@gtog` (igual para los invitados del mismo evento)
 y DTSTAMP del Clock. LOCATION combina nombre y dirección presencial, o la URL online visible, que también
 va en la propiedad URL. La descripción es la del evento, nunca el comentario de respuesta.
 iCal4j escapa los textos; el adaptador normaliza saltos y pliega a 75 octetos UTF-8 con CRLF y espacio de

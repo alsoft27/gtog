@@ -40,7 +40,7 @@ public class DownloadInvitationCalendarService implements DownloadInvitationCale
 		var now = clock.instant();
 		var view = InvitationViewFactory.create(event, guest, now, responses.find(event.getId(), token).orElse(null));
 		// Comparte exactamente el filtrado del JSON; el renderizador nunca recibe el acceso oculto completo.
-		return renderer.render(new InvitationCalendarData(event.getId(), view.title(), view.description(), view.startsAt(),
-				view.endsAt(), view.timeZone(), view.venue(), view.onlineAccess() == null ? null : view.onlineAccess().url(), now));
+		return renderer.render(new InvitationCalendarData(event.getId(), view.title(), view.description(), view.fixedDates(),
+				view.timeZone(), view.venue(), view.onlineAccess() == null ? null : view.onlineAccess().url(), now));
 	}
 }

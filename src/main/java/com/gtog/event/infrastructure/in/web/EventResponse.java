@@ -1,7 +1,9 @@
 package com.gtog.event.infrastructure.in.web;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -70,9 +72,12 @@ public record EventResponse(
 		String cancellationReason,
 		@Schema(description = "Intención en borrador; enlace activo o conservado en los demás estados. Nunca contiene el token.")
 		boolean publicInvitationEnabled,
-		@Schema(description = "Tipo temporal del evento; los eventos existentes son FIXED_DATE") EventType eventType, @JsonInclude(JsonInclude.Include.NON_NULL) DatePollResponse datePoll) {
+		@Schema(description = "Tipo temporal del evento; los eventos existentes son FIXED_DATE") EventType eventType, @JsonInclude(JsonInclude.Include.NON_NULL) DatePollResponse datePoll,
+		@JsonInclude(JsonInclude.Include.NON_NULL) LocalDate startDate, @JsonInclude(JsonInclude.Include.NON_NULL) LocalTime startTime,
+		@JsonInclude(JsonInclude.Include.NON_NULL) LocalDate endDate, @JsonInclude(JsonInclude.Include.NON_NULL) LocalTime endTime) {
 
 	public static EventResponse from(Event event) {
+		var dates = event.getFixedDates();
 		return new EventResponse(
 				event.getId(),
 				event.getHostId(),
@@ -90,6 +95,7 @@ public record EventResponse(
 				event.getVenue() == null ? null : VenueResponse.from(event.getVenue()),
 				event.getOnlineAccess() == null ? null : OnlineAccessResponse.from(event.getOnlineAccess()),
 				event.getCancelledAt(),
-				event.getCancellationReason(), event.isPublicInvitationEnabled(), event.getEventType(), event.getSchedule() instanceof DatePollSchedule poll ? DatePollResponse.from(poll) : null);
+				event.getCancellationReason(), event.isPublicInvitationEnabled(), event.getEventType(), event.getSchedule() instanceof DatePollSchedule poll ? DatePollResponse.from(poll) : null, dates == null ? null : dates.startDate(), dates == null ? null : dates.startTime(),
+				dates == null ? null : dates.endDate(), dates == null ? null : dates.endTime());
 	}
 }

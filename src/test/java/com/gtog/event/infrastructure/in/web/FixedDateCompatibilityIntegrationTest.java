@@ -7,6 +7,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Map;
 
 import org.bson.Document;
@@ -93,9 +94,13 @@ class FixedDateCompatibilityIntegrationTest {
 		var created = send("POST", "/api/events", REQUEST, auth);
 		assertThat(created.statusCode()).isEqualTo(201);
 		String id = JsonPath.parse(created.body()).read("$.id");
-		mongo.getCollection("events").updateOne(new Document("_id", id), new Document("$unset", new Document("eventType", "")));
+		var startsAt = mongo.getConverter().convertToMongoType(LocalDateTime.parse("2027-03-28T01:30:00"));
+		var endsAt = mongo.getConverter().convertToMongoType(LocalDateTime.parse("2027-03-28T04:30:00"));
+		mongo.getCollection("events").updateOne(new Document("_id", id),
+				new Document("$unset", new Document("eventType", "").append("fixedDates", ""))
+						.append("$set", new Document("startsAt", startsAt).append("endsAt", endsAt)));
 		Document legacy = bson(id);
-		assertThat(legacy).doesNotContainKey("eventType");
+		assertThat(legacy).doesNotContainKeys("eventType", "fixedDates").containsKeys("startsAt", "endsAt");
 		assertThat(events.findById(id).orElseThrow().getEventType()).isEqualTo(EventType.FIXED_DATE);
 		var detail = send("GET", "/api/events/" + id, "", auth);
 		assertThat(detail.statusCode()).isEqualTo(200);
@@ -148,6 +153,93 @@ class FixedDateCompatibilityIntegrationTest {
 		assertThat(detail.statusCode()).isEqualTo(500);
 		assertThat(detail.headers().firstValue("Content-Type")).contains("application/problem+json");
 		assertThat(detail.body()).doesNotContain("UNKNOWN_TYPE", "IllegalArgumentException");
+	}
+
+	@Test void aDateOnlyAndPlainVenuePublishAndCloseResponsesAndJoiningAtTheSameLocalDayBoundary() throws Exception {
+		var request = minimal();
+		var created = send("POST", "/api/events", request.toJson(), auth);
+		assertThat(created.statusCode()).isEqualTo(201);
+		String id = JsonPath.parse(created.body()).read("$.id");
+		String root = "/api/events/" + id;
+		assertThat(bson(id)).doesNotContainKeys("startsAt", "endsAt");
+		assertThat(bson(id).get("fixedDates", Document.class)).containsEntry("startDate", "2027-03-28")
+				.doesNotContainKeys("startTime", "endDate", "endTime");
+		assertThat(send("PUT", root, request.append("title", "Cena editada").toJson(), auth).statusCode()).isEqualTo(200);
+		assertThat(send("PUT", root + "/venue", new Document("placeName","Sala nueva").append("address","Nueva dirección").toJson(), auth)
+				.statusCode()).isEqualTo(200);
+		var guest = send("POST", root + "/guests", new Document("name", "Ana").append("email", "ana@example.com").toJson(), auth);
+		assertThat(guest.statusCode()).isEqualTo(201);
+		String invitationPath = JsonPath.parse(guest.body()).read("$.invitationPath");
+		String invitation = "/api/invitations/" + invitationPath.substring(3);
+		var published = send("POST", root + "/publish", "", auth);
+		assertThat(published.statusCode()).isEqualTo(200);
+		String option = JsonPath.parse(published.body()).read("$.responseOptions[0].id");
+		String join = "/api/invitations/join/" + events.findById(id).orElseThrow().getPublicInvitation().token();
+		var publicView = JsonPath.parse(send("GET", invitation, "", Map.of()).body());
+		assertThat(publicView.<String>read("$.startDate")).isEqualTo("2027-03-28");
+		assertThat(publicView.<String>read("$.venue.placeName")).isEqualTo("Sala nueva");
+		assertThat(publicView.<Map<String, Object>>read("$")).doesNotContainKeys("startTime", "endsAtInstant", "startsAtInstant");
+		var calendar = send("GET", invitation + "/calendar", "", Map.of());
+		assertThat(calendar.statusCode()).isEqualTo(200);
+		assertThat(calendar.body()).contains("DTSTART;VALUE=DATE:20270328").doesNotContain("DTEND", "T000000");
+
+		var headers = Map.of("Content-Type", "application/json");
+		String answer = new Document("responseOptionId", option).toJson();
+		Instant close = Instant.parse("2027-03-28T22:00:00Z");
+		when(clock.instant()).thenReturn(close.minusNanos(1));
+		assertThat(send("PUT", invitation + "/response", answer, headers).statusCode()).isEqualTo(200);
+		assertThat(send("POST", join, new Document("name", "Invitada").toJson(), headers).statusCode()).isEqualTo(201);
+		when(clock.instant()).thenReturn(close);
+		assertThat(send("PUT", invitation + "/response", answer, headers).statusCode()).isEqualTo(409);
+		var denied = send("POST", join, new Document("name", "Otra").toJson(), headers);
+		assertThat(denied.statusCode()).isEqualTo(409);
+		assertThat(JsonPath.parse(denied.body()).<String>read("$.code")).isEqualTo("JOIN_CLOSED");
+		assertThat(bson(id).getString("status")).isEqualTo("PUBLISHED");
+	}
+
+	@Test void missingStartTimeRejectsHoursBeforeOnCreateEditDedicatedUpdateAndPublish() throws Exception {
+		var online = minimal().append("modality","ONLINE");
+		online.remove("venue");
+		var access = new Document("platform","Zoom").append("url","https://meeting.example.com")
+				.append("linkVisibility","HOURS_BEFORE").append("hoursBefore",2);
+		online.put("onlineAccess",access);
+		assertThat(send("POST", "/api/events", online.toJson(), auth).statusCode()).isEqualTo(422);
+		online.put("startTime","00:00:00");
+		var created = send("POST", "/api/events", online.toJson(), auth);
+		assertThat(created.statusCode()).isEqualTo(201);
+		assertThat(JsonPath.parse(created.body()).<String>read("$.startsAt")).isEqualTo("2027-03-28T00:00:00");
+		String id = JsonPath.parse(created.body()).read("$.id");
+		online.remove("startTime");
+		online.remove("onlineAccess");
+		assertThat(send("PUT", "/api/events/" + id, online.toJson(), auth).statusCode()).isEqualTo(422);
+		online.put("onlineAccess", new Document(access).append("linkVisibility","ALWAYS").append("hoursBefore",null));
+		assertThat(send("PUT", "/api/events/" + id, online.toJson(), auth).statusCode()).isEqualTo(200);
+		assertThat(send("PUT", "/api/events/" + id + "/online-access", access.toJson(), auth).statusCode()).isEqualTo(422);
+		mongo.getCollection("events").updateOne(new Document("_id",id),
+				new Document("$set",new Document("onlineAccess.linkVisibility","HOURS_BEFORE").append("onlineAccess.hoursBefore",2)));
+		assertThat(send("POST", "/api/events/" + id + "/publish", "", auth).statusCode()).isEqualTo(422);
+	}
+
+	@Test void rejectsMixedTemporalFormatsOutOfRangeCoordinatesAndVenueInOnlineEdits() throws Exception {
+		assertThat(send("POST", "/api/events", minimal().append("startsAt","2027-03-28T09:00:00").toJson(), auth)
+				.statusCode()).isEqualTo(422);
+		var invalid = minimal();
+		invalid.get("venue",Document.class).append("latitude",91).append("longitude",0);
+		assertThat(send("POST", "/api/events", invalid.toJson(), auth).statusCode()).isEqualTo(422);
+		var created = send("POST", "/api/events", minimal().toJson(), auth);
+		assertThat(created.statusCode()).isEqualTo(201);
+		String id = JsonPath.parse(created.body()).read("$.id");
+		var online = minimal().append("modality","ONLINE").append("onlineAccess",
+				new Document("platform","Zoom").append("url","https://meeting.example.com").append("linkVisibility","ALWAYS"));
+		assertThat(send("PUT", "/api/events/" + id, online.toJson(), auth).statusCode()).isEqualTo(409);
+	}
+
+	private Document minimal() {
+		var data = Document.parse(REQUEST);
+		data.remove("startsAt");
+		data.remove("endsAt");
+		return data.append("startDate","2027-03-28")
+				.append("venue",new Document("placeName","Sala").append("address","Calle Mayor"));
 	}
 
 	private Document bson(String id) {

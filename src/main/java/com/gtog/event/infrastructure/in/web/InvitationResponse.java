@@ -1,7 +1,9 @@
 package com.gtog.event.infrastructure.in.web;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -24,7 +26,9 @@ public record InvitationResponse(GuestName guest, String title, String descripti
 		@Schema(description = "Permite modificar una respuesta existente; false si todavía no ha respondido.") boolean canChangeResponse,
 		@Schema(description = "Fecha fija: PUBLISHED, plazo inclusive, antes del fin y cambios habilitados si respondió. En DATE_POLL se aplica a la disponibilidad de la ronda vigente.") boolean canRespond,
 		@Schema(description = "Tipo temporal del evento") EventType eventType, PublicDatePollResponse datePoll, MyAvailability myAvailability,
-		@Schema(description = "Votos de la ronda vigente, solo en el GET personal después del plazo") PollResults pollResults) {
+		@Schema(description = "Votos de la ronda vigente, solo en el GET personal después del plazo") PollResults pollResults,
+		LocalDate startDate, LocalTime startTime,
+		LocalDate endDate, LocalTime endTime) {
 
 	public record PollResults(long pollRevision, List<Vote> votes) {}
 	public record Vote(String name, boolean answered, List<String> candidateDateIds) {}
@@ -45,6 +49,7 @@ public record InvitationResponse(GuestName guest, String title, String descripti
 		var access = view.onlineAccess();
 		var availability = view.myAvailability();
 		var results = view.pollResults();
+		var dates = view.fixedDates();
 		return new InvitationResponse(new GuestName(view.guestName()), view.title(), view.description(), view.status(),
 				view.modality(), view.startsAt(), view.endsAt(), view.timeZone(), view.startsAtInstant(), view.endsAtInstant(),
 				venue == null ? null : new VenueDetails(venue.placeName(), venue.address(), venue.latitude(), venue.longitude(), venue.placeId(), venue.directions()),
@@ -57,6 +62,7 @@ public record InvitationResponse(GuestName guest, String title, String descripti
 				availability == null ? null : new MyAvailability(availability.pollRevision(), availability.candidateDateIds(),
 						availability.answeredAt(), availability.updatedAt()),
 				results == null ? null : new PollResults(results.pollRevision(), results.votes().stream()
-						.map(vote -> new Vote(vote.name(), vote.answered(), vote.candidateDateIds())).toList()));
+						.map(vote -> new Vote(vote.name(), vote.answered(), vote.candidateDateIds())).toList()), dates == null ? null : dates.startDate(), dates == null ? null : dates.startTime(),
+				dates == null ? null : dates.endDate(), dates == null ? null : dates.endTime());
 	}
 }

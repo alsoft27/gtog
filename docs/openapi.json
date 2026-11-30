@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "gtog API",
-    "description": "Contrato HTTP de gtog. Las rutas del anfitrión usan la cookie JSESSIONID. Las escrituras fuera de\n/api/invitations/** requieren enviar la cookie XSRF-TOKEN y su valor crudo en X-XSRF-TOKEN.\nObtén la cookie con GET /api/auth/me (también la devuelve en el primer 401) o GET /actuator/health.\nLas rutas /api/invitations/** usan la credencial de la ruta. Trata como secretos los tokens, los\nenlaces personales y públicos, sus cookies y las URLs de WhatsApp. Los errores usan\napplication/problem+json. Un método no soportado devuelve 405 con Allow cuando alcanza Spring MVC.\nLa salud operativa y Swagger se documentan en README.md y quedan fuera del contrato funcional /api.\nLas respuestas previas al controlador, como un rechazo CORS, se rigen por la infraestructura HTTP.",
+    "description": "Contrato HTTP de gtog. Las rutas del anfitrión usan la cookie JSESSIONID. Las escrituras fuera de\n/api/invitations/** requieren enviar la cookie XSRF-TOKEN y su valor crudo en X-XSRF-TOKEN.\nObtén la cookie con GET /api/auth/me (también la devuelve en el primer 401) o GET /actuator/health.\nLas rutas /api/invitations/** usan la credencial de la ruta. Trata como secretos los tokens, los\nenlaces personales y públicos, sus cookies y las URLs de WhatsApp. Los errores usan\napplication/problem+json. Un método no soportado devuelve 405 con Allow cuando alcanza Spring MVC.\nLa salud operativa y Swagger se documentan en README.md y quedan fuera del contrato funcional /api.\nLas respuestas previas al controlador, como un rechazo CORS, se rigen por la infraestructura HTTP.\nFIXED_DATE cierra respuestas y altas en la fecha y hora de fin, o al comenzar el día siguiente a endDate (o a startDate si falta endDate) en timeZone. El plazo inclusivo puede cerrar antes. No se modifica el estado. HOURS_BEFORE requiere hora de inicio en FIXED_DATE.",
     "version": "v1"
   },
   "tags": [
@@ -1018,6 +1018,36 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateEventRequest"
+              },
+              "examples": {
+                "dateOnly": {
+                  "summary": "Fecha sin hora ni fin y lugar escrito a mano",
+                  "value": {
+                    "title": "Encuentro",
+                    "eventType": "FIXED_DATE",
+                    "startDate": "2027-05-10",
+                    "timeZone": "Europe/Madrid",
+                    "modality": "IN_PERSON",
+                    "venue": {
+                      "placeName": "Centro cultural",
+                      "address": "Calle Mayor 12"
+                    }
+                  }
+                },
+                "legacy": {
+                  "summary": "Formato compatible para un evento con fechas y horas completas",
+                  "value": {
+                    "title": "Encuentro",
+                    "startsAt": "2027-05-10T18:30:00",
+                    "endsAt": "2027-05-10T20:00:00",
+                    "timeZone": "Europe/Madrid",
+                    "modality": "IN_PERSON",
+                    "venue": {
+                      "placeName": "Centro cultural",
+                      "address": "Calle Mayor 12"
+                    }
+                  }
+                }
               }
             }
           },
@@ -1130,7 +1160,7 @@
             }
           },
           "422": {
-            "description": "La peticion tiene el formato correcto pero viola una regla de negocio, por ejemplo que la fecha de fin no sea posterior a la de inicio o que la zona horaria no exista.",
+            "description": "Regla de dominio incumplida: fechas, plazo, ubicación, acceso o HOURS_BEFORE sin hora de inicio, entre otras.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1377,7 +1407,7 @@
             }
           },
           "409": {
-            "description": "El evento no esta en DRAFT.",
+            "description": "Estado, concurrencia o ubicación enviada para un evento ONLINE.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1406,7 +1436,7 @@
             }
           },
           "422": {
-            "description": "Viola una regla de negocio: titulo en blanco, periodo invalido, zona horaria invalida, cambio de modalidad sin bloque de ubicacion, o fecha limite posterior a startsAt.",
+            "description": "Regla de dominio incumplida: fechas, plazo, ubicación, acceso o HOURS_BEFORE sin hora de inicio, entre otras.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3447,7 +3477,7 @@
             }
           },
           "422": {
-            "description": "Falta un campo obligatorio, la url no es http o https, hoursBefore no corresponde a linkVisibility, o el evento es IN_PERSON y no admite acceso en linea.",
+            "description": "Configuración inválida. En FIXED_DATE, HOURS_BEFORE requiere hora de inicio.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3871,7 +3901,7 @@
             }
           },
           "422": {
-            "description": "El evento no cumple las precondiciones de publicacion: falta venue u onlineAccess, o FIXED_DATE tiene menos de dos opciones de respuesta.",
+            "description": "Publicación incompleta o HOURS_BEFORE sin hora de inicio en FIXED_DATE.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3912,7 +3942,7 @@
           "Events"
         ],
         "summary": "Cambia el plazo de respuesta",
-        "description": "Permitido en DRAFT o en PUBLISHED antes del instante de inicio. null elimina el plazo; un plazo pasado se acepta. Fecha local interpretada con la zona del evento. Requiere sesion y CSRF.",
+        "description": "En DRAFT se puede modificar. En PUBLISHED, fecha fija exige estar antes del inicio (antes del día si no hay hora). DATE_POLL permite editar también publicado y exige plazo. Sesión y CSRF.",
         "operationId": "changeResponseDeadline",
         "parameters": [
           {
@@ -4052,7 +4082,7 @@
             }
           },
           "422": {
-            "description": "Plazo posterior al inicio",
+            "description": "Plazo posterior al inicio conocido o plazo ausente en DATE_POLL.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4414,7 +4444,7 @@
             }
           },
           "422": {
-            "description": "Falta un campo obligatorio de la ubicacion, o el evento es ONLINE y no admite ubicacion.",
+            "description": "Falta nombre o dirección, coordenadas incompletas o fuera de rango, o identificador externo vacío.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5043,7 +5073,7 @@
           "Invitations"
         ],
         "summary": "Descarga el calendario del evento",
-        "description": "Publico, sin sesion ni CSRF. Archivo iCalendar con la zona del evento y enlace online solo si es visible para el invitado. CANCELLED devuelve 409; FINISHED con fecha fija, 200. DATE_POLL sin fecha definitiva devuelve 409. Borrador y token desconocido producen el mismo 404. No registra una apertura. Cache-Control: no-store.",
+        "description": "FIXED_DATE: inicio en fecha u hora local; fin expreso cuando es representable con la misma precisión. Las precisiones mixtas conservan el fin disponible en la descripción. CANCELLED y DATE_POLL dan 409. FINISHED de fecha fija permite 200 sin sala. Borrador y token desconocido dan el mismo 404.",
         "operationId": "calendar",
         "parameters": [
           {
@@ -5493,7 +5523,7 @@
               "string",
               "null"
             ],
-            "description": "Hora local del evento. FIXED_DATE permite null para quitar el plazo y no acepta un plazo posterior al inicio. DATE_POLL exige un plazo no nulo.",
+            "description": "Hora local del evento. FIXED_DATE permite null para quitarlo y no acepta un plazo posterior al inicio conocido. DATE_POLL exige un plazo no nulo.",
             "example": "2027-01-01T17:00:00",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
           }
@@ -5517,7 +5547,7 @@
               "string",
               "null"
             ],
-            "description": "Inicio obligatorio para FIXED_DATE; omitido en DATE_POLL. Hora local del evento",
+            "description": "Inicio en el formato anterior, como fecha y hora local. Envíalo sin los cuatro campos nuevos.",
             "example": "2026-09-01T20:00:00",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
           },
@@ -5526,7 +5556,7 @@
               "string",
               "null"
             ],
-            "description": "Fin obligatorio para FIXED_DATE y posterior a startsAt; omitido en DATE_POLL",
+            "description": "Fin opcional en formato anterior. Solo se puede enviar junto con startsAt.",
             "example": "2026-09-01T23:00:00",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
           },
@@ -5567,7 +5597,7 @@
               "string",
               "null"
             ],
-            "description": "Fecha limite para responder, en la zona horaria del evento; no puede ser posterior a startsAt para FIXED_DATE. Obligatorio para DATE_POLL.",
+            "description": "Plazo inclusivo en timeZone. En fecha fija no puede superar el inicio conocido (la hora, si existe, o el día). Obligatorio en DATE_POLL.",
             "example": "2026-08-30T23:59:59",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
           },
@@ -5595,13 +5625,288 @@
           "datePoll": {
             "$ref": "#/components/schemas/DatePollRequest",
             "description": "Obligatorio para DATE_POLL; prohibido para FIXED_DATE"
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "example": "2027-05-10",
+            "description": "Fecha local de inicio. Obligatoria para FIXED_DATE si no se usa startsAt."
+          },
+          "startTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "example": "18:30:00",
+            "description": "Hora de inicio opcional en timeZone. 00:00 es una hora real."
+          },
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "example": "2027-05-10",
+            "description": "Fecha local de fin opcional. Igual o posterior a startDate."
+          },
+          "endTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "example": "18:30:00",
+            "description": "Hora local de fin opcional. Requiere endDate."
           }
         },
         "required": [
           "modality",
           "timeZone",
           "title"
-        ]
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "eventType"
+              ],
+              "properties": {
+                "eventType": {
+                  "const": "DATE_POLL"
+                }
+              }
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "startDate"
+                    ],
+                    "properties": {
+                      "startDate": {
+                        "not": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "startTime"
+                    ],
+                    "properties": {
+                      "startTime": {
+                        "not": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "endDate"
+                    ],
+                    "properties": {
+                      "endDate": {
+                        "not": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "endTime"
+                    ],
+                    "properties": {
+                      "endTime": {
+                        "not": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "startsAt"
+                    ],
+                    "properties": {
+                      "startsAt": {
+                        "not": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "endsAt"
+                    ],
+                    "properties": {
+                      "endsAt": {
+                        "not": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "else": {
+              "oneOf": [
+                {
+                  "allOf": [
+                    {
+                      "required": [
+                        "startDate"
+                      ],
+                      "properties": {
+                        "startDate": {
+                          "not": {
+                            "type": "null"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "startsAt"
+                            ],
+                            "properties": {
+                              "startsAt": {
+                                "not": {
+                                  "type": "null"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "required": [
+                              "endsAt"
+                            ],
+                            "properties": {
+                              "endsAt": {
+                                "not": {
+                                  "type": "null"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "if": {
+                        "required": [
+                          "endTime"
+                        ],
+                        "properties": {
+                          "endTime": {
+                            "not": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "endDate"
+                        ],
+                        "properties": {
+                          "endDate": {
+                            "not": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "required": [
+                        "startsAt"
+                      ],
+                      "properties": {
+                        "startsAt": {
+                          "not": {
+                            "type": "null"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "startDate"
+                            ],
+                            "properties": {
+                              "startDate": {
+                                "not": {
+                                  "type": "null"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "required": [
+                              "startTime"
+                            ],
+                            "properties": {
+                              "startTime": {
+                                "not": {
+                                  "type": "null"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "required": [
+                              "endDate"
+                            ],
+                            "properties": {
+                              "endDate": {
+                                "not": {
+                                  "type": "null"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "required": [
+                              "endTime"
+                            ],
+                            "properties": {
+                              "endTime": {
+                                "not": {
+                                  "type": "null"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "description": "FIXED_DATE acepta componentes separados o startsAt/endsAt. Una fecha de fin anterior o dos horas incoherentes se rechazan. DATE_POLL conserva las candidatas y su plazo."
       },
       "CreateResponseOptionRequest": {
         "type": "object",
@@ -5737,7 +6042,7 @@
               "string",
               "null"
             ],
-            "description": "Fecha y hora de inicio, en la zona horaria del evento",
+            "description": "Fecha y hora local de compatibilidad. Solo se deriva cuando ambas existen; ausente o null según la vista.",
             "example": "2026-09-01T20:00:00",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
           },
@@ -5746,7 +6051,7 @@
               "string",
               "null"
             ],
-            "description": "Fecha y hora de fin",
+            "description": "Fecha y hora local de compatibilidad. Solo se deriva cuando ambas existen; ausente o null según la vista.",
             "example": "2026-09-01T23:00:00",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
           },
@@ -5859,6 +6164,30 @@
                 "type": "null"
               }
             ]
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-05-10",
+            "description": "Fecha local de inicio. Obligatoria para FIXED_DATE si no se usa startsAt."
+          },
+          "startTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "example": "18:30:00",
+            "description": "Hora de inicio opcional en timeZone. 00:00 es una hora real."
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-05-10",
+            "description": "Fecha local de fin opcional. Igual o posterior a startDate."
+          },
+          "endTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "example": "18:30:00",
+            "description": "Hora local de fin opcional. Requiere endDate."
           }
         }
       },
@@ -5880,7 +6209,7 @@
               "string",
               "null"
             ],
-            "description": "Fecha y hora de inicio, en la zona horaria del evento",
+            "description": "Fecha y hora local de compatibilidad. Solo se deriva cuando ambas existen; ausente o null según la vista.",
             "example": "2026-09-01T20:00:00",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
           },
@@ -5935,6 +6264,30 @@
               "FIXED_DATE",
               "DATE_POLL"
             ]
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-05-10",
+            "description": "Fecha local de inicio. Obligatoria para FIXED_DATE si no se usa startsAt."
+          },
+          "startTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "example": "18:30:00",
+            "description": "Hora de inicio opcional en timeZone. 00:00 es una hora real."
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-05-10",
+            "description": "Fecha local de fin opcional. Igual o posterior a startDate."
+          },
+          "endTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "example": "18:30:00",
+            "description": "Hora local de fin opcional. Requiere endDate."
           }
         }
       },
@@ -6265,22 +6618,26 @@
           },
           "startsAt": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "description": "Fecha y hora local de compatibilidad. Solo se deriva cuando ambas existen; ausente o null según la vista."
           },
           "endsAt": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "description": "Fecha y hora local de compatibilidad. Solo se deriva cuando ambas existen; ausente o null según la vista."
           },
           "timeZone": {
             "type": "string"
           },
           "startsAtInstant": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Instante UTC, presente únicamente si se conoce la fecha y la hora correspondiente."
           },
           "endsAtInstant": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Instante UTC, presente únicamente si se conoce la fecha y la hora correspondiente."
           },
           "venue": {
             "$ref": "#/components/schemas/VenueDetails"
@@ -6324,7 +6681,7 @@
           },
           "canRespond": {
             "type": "boolean",
-            "description": "Fecha fija: PUBLISHED, plazo inclusive, antes del fin y cambios habilitados si respondió. En DATE_POLL se aplica a la disponibilidad de la ronda vigente."
+            "description": "Evento PUBLISHED, plazo inclusivo, antes del cierre exclusivo del evento y cambios habilitados si ya respondió. DATE_POLL conserva su política por revisión."
           },
           "eventType": {
             "type": "string",
@@ -6343,6 +6700,30 @@
           "pollResults": {
             "$ref": "#/components/schemas/PollResults",
             "description": "Votos de la ronda vigente, solo en el GET personal después del plazo"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-05-10",
+            "description": "Fecha local de inicio. Obligatoria para FIXED_DATE si no se usa startsAt."
+          },
+          "startTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "example": "18:30:00",
+            "description": "Hora de inicio opcional en timeZone. 00:00 es una hora real."
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-05-10",
+            "description": "Fecha local de fin opcional. Igual o posterior a startDate."
+          },
+          "endTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "example": "18:30:00",
+            "description": "Hora local de fin opcional. Requiere endDate."
           }
         }
       },
@@ -6779,22 +7160,26 @@
           },
           "startsAt": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "description": "Fecha y hora local de compatibilidad. Solo se deriva cuando ambas existen; ausente o null según la vista."
           },
           "endsAt": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "description": "Fecha y hora local de compatibilidad. Solo se deriva cuando ambas existen; ausente o null según la vista."
           },
           "timeZone": {
             "type": "string"
           },
           "startsAtInstant": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Instante UTC, presente únicamente si se conoce la fecha y la hora correspondiente."
           },
           "endsAtInstant": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Instante UTC, presente únicamente si se conoce la fecha y la hora correspondiente."
           },
           "venue": {
             "$ref": "#/components/schemas/VenueResponse"
@@ -6803,7 +7188,8 @@
             "$ref": "#/components/schemas/OnlinePlatform"
           },
           "canJoin": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Depende del estado, enlace, límites y de la ventana que admite una primera respuesta."
           },
           "alreadyJoined": {
             "type": "boolean"
@@ -6822,6 +7208,30 @@
           },
           "datePoll": {
             "$ref": "#/components/schemas/PublicDatePollResponse"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-05-10",
+            "description": "Fecha local de inicio. Obligatoria para FIXED_DATE si no se usa startsAt."
+          },
+          "startTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "example": "18:30:00",
+            "description": "Hora de inicio opcional en timeZone. 00:00 es una hora real."
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-05-10",
+            "description": "Fecha local de fin opcional. Igual o posterior a startDate."
+          },
+          "endTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "example": "18:30:00",
+            "description": "Hora local de fin opcional. Requiere endDate."
           }
         }
       },
@@ -7133,7 +7543,7 @@
               "string",
               "null"
             ],
-            "description": "Inicio obligatorio para FIXED_DATE; omitido en DATE_POLL. Hora local del evento",
+            "description": "Inicio en el formato anterior, como fecha y hora local. Envíalo sin los cuatro campos nuevos.",
             "example": "2026-09-01T20:00:00",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
           },
@@ -7142,7 +7552,7 @@
               "string",
               "null"
             ],
-            "description": "Fin obligatorio para FIXED_DATE y posterior a startsAt; omitido en DATE_POLL",
+            "description": "Fin opcional en formato anterior. Solo se puede enviar junto con startsAt.",
             "example": "2026-09-01T23:00:00",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
           },
@@ -7184,7 +7594,7 @@
               "string",
               "null"
             ],
-            "description": "Fecha limite para responder, en la zona horaria del evento; no puede ser posterior a startsAt en FIXED_DATE. Obligatorio para DATE_POLL",
+            "description": "Plazo inclusivo en timeZone. En fecha fija no puede superar el inicio conocido (la hora, si existe, o el día). Obligatorio en DATE_POLL.",
             "example": "2026-08-30T23:59:59",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
           },
@@ -7195,13 +7605,288 @@
               "FIXED_DATE",
               "DATE_POLL"
             ]
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "example": "2027-05-10",
+            "description": "Fecha local de inicio. Obligatoria para FIXED_DATE si no se usa startsAt."
+          },
+          "startTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "example": "18:30:00",
+            "description": "Hora de inicio opcional en timeZone. 00:00 es una hora real."
+          },
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "example": "2027-05-10",
+            "description": "Fecha local de fin opcional. Igual o posterior a startDate."
+          },
+          "endTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+            "example": "18:30:00",
+            "description": "Hora local de fin opcional. Requiere endDate."
           }
         },
         "required": [
           "modality",
           "timeZone",
           "title"
-        ]
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "eventType"
+              ],
+              "properties": {
+                "eventType": {
+                  "const": "DATE_POLL"
+                }
+              }
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "startDate"
+                    ],
+                    "properties": {
+                      "startDate": {
+                        "not": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "startTime"
+                    ],
+                    "properties": {
+                      "startTime": {
+                        "not": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "endDate"
+                    ],
+                    "properties": {
+                      "endDate": {
+                        "not": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "endTime"
+                    ],
+                    "properties": {
+                      "endTime": {
+                        "not": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "startsAt"
+                    ],
+                    "properties": {
+                      "startsAt": {
+                        "not": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "endsAt"
+                    ],
+                    "properties": {
+                      "endsAt": {
+                        "not": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "else": {
+              "oneOf": [
+                {
+                  "allOf": [
+                    {
+                      "required": [
+                        "startDate"
+                      ],
+                      "properties": {
+                        "startDate": {
+                          "not": {
+                            "type": "null"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "startsAt"
+                            ],
+                            "properties": {
+                              "startsAt": {
+                                "not": {
+                                  "type": "null"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "required": [
+                              "endsAt"
+                            ],
+                            "properties": {
+                              "endsAt": {
+                                "not": {
+                                  "type": "null"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "if": {
+                        "required": [
+                          "endTime"
+                        ],
+                        "properties": {
+                          "endTime": {
+                            "not": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "endDate"
+                        ],
+                        "properties": {
+                          "endDate": {
+                            "not": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "required": [
+                        "startsAt"
+                      ],
+                      "properties": {
+                        "startsAt": {
+                          "not": {
+                            "type": "null"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "startDate"
+                            ],
+                            "properties": {
+                              "startDate": {
+                                "not": {
+                                  "type": "null"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "required": [
+                              "startTime"
+                            ],
+                            "properties": {
+                              "startTime": {
+                                "not": {
+                                  "type": "null"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "required": [
+                              "endDate"
+                            ],
+                            "properties": {
+                              "endDate": {
+                                "not": {
+                                  "type": "null"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "required": [
+                              "endTime"
+                            ],
+                            "properties": {
+                              "endTime": {
+                                "not": {
+                                  "type": "null"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "description": "FIXED_DATE acepta componentes separados o startsAt/endsAt. Una fecha de fin anterior o dos horas incoherentes se rechazan. DATE_POLL conserva las candidatas y su plazo."
       },
       "VenueDetails": {
         "type": "object",
@@ -7213,18 +7898,31 @@
             "type": "string"
           },
           "latitude": {
-            "type": "number",
+            "type": [
+              "number",
+              "null"
+            ],
             "format": "double"
           },
           "longitude": {
-            "type": "number",
+            "type": [
+              "number",
+              "null"
+            ],
             "format": "double"
           },
           "placeId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identificador externo opcional."
           },
           "directions": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -7242,28 +7940,102 @@
             "example": "Carrer Nou de la Rambla, 113, Barcelona"
           },
           "latitude": {
-            "type": "number",
+            "type": [
+              "number",
+              "null"
+            ],
             "format": "double",
-            "description": "Latitud resuelta por el cliente",
-            "example": 41.3767
+            "description": "Opcional. Requiere la otra coordenada si tiene valor. Rango [-90, 90].",
+            "example": 41.3767,
+            "minimum": -90,
+            "maximum": 90
           },
           "longitude": {
-            "type": "number",
+            "type": [
+              "number",
+              "null"
+            ],
             "format": "double",
-            "description": "Longitud resuelta por el cliente",
-            "example": 2.1662
+            "description": "Opcional. Requiere la otra coordenada si tiene valor. Rango [-180, 180].",
+            "example": 2.1662,
+            "minimum": -180,
+            "maximum": 180
           },
           "placeId": {
-            "type": "string",
-            "description": "Identificador del lugar en Google Places",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identificador externo opcional. Si se envía, no puede estar en blanco.",
             "example": "ChIJT7Xj1uOipBIRdKY0X_0V7Xk"
           },
           "directions": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Indicaciones adicionales para llegar, opcional",
             "example": "Entrada por la puerta lateral"
           }
-        }
+        },
+        "required": [
+          "placeName",
+          "address"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "latitude"
+              ],
+              "properties": {
+                "latitude": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "longitude"
+              ],
+              "properties": {
+                "longitude": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "longitude"
+              ],
+              "properties": {
+                "longitude": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "latitude"
+              ],
+              "properties": {
+                "latitude": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        ]
       },
       "VenueResponse": {
         "type": "object",
@@ -7279,24 +8051,36 @@
             "example": "Carrer Nou de la Rambla, 113, Barcelona"
           },
           "latitude": {
-            "type": "number",
+            "type": [
+              "number",
+              "null"
+            ],
             "format": "double",
             "description": "Latitud",
             "example": 41.3767
           },
           "longitude": {
-            "type": "number",
+            "type": [
+              "number",
+              "null"
+            ],
             "format": "double",
             "description": "Longitud",
             "example": 2.1662
           },
           "placeId": {
-            "type": "string",
-            "description": "Identificador del lugar en Google Places",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identificador externo opcional.",
             "example": "ChIJT7Xj1uOipBIRdKY0X_0V7Xk"
           },
           "directions": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Indicaciones adicionales para llegar",
             "example": "Entrada por la puerta lateral"
           }

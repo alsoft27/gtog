@@ -8,6 +8,6 @@ import com.gtog.event.domain.model.EventType;
 public class FixedDateFieldsValidator implements ConstraintValidator<ValidFixedDateFields, TemporalEventRequest> {
 	@Override public boolean isValid(TemporalEventRequest request, ConstraintValidatorContext context) {
 		return request == null || request.eventType() == EventType.DATE_POLL
-				|| (request.startsAt() != null && request.endsAt() != null);
+				|| (request.startDate() != null || request.startsAt() != null);
 	}
 }

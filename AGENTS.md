@@ -82,7 +82,7 @@ Usa estas equivalencias entre la especificación en español y el código en ing
 
 Estas reglas son el contrato final del producto, no necesariamente lo que el código ya impone hoy: algunas dependen de rebanadas que todavía no existen. Cuando una regla tiene una parte pendiente, lo dice explícitamente — si esta sección afirmara algo que el código no cumple sin avisarlo, dejaría de servir para nada.
 
-1. **El enlace de la reunión en línea se filtra en el backend.** Si el invitado no cumple la regla de `LinkVisibility`, el campo se omite de la respuesta. Nunca lo envíes al cliente confiando en que Angular no lo pinte: viajaría en el JSON y sería legible desde las herramientas del navegador. La regla de dominio (`Event.visibleOnlineAccess(...)`, R3) se aplica en la vista pública de GET, PUT y calendario, exclusivamente para eventos `PUBLISHED`. Desde R8, `ON_CONFIRMATION` exige respuesta propia cuya opción tenga `countsAsAttendance = true`; sin respuesta o con opción inexistente, false. Responder "No asisto" no confirma asistencia. D-CONFIRMED-LINK saldada. Sin inicio definitivo, HOURS_BEFORE permanece oculto.
+1. **El enlace de la reunión en línea se filtra en el backend.** Si el invitado no cumple la regla de `LinkVisibility`, el campo se omite de la respuesta. Nunca lo envíes al cliente confiando en que Angular no lo pinte: viajaría en el JSON y sería legible desde las herramientas del navegador. La regla de dominio (`Event.visibleOnlineAccess(...)`, R3) se aplica en la vista pública de GET, PUT y calendario, exclusivamente para eventos `PUBLISHED`. Desde R8, `ON_CONFIRMATION` exige respuesta propia cuya opción tenga `countsAsAttendance = true`; sin respuesta o con opción inexistente, false. Responder "No asisto" no confirma asistencia. D-CONFIRMED-LINK saldada. HOURS_BEFORE exige hora de inicio en FIXED_DATE.
 
 2. **El token es la única credencial del invitado.** Criptográficamente aleatorio, largo, con índice único y revocable. Nunca derivado del identificador ni de datos del invitado.
 
@@ -218,7 +218,7 @@ En DATE_POLL, `pollRevision` identifica la ronda, no la versión del documento. 
 
 El ejemplo y el contrato de creación están en [modelo-evento.md](docs/modelo-evento.md#api-http-expuesta-hoy) y en `CreateEventRequest`.
 
-`hostId` se obtiene del principal autenticado, nunca del cuerpo. Las fechas de FIXED_DATE son horas locales (`LocalDateTime`) más `timeZone`; el instante se calcula al consultar. Los instantes de auditoría siguen en UTC.
+`hostId` se obtiene del principal autenticado, nunca del cuerpo. FIXED_DATE requiere fecha de inicio. Horas y fecha de fin son opcionales; calcula instantes solo con fecha y hora. Los instantes de auditoría siguen en UTC.
 
 **Inyección por constructor, siempre.** Nunca `@Autowired` sobre campos.
 

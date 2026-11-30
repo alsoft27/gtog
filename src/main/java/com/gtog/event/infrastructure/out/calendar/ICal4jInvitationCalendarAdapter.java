@@ -33,15 +33,31 @@ public class ICal4jInvitationCalendarAdapter implements InvitationCalendarRender
 			Calendar calendar = new Calendar();
 			calendar.add(new ProdId("-//gtog//Event Calendar//EN"));
 			calendar.add(new Version(new ParameterList(), "2.0"));
-			calendar.add(zone.getVTimeZone());
+			if (data.startsAt() != null) { calendar.add(zone.getVTimeZone()); }
 			// Sin DTSTAMP automatico: el instante procede siempre del Clock de aplicacion.
 			VEvent event = new VEvent(false);
 			event.add(new Uid(data.eventId() + "@gtog"));
 			event.add(new DtStamp(data.generatedAt()));
 			event.add(new Summary(normalizeLines(data.title())));
-			event.add(new DtStart<>(new ParameterList(List.of(new TzId(zone.getID()))), data.startsAt()));
-			event.add(new DtEnd<>(new ParameterList(List.of(new TzId(zone.getID()))), data.endsAt()));
-			if (data.description() != null) { event.add(new Description(normalizeLines(data.description()))); }
+			var dates = data.dates();
+			String description = data.description();
+			if (data.startsAt() == null) {
+				event.add(new DtStart<>(dates.startDate()));
+				if (dates.endDate() != null && dates.endTime() == null) {
+					// DTEND es exclusivo en iCalendar, también cuando DTSTART es una fecha.
+					event.add(new DtEnd<>(dates.endDate().plusDays(1)));
+				}
+			} else {
+				event.add(new DtStart<>(new ParameterList(List.of(new TzId(zone.getID()))), data.startsAt()));
+				if (data.endsAt() != null) {
+					event.add(new DtEnd<>(new ParameterList(List.of(new TzId(zone.getID()))), data.endsAt()));
+				}
+			}
+			if (dates.endDate() != null && (dates.startTime() == null) != (dates.endTime() == null)) {
+				String end = "Fin: " + (data.endsAt() == null ? dates.endDate() : data.endsAt() + " (" + data.timeZone() + ")");
+				description = description == null ? end : description + "\n" + end;
+			}
+			if (description != null) { event.add(new Description(normalizeLines(description))); }
 			if (data.venue() != null) {
 				event.add(new Location(normalizeLines(data.venue().placeName() + ", " + data.venue().address())));
 			} else if (data.onlineUrl() != null) {
