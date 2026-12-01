@@ -3,6 +3,7 @@ package com.gtog.event.infrastructure.config;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.data.mongodb.MongoDatabaseFactory;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -26,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 				+ "org.springframework.boot.data.mongodb.autoconfigure.DataMongoRepositoriesAutoConfiguration" })
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class UnconfiguredMailApplicationTest {
+	@MockitoBean private MongoDatabaseFactory mongoFactory;
 	@MockitoBean private MongoTemplate mongo;
 	@MockitoBean private MongoIndexInitializer indexes;
 	@MockitoBean private EventMongoRepository events;

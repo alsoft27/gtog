@@ -10,6 +10,8 @@ import com.gtog.event.domain.model.GuestAvailabilityResponse;
 public interface GuestResponseRepositoryPort {
 	GuestResponse insert(GuestResponse response);
 	GuestResponse upsert(GuestResponse response);
+	long countFixedDateResponses(String eventId);
+	void deleteFixedDateResponses(String eventId);
 	Optional<GuestResponse> find(String eventId, String guestToken);
 	Set<String> findAnsweredOptionIds(String eventId);
 	List<GuestResponse> findByEventIds(Set<String> eventIds);

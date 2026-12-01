@@ -60,19 +60,20 @@ public class InvitationController {
 				.body(InvitationResponse.from(getInvitation.getInvitation(token)));
 	}
 
-	@Operation(summary = "Registra o cambia la asistencia de fecha fija", description = "Publico, sin sesion ni CSRF. Solo PUBLISHED, "
-			+ "hasta el plazo inclusive y antes del fin. Los cambios requieren permiso. DATE_POLL devuelve 409; la disponibilidad se incorpora por separado. El correo se guarda sin enviar nada.")
+	@Operation(summary = "Registra o sustituye las opciones elegidas en fecha fija", description = "Publico, sin sesion ni CSRF. Solo PUBLISHED, "
+			+ "hasta el plazo inclusive y antes del fin. El PUT sustituye todas las selecciones. Los cambios requieren permiso. DATE_POLL devuelve 409; la disponibilidad se incorpora por separado. El correo se guarda sin enviar nada.")
 	@ApiResponses({
 		@ApiResponse(responseCode = "200", description = "Invitacion con la respuesta actualizada",
 			content = @Content(schema = @Schema(implementation = InvitationResponse.class))),
-		@ApiResponse(responseCode = "400", description = "JSON invalido", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+		@ApiResponse(responseCode = "400", description = "JSON inválido o ambos formatos de selección presentes", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 		@ApiResponse(responseCode = "404", description = "Invitacion no disponible", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
-		@ApiResponse(responseCode = "409", description = "Estado, tipo de evento, plazo, fin o cambio no permitido", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
-		@ApiResponse(responseCode = "422", description = "Opcion, comentario o correo invalidos", content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
+		@ApiResponse(responseCode = "409", description = "Estado, tipo, plazo, fin, cambios no permitidos o STALE_SCHEDULE", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+		@ApiResponse(responseCode = "422", description = "Selección vacía, repetida, ajena al evento o comentario o correo inválidos", content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
 	@PutMapping("/{token}/response")
 	public ResponseEntity<InvitationResponse> respond(@PathVariable String token, @RequestBody RecordGuestResponseRequest request) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(InvitationResponse.from(
-				recordResponse.recordResponse(new RecordGuestResponseCommand(token, request.responseOptionId(), request.comment(), request.email()))));
+				recordResponse.recordResponse(new RecordGuestResponseCommand(token, request.selectedOptionIds(),
+						request.comment(), request.email(), request.scheduleVersion()))));
 	}
 
 	@Operation(summary = "Registra disponibilidad para la ronda actual", description = "Público, sin sesión ni CSRF. Solo DATE_POLL publicado dentro del plazo. Una lista vacía indica ninguna candidata.")

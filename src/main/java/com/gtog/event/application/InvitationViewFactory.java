@@ -37,17 +37,12 @@ public final class InvitationViewFactory {
 				event.isAllowComment(), event.isAllowResponseChange(), event.getResponseDeadline(),
 				cancelled ? event.getCancelledAt() : null, cancelled ? event.getCancellationReason() : null,
 				access == null ? null : new InvitationView.OnlineAccessInfo(access.platform(), access.linkVisibility(), access.hoursBefore()),
-				event.visibleOnlineAccess(guestHasConfirmed(event, response), now).orElse(null),
-				response == null ? null : new InvitationView.MyResponse(response.responseOptionId(), response.comment(), response.answeredAt(), response.updatedAt()),
+				event.visibleOnlineAccess(response != null && response.confirmsAttendance(event.getResponseOptions()), now).orElse(null),
+				response == null ? null : new InvitationView.MyResponse(response.responseOptionIds(), response.comment(), response.answeredAt(), response.updatedAt()),
 				hasResponse && canRespond, canRespond, event.getEventType(), DatePollView.from(event.getSchedule()),
 				availability == null ? null : new InvitationView.MyAvailability(availability.pollRevision(),
-						availability.candidateDateIds(), availability.answeredAt(), availability.updatedAt()), pollResults, event.getFixedDates());
+						availability.candidateDateIds(), availability.answeredAt(), availability.updatedAt()), pollResults,
+				event.getFixedDates(), event.getEventType() == EventType.FIXED_DATE ? event.getScheduleVersion() : null);
 	}
 
-	private static boolean guestHasConfirmed(Event event, GuestResponse response) {
-		if (response == null) { return false; }
-		// Una opcion inexistente no confirma asistencia: lectura defensiva ante una respuesta huerfana.
-		return event.getResponseOptions().stream().anyMatch(option -> option.id().equals(response.responseOptionId())
-				&& option.countsAsAttendance());
-	}
 }

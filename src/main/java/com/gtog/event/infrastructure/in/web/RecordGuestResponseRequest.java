@@ -1,11 +1,55 @@
 package com.gtog.event.infrastructure.in.web;
 
-import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
-@Schema(description = "Respuesta del invitado. El correo se guarda; todavia no se envia ninguna confirmacion")
-public record RecordGuestResponseRequest(String responseOptionId,
-		@Schema(description = "Maximo 500 caracteres; blanco equivale a ausente") String comment,
-		@Schema(description = "Correo opcional, solo se almacena en la respuesta") String email) {
+import com.fasterxml.jackson.annotation.JsonCreator;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Schema;
+import tools.jackson.databind.JsonNode;
+
+@Schema(description = "Selección completa para FIXED_DATE. Envía uno solo de los dos formatos de selección.")
+public record RecordGuestResponseRequest(
+		@ArraySchema(minItems = 1, uniqueItems = true, arraySchema = @Schema(description = "Identificadores distintos de opciones del evento"))
+		List<String> responseOptionIds,
+		@Schema(description = "Formato anterior de entrada para una opción", deprecated = true) String responseOptionId,
+		@Schema(description = "Máximo 500 caracteres; blanco equivale a ausente") String comment,
+		@Schema(description = "Correo opcional, solo se almacena en la respuesta") String email,
+		@Schema(description = "Versión leída de la invitación. Ausente equivale a cero.") Long scheduleVersion) {
+
+	@JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+	public static RecordGuestResponseRequest from(JsonNode body) {
+		if (!body.isObject() || (body.has("responseOptionIds") && body.has("responseOptionId"))) {
+			throw new IllegalArgumentException("Expected one response selection format");
+		}
+		var ids = body.get("responseOptionIds");
+		List<String> selection = null;
+		if (ids != null && !ids.isNull()) {
+			if (!ids.isArray()) { throw new IllegalArgumentException("Expected a list of response options"); }
+			selection = new ArrayList<>();
+			for (JsonNode id : ids) { selection.add(text(id)); }
+		}
+		var version = body.get("scheduleVersion");
+		if (version != null && !version.isNull()
+				&& (!version.isIntegralNumber() || !version.canConvertToLong() || version.asLong() < 0)) {
+			throw new IllegalArgumentException("Expected a non-negative schedule version");
+		}
+		return new RecordGuestResponseRequest(selection, text(body.get("responseOptionId")),
+				text(body.get("comment")), text(body.get("email")),
+				version == null || version.isNull() ? null : version.asLong());
+	}
+
+	List<String> selectedOptionIds() {
+		return responseOptionId == null ? responseOptionIds : Collections.singletonList(responseOptionId);
+	}
+
+	private static String text(JsonNode node) {
+		if (node == null || node.isNull()) { return null; }
+		if (!node.isString()) { throw new IllegalArgumentException("Expected a string"); }
+		return node.asString();
+	}
+
 	@Override
 	public String toString() { return "RecordGuestResponseRequest[redacted]"; }
 }

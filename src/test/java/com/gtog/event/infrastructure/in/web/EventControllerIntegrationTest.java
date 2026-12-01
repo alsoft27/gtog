@@ -599,10 +599,11 @@ class EventControllerIntegrationTest {
 
 	@Test
 	@WithUserDetails(value = TEST_HOST_EMAIL, setupBefore = TestExecutionEvent.TEST_EXECUTION)
-	void updateEventReturns409WhenEventIsPublished() throws Exception {
+	void updateEventReturns409WhenEventIsCancelled() throws Exception {
 		String location = createEvent("Cumpleaños");
 		String eventId = location.substring(location.lastIndexOf('/') + 1);
 		publishEvent(eventId);
+		mockMvc.perform(post("/api/events/" + eventId + "/cancel").with(csrf())).andExpect(status().isOk());
 
 		String requestBody = """
 				{

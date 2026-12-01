@@ -85,12 +85,13 @@ class EventListingAttendanceIntegrationTest {
 	void listingTotalsMatchTheDashboardAndIgnoreADirectlySeededOrphan() throws Exception {
 		seedResponse(event, 1, "yes-id");
 		seedResponse(event, 2, "no-id");
-		mongo.insert(new GuestResponseDocument(event.getId(), "orphan-token", "yes-id", null, null, NOW, NOW));
+		mongo.insert(new GuestResponseDocument(event.getId(), "orphan-token", java.util.List.of("yes-id"), null, null, NOW, NOW));
 		String dashboard = mvc.perform(get("/api/events/" + event.getId() + "/dashboard"))
 				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
 				.andReturn().getResponse().getContentAsString();
 		Map<String, Integer> totals = JsonPath.read(dashboard, "$.totals");
-		assertThat(totals).containsExactlyInAnyOrderEntriesOf(Map.of("guests", 3, "answered", 2, "pending", 1, "attending", 1));
+		assertThat(totals).containsExactlyInAnyOrderEntriesOf(
+				Map.of("guests", 3, "answered", 2, "pending", 1, "attending", 1, "totalSelections", 2));
 
 		mvc.perform(get("/api/events")).andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", SECURITY_CACHE_CONTROL))
@@ -106,6 +107,7 @@ class EventListingAttendanceIntegrationTest {
 				.andExpect(jsonPath("$[0].answered").value(totals.get("answered")))
 				.andExpect(jsonPath("$[0].pending").value(totals.get("pending")))
 				.andExpect(jsonPath("$[0].attending").value(totals.get("attending")))
+				.andExpect(jsonPath("$[0].totalSelections").doesNotHaveJsonPath())
 				.andExpect(jsonPath("$[0].byOption").doesNotExist());
 	}
 
@@ -173,7 +175,7 @@ class EventListingAttendanceIntegrationTest {
 
 	private void seedResponse(Event source, int guestIndex, String optionId) {
 		var response = response(source, guestIndex, optionId);
-		mongo.insert(new GuestResponseDocument(response.eventId(), response.guestToken(), response.responseOptionId(),
+		mongo.insert(new GuestResponseDocument(response.eventId(), response.guestToken(), response.responseOptionIds(),
 				response.comment(), response.email(), response.answeredAt(), response.updatedAt()));
 	}
 }

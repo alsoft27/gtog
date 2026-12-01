@@ -53,7 +53,10 @@ public class EventMapper {
 				event.getCancellationReason(),
 				event.getVersion(),
 				event.getGuests().stream().map(guestMapper::toDocument).toList(),
-				new PublicInvitationDocument(event.getPublicInvitation().enabled(), event.getPublicInvitation().token()), event.getEventType().name(), toDatePollDocument(event), event.getFixedDates() == null ? null : FixedDatesDocument.from(event.getFixedDates()));
+				new PublicInvitationDocument(event.getPublicInvitation().enabled(), event.getPublicInvitation().token()),
+				event.getEventType().name(), toDatePollDocument(event),
+				event.getFixedDates() == null ? null : FixedDatesDocument.from(event.getFixedDates()),
+				event.getScheduleVersion() == 0L ? null : event.getScheduleVersion());
 	}
 
 	public Event toDomain(EventDocument document) {
@@ -91,6 +94,7 @@ public class EventMapper {
 				.cancelledAt(document.getCancelledAt())
 				.cancellationReason(document.getCancellationReason())
 				.version(document.getVersion())
+				.scheduleVersion(document.getScheduleVersion())
 				.guests(document.getGuests().stream().map(guestMapper::toDomain).toList())
 				.publicInvitation(toDomain(document.getPublicInvitation()))
 				.build();

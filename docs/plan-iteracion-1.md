@@ -1,6 +1,6 @@
 # gtog — Plan, decisiones y deuda técnica
 
-Estado a 30 de noviembre de 2026. Es el documento para retomar el proyecto: dónde estamos, qué queda, qué se
+Estado a 1 de diciembre de 2026. Es el documento para retomar el proyecto: dónde estamos, qué queda, qué se
 decidió y por qué, qué está pendiente de decidir y qué deuda hay. Qué hace la aplicación está en
 `definicion-funcional.md`; el contrato técnico de cada agregado, en `modelo-evento.md`, `modelo-invitado.md` y
 `modelo-usuario.md`. Las instrucciones para el agente están en `AGENTS.md`.
@@ -15,8 +15,10 @@ de despliegue público de §7 y la deuda abierta de §6, incluida D-UNVERIFIED-S
 El frontend Angular se desarrolla y valida en el repositorio separado `gtog_app`.
 Los recorridos y ejemplos del API están en [casos-de-uso.md](casos-de-uso.md), con la verificación de rutas, seguridad y resultados.
 
-`mvn clean verify`: 1.273 tests, 0 fallos, 0 errores y 0 omitidos tras los ajustes de fecha fija
-y ubicación. El paso 8 verificó 1.261 tests y añadió seis casos. El paso 7 añadió un caso de integración, el paso 6 añadió cuatro casos y el paso 5, doce. El paso 4 añadió 35 casos: 10 de dominio, 5 de compositores
+`mvn clean verify`: 1.299 tests, 0 fallos, 0 errores y 0 omitidos tras habilitar la edición publicada.
+La selección múltiple en fecha fija se verificó con 1.293 tests.
+Los ajustes anteriores de fecha fija y ubicación se verificaron con 1.273 tests.
+El paso 8 verificó 1.261 tests y añadió seis casos. El paso 7 añadió un caso de integración, el paso 6 añadió cuatro casos y el paso 5, doce. El paso 4 añadió 35 casos: 10 de dominio, 5 de compositores
 y 20 con servidor real. Adapta solo las dos expectativas temporales de publicación del paso 2;
 los tests de mensajes de fecha fija permanecen intactos. El paso 3 añadió 56 casos sin modificar tests anteriores. El paso 2 añadió 58 casos
 y adaptó el constructor del unitario de creación, conservando sus aserciones. En el paso 1 el listado
@@ -44,6 +46,8 @@ Maven por defecto, springdoc-openapi, iCal4j 4.2.0, libphonenumber 9.0.43, Mailj
 | R7 | Página pública del invitado y primera apertura atómica |
 | R8 | Plazo editable, respuesta del invitado, confirmación real, opciones protegidas y cascada, calendario `.ics` |
 | R9 | Panel de un evento y contadores en el listado |
+| Fecha fija — selección múltiple | Una respuesta por invitado con sustitución atómica de las opciones, lectura de BSON antiguo y nuevos recuentos en el panel |
+| Edición publicada | El cambio efectivo de un horario fijo borra respuestas con confirmación y exige la versión vigente al responder |
 | Cookie CSRF | Se emite en el primer `GET`; las invitaciones públicas quedan excluidas |
 | Errores HTTP | 401 y 403 escritos como `ProblemDetail`, y advice MVC con detalle fijo y `instance` constante |
 | R10 | Correo: reservas atómicas, cuota diaria, transporte Mailjet, endpoint de envío y cabecera `Content-Language: es` |
@@ -530,7 +534,13 @@ asistencia.
 
 **El acceso al muro social depende de estar invitado**, no de haber respondido ni confirmado. La confirmación
 solo gobierna la visibilidad del enlace de la sala en `ON_CONFIRMATION` y exige una opción con
-`countsAsAttendance = true`.
+`countsAsAttendance = true` que siga vigente. Se aplica el mismo criterio al calendario y al contador
+de asistentes.
+
+**En fecha fija, cada invitado tiene una respuesta con una o varias opciones.** El PUT sustituye
+toda la selección. MongoDB escribe solo el array canónico. Lee el valor singular cuando falta el
+plural y aplica esa misma precedencia al proteger opciones usadas. Un plural presente e inválido es
+un error de almacenamiento, sin recurso al valor anterior. Es una evolución sin migración masiva.
 
 **El correo que el invitado deja al responder se mantiene, opcional y sin uso.** Nunca se muestra al
 anfitrión ni a otros invitados. Cualquier uso futuro exige aprobación expresa y confirmar la dirección antes
@@ -559,7 +569,8 @@ envío, confirmaciones) son parciales y atómicas. `wall_posts` en el futuro, nu
 **Las respuestas van fuera del evento.** Embebidas, veinte invitados contestando a la vez se pisarían.
 
 **`ANSWERED` no se almacena, se deriva** de la existencia de la respuesta. Responder solo escribe en
-`responses`, sin transacciones multidocumento. Los contadores del panel parten de `guests[]` y buscan su
+`responses`. La única excepción multidocumento aprobada cubre reprogramar y responder en fecha fija,
+y las lecturas que requieren una instantánea coherente. Los contadores del panel parten de `guests[]` y buscan su
 respuesta, nunca cuentan documentos de `responses`: una respuesta huérfana no infla los totales.
 
 **La unicidad se impone con índices, no con código.** Un invitado por token, una respuesta por invitado y
@@ -670,7 +681,7 @@ despliegue, por decisión del usuario. Entonces se reconsiderará el uso de rama
 
 | Decisión | Bloquea | Notas |
 |---|---|---|
-| RF-3.9: notificar un cambio de ubicación tras publicar | Nada | Sacarlo del alcance, o abrir una excepción para editar la ubicación de un evento publicado |
+| RF-3.9: notificar un cambio de ubicación tras publicar | Edición publicada y enlace actualizado | La notificación automática sigue fuera del alcance |
 | Causa del emoji roto en WhatsApp | Nada | Medir con `searchParams.get("text")`; ver §5 |
 | Remitente `gtog@gtog.es`: buzón con alguien detrás, o `no-reply@` | Nada | El cuerpo dice que no admite respuestas |
 | `FINISHED`: automático por fecha o manual | Nada | D-FINISHED |
@@ -710,7 +721,7 @@ puede disparar `MESSAGE_TOO_LONG` para todo el evento.
 | D-SECURE-COOKIE | `JSESSIONID` sin `Secure` en desarrollo | Verificar que Boot lo activa detrás de HTTPS |
 | D-WHATSAPP-TRUST | `SENT` por WhatsApp es declarativo | Límite aceptado; mostrarlo en el frontend |
 | D-EMAIL-NOT-SENT | La cita al responder no se envía | Sin rebanada aprobada; el correo de la respuesta no se usa |
-| D-ORPHAN-OPTION | Un invitado puede responder con una opción mientras el anfitrión la elimina | Lectura defensiva: no confirma asistencia; sin transacciones |
+| D-ORPHAN-OPTION | Un invitado puede responder con una opción mientras el anfitrión la elimina | La opción histórica queda en el panel con `known=false` y suma en el total de selecciones. Solo las opciones vigentes cuentan para el desglose y la asistencia |
 | D-LIST-SCALE | El listado calcula contadores en memoria, sin paginar | Una sola consulta de respuestas evita N+1 pero no limita el volumen |
 | D-FINISHED | Ningún mecanismo lleva un evento a `FINISHED` | La regla "no responder tras el fin del evento" cubre el hueco |
 | D-DELETE-DRAFT | No se puede eliminar un borrador | Tampoco cancelarlo |
@@ -781,6 +792,15 @@ salud de Mongo), D-7 (opciones en eventos publicados, R8), D-CONFIRMED-LINK (R8)
 
 ## 8. Notas para el frontend
 
+- Habilitar la edición en `DRAFT` y `PUBLISHED`, aunque el inicio haya pasado. En publicado, dejar
+  modalidad y tipo en solo lectura. En `DATE_POLL`, conservar zona, candidatas y configuración del PUT
+  general. Las operaciones específicas de plazo y candidatas tienen sus propias reglas.
+- Ante `RESPONSE_RESET_CONFIRMATION_REQUIRED`, mostrar `affectedResponses` como el recuento en ese momento.
+  Advertir que confirmar borra también las respuestas recibidas hasta aplicar el cambio. Reenviar el PUT
+  con `confirmResponseReset: true` solo tras confirmación. Omitir el plazo en publicado lo conserva.
+- En el formulario de invitación de fecha fija, usar la versión del GET en cada PUT. Ante
+  `STALE_SCHEDULE`, recargar y mostrar el nuevo horario antes de permitir otro envío.
+
 - Ruta de entrada `/j/{joinToken}`; llamadas join con withCredentials para que el navegador guarde y envíe
   la cookie HttpOnly. Usar alreadyJoined e invitationPath propios y redirigir a `/r/{token}` tras el alta.
   En DRAFT mostrar "El enlace público se creará al publicar". En PUBLISHED ofrecer copiar, desactivar y
@@ -813,6 +833,14 @@ salud de Mongo), D-7 (opciones en eventos publicados, R8), D-CONFIRMED-LINK (R8)
 - El correo opcional de la respuesta debe describir para qué se guarda: "Opcional. Se guarda con tu
   respuesta; el organizador no lo ve."
 - Los conjuntos predefinidos de opciones son listas del frontend que el cliente envía al crear el evento.
+- En `FIXED_DATE`, usa selección múltiple con al menos una opción. Restaura las marcas desde
+  `myResponse.responseOptionIds` y envía la lista completa en cada PUT. Usa `canRespond` y
+  `canChangeResponse` para habilitar el formulario. Una selección histórica ausente del catálogo vigente
+  puede mostrarse como histórica, pero no se vuelve a enviar.
+- En el panel de fecha fija, muestra `response.selectedOptions` por fila, con alternativa de texto para
+  `known=false` y `label=null`. Usa `totals.answered` para personas y `totals.totalSelections` para
+  selecciones. `byOption[].percentage` ya viene en escala 0–100; la suma puede superar el 100 %.
+  Los campos singulares de salida desaparecen de fecha fija. Los DTOs de disponibilidad de DATE_POLL se conservan.
 
 ---
 

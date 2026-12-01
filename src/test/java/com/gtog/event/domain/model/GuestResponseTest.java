@@ -1,5 +1,6 @@
 package com.gtog.event.domain.model;
 
+import java.util.List;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -13,8 +14,24 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GuestResponseTest {
 	@Test
+	void acceptsDistinctOptionsAndCopiesTheSelection() {
+		var selected = new java.util.ArrayList<>(List.of("no-id", "yes-id"));
+		var response = GuestResponse.create(event(true), "secret", selected, null, null, NOW);
+		selected.clear();
+		assertThat(response.responseOptionIds()).containsExactly("no-id", "yes-id");
+	}
+
+	@Test
+	void rejectsAnEmptySelectionAndDuplicates() {
+		for (List<String> selection : List.of(List.<String>of(), List.of("yes-id", "yes-id"))) {
+			assertThatThrownBy(() -> GuestResponse.create(event(true), "secret", selection, null, null, NOW))
+					.isInstanceOf(InvalidResponseOptionException.class);
+		}
+	}
+
+	@Test
 	void rejectsAnOptionThatDoesNotBelongToTheEvent() {
-		assertThatThrownBy(() -> GuestResponse.create(event(true), "secret", "foreign-option", null, null, NOW))
+		assertThatThrownBy(() -> GuestResponse.create(event(true), "secret", List.of("foreign-option"), null, null, NOW))
 				.isInstanceOf(InvalidResponseOptionException.class);
 	}
 
@@ -26,7 +43,7 @@ class GuestResponseTest {
 
 	@Test
 	void rejectsContentWhenCommentsAreDisabled() {
-		assertThatThrownBy(() -> GuestResponse.create(event(false), "secret", "yes-id", "comment", null, NOW))
+		assertThatThrownBy(() -> GuestResponse.create(event(false), "secret", List.of("yes-id"), "comment", null, NOW))
 				.isInstanceOf(ResponseCommentNotAllowedException.class);
 	}
 
@@ -34,30 +51,30 @@ class GuestResponseTest {
 	@NullAndEmptySource
 	@ValueSource(strings = {" ", "\t\n"})
 	void blankCommentsAreAbsentEvenWhenCommentsAreDisabled(String comment) {
-		assertThat(GuestResponse.create(event(false), "secret", "yes-id", comment, null, NOW).comment()).isNull();
+		assertThat(GuestResponse.create(event(false), "secret", List.of("yes-id"), comment, null, NOW).comment()).isNull();
 	}
 
 	@Test
 	void acceptsACommentOfExactly500Characters() {
-		assertThat(GuestResponse.create(event(true), "secret", "yes-id", "a".repeat(500), null, NOW).comment()).hasSize(500);
+		assertThat(GuestResponse.create(event(true), "secret", List.of("yes-id"), "a".repeat(500), null, NOW).comment()).hasSize(500);
 	}
 
 	@Test
 	void rejectsACommentOver500Characters() {
-		assertThatThrownBy(() -> GuestResponse.create(event(true), "secret", "yes-id", "a".repeat(501), null, NOW))
+		assertThatThrownBy(() -> GuestResponse.create(event(true), "secret", List.of("yes-id"), "a".repeat(501), null, NOW))
 				.isInstanceOf(ResponseCommentTooLongException.class);
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = {"invalid", "a@b", "a b@example.com", "a\t@example.com"})
 	void rejectsInvalidEmail(String email) {
-		assertThatThrownBy(() -> GuestResponse.create(event(true), "secret", "yes-id", null, email, NOW))
+		assertThatThrownBy(() -> GuestResponse.create(event(true), "secret", List.of("yes-id"), null, email, NOW))
 				.isInstanceOf(InvalidResponseEmailException.class);
 	}
 
 	@Test
 	void normalizesValidEmailAndUsesTheSuppliedInstant() {
-		var response = GuestResponse.create(event(true), "secret", "yes-id", "comment", " Guest@Example.com ", NOW);
+		var response = GuestResponse.create(event(true), "secret", List.of("yes-id"), "comment", " Guest@Example.com ", NOW);
 		assertThat(response.email()).isEqualTo("guest@example.com");
 		assertThat(response.answeredAt()).isEqualTo(NOW);
 		assertThat(response.updatedAt()).isEqualTo(NOW);
@@ -67,7 +84,7 @@ class GuestResponseTest {
 	@ParameterizedTest
 	@EnumSource(value = EventStatus.class, names = {"DRAFT", "CANCELLED", "FINISHED"})
 	void rejectsStatesOtherThanPublished(EventStatus status) {
-		assertThatThrownBy(() -> GuestResponse.create(responseEvent(status, true, true, null), "secret", "yes-id", null, null, NOW))
+		assertThatThrownBy(() -> GuestResponse.create(responseEvent(status, true, true, null), "secret", List.of("yes-id"), null, null, NOW))
 				.isInstanceOf(ResponseNotAcceptedException.class);
 	}
 

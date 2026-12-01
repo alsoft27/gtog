@@ -433,6 +433,8 @@ class DatePollPublicationIntegrationTest {
 		assertThat(view.<List<String>>read("$.availability.pendingGuests[*].name")).containsExactly("Diana");
 		assertThat(view.<List<String>>read("$.availability.unavailableGuests[*].name")).containsExactly("Carla");
 		assertThat(view.<List<Boolean>>read("$.guests[*].answered")).containsExactly(true, true, true, false);
+		assertThat(view.<List<Map<String, Object>>>read("$.guests")).allSatisfy(row ->
+				assertThat(row).containsEntry("optionKnown", null).containsEntry("response", null));
 		assertThat(view.<Map<String, String>>read("$.availability.byCandidate[1].guests[0]"))
 				.containsExactlyInAnyOrderEntriesOf(Map.of("id", ana.getString("id"), "name", "Ana"));
 		assertThat(view.<Map<String, Object>>read("$.availability.byCandidate[0]")).containsEntry("startTime", null);
@@ -654,6 +656,27 @@ class DatePollPublicationIntegrationTest {
 		return send("PUT", invitation(guest) + "/availability",
 				new Document("pollRevision", revision).append("candidateDateIds", ids).toJson(),
 				Map.of("Content-Type", "application/json"));
+	}
+
+	@Test
+	void aPublishedVenueEditPreservesTheCurrentPollAndItsAvailability() throws Exception {
+		String id = create(null);
+		var ana = add(id, "Ana", "ana@example.com", null);
+		publish(id);
+		var before = (DatePollSchedule) events.findById(id).orElseThrow().getSchedule();
+		String candidate = before.candidateDates().getFirst().id();
+		assertThat(availability(ana, before.pollRevision(), List.of(candidate)).statusCode()).isEqualTo(200);
+		var edit = new Document("eventType", "DATE_POLL").append("title", "Otra sala")
+				.append("timeZone", before.timeZone()).append("modality", "IN_PERSON")
+				.append("venue", new Document("placeName", "Sala nueva").append("address", "Calle 2"));
+		assertThat(send("PUT", "/api/events/" + id, edit.toJson(), auth).statusCode()).isEqualTo(200);
+		assertThat(events.findById(id).orElseThrow().getSchedule()).isEqualTo(before);
+		var view = JsonPath.parse(send("GET", invitation(ana), "", Map.of()).body());
+		assertThat(view.<String>read("$.venue.placeName")).isEqualTo("Sala nueva");
+		assertThat(view.<List<String>>read("$.myAvailability.candidateDateIds")).containsExactly(candidate);
+		assertThat(view.<Map<String, Object>>read("$")).doesNotContainKey("scheduleVersion");
+		assertThat(send("PUT", "/api/events/" + id, edit.append("allowResponseChange", true).toJson(), auth).statusCode())
+				.isEqualTo(409);
 	}
 
 	private String create(LinkVisibility visibility) throws Exception {

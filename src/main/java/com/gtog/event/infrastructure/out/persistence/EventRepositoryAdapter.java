@@ -9,16 +9,32 @@ import com.gtog.event.domain.model.EventStorageException;
 
 import com.gtog.event.domain.model.Event;
 import com.gtog.event.domain.port.out.EventRepositoryPort;
+import org.bson.Document;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 @Component
 public class EventRepositoryAdapter implements EventRepositoryPort {
 
 	private final EventMongoRepository eventMongoRepository;
 	private final EventMapper eventMapper;
+	private final MongoTemplate mongo;
 
-	public EventRepositoryAdapter(EventMongoRepository eventMongoRepository, EventMapper eventMapper) {
+	public EventRepositoryAdapter(EventMongoRepository eventMongoRepository, EventMapper eventMapper, MongoTemplate mongo) {
 		this.eventMongoRepository = eventMongoRepository;
 		this.eventMapper = eventMapper;
+		this.mongo = mongo;
+	}
+
+	@Override
+	public boolean fenceGuestResponse(Event event) {
+		// El cambio de horario y el voto escriben el mismo documento dentro de su sesión.
+		// Este campo interno fuerza el conflicto de escritura sin aumentar la versión del agregado.
+		var query = Query.query(Criteria.where("_id").is(event.getId()).and("version").is(event.getVersion()));
+		return mongo.updateFirst(query, new Update().inc("responseWriteFence", 1L), Document.class,
+				mongo.getCollectionName(EventDocument.class)).getModifiedCount() == 1;
 	}
 
 	@Override

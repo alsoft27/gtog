@@ -19,6 +19,7 @@ import com.gtog.event.domain.model.GuestResponse;
 import com.gtog.event.domain.port.in.GetEventByIdUseCase;
 import com.gtog.event.domain.port.in.ListEventsByHostUseCase;
 import com.gtog.event.domain.port.out.EventRepositoryPort;
+import com.gtog.event.domain.port.out.EventConsistencyPort;
 import com.gtog.event.domain.port.out.GuestResponseRepositoryPort;
 
 @Service
@@ -26,10 +27,13 @@ public class EventQueryService implements GetEventByIdUseCase, ListEventsByHostU
 
 	private final EventRepositoryPort eventRepositoryPort;
 	private final GuestResponseRepositoryPort responses;
+	private final EventConsistencyPort consistency;
 
-	public EventQueryService(EventRepositoryPort eventRepositoryPort, GuestResponseRepositoryPort responses) {
+	public EventQueryService(EventRepositoryPort eventRepositoryPort, GuestResponseRepositoryPort responses,
+			EventConsistencyPort consistency) {
 		this.eventRepositoryPort = eventRepositoryPort;
 		this.responses = responses;
+		this.consistency = consistency;
 	}
 
 	@Override
@@ -43,6 +47,10 @@ public class EventQueryService implements GetEventByIdUseCase, ListEventsByHostU
 
 	@Override
 	public List<EventSummary> listEventsByHost(String hostId) {
+		return consistency.snapshot(() -> listCurrentEvents(hostId));
+	}
+
+	private List<EventSummary> listCurrentEvents(String hostId) {
 		var events = eventRepositoryPort.findByHostId(hostId);
 		if (events.isEmpty()) {
 			return List.of();

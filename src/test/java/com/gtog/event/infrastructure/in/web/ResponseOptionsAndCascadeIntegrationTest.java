@@ -113,7 +113,7 @@ class ResponseOptionsAndCascadeIntegrationTest {
 				"""))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.responseOptions.length()").value(3))
 				.andExpect(jsonPath("$.responseOptions[0].id").value("yes-id"));
-		assertThat(responses.find("event-id", token).orElseThrow().responseOptionId()).isEqualTo("yes-id");
+		assertThat(responses.find("event-id", token).orElseThrow().responseOptionIds()).containsExactly("yes-id");
 		mvc.perform(get(invitation())).andExpect(status().isOk())
 				.andExpect(jsonPath("$.responseOptions[0].label").value("Confirmo"))
 				.andExpect(jsonPath("$.onlineAccess.url").value(URL));
@@ -127,6 +127,22 @@ class ResponseOptionsAndCascadeIntegrationTest {
 				.andExpect(jsonPath("$.detail").value("Cannot delete a response option with responses on a published event"));
 		assertThat(events.findById("event-id").orElseThrow().getResponseOptions()).extracting(option -> option.id())
 				.containsExactly("yes-id", "no-id");
+	}
+
+	@Test
+	void protectsAnOptionSelectedAlongsideAnotherOption() throws Exception {
+		mvc.perform(put(invitation() + "/response").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"responseOptionIds":["yes-id","no-id"]}
+						""")).andExpect(status().isOk());
+		mvc.perform(put(OPTIONS).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+				{"responseOptions":[{"id":"yes-id","label":"Asisto","countsAsAttendance":true},
+				{"label":"Tal vez","countsAsAttendance":false}]}
+				""")).andExpect(status().isConflict());
+		mvc.perform(put(OPTIONS).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+				{"responseOptions":[{"id":"yes-id","label":"Asisto","countsAsAttendance":true},
+				{"id":"no-id","label":"También asisto","countsAsAttendance":true}]}
+				""")).andExpect(status().isConflict());
 	}
 
 	@Test
@@ -202,7 +218,10 @@ class ResponseOptionsAndCascadeIntegrationTest {
 
 	@Test
 	void confirmedDeletionRemovesTheGuestBeforeTheirResponseAndPreservesTheOtherResponse() throws Exception {
-		answer();
+		mvc.perform(put(invitation() + "/response").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"responseOptionIds":["yes-id","no-id"]}
+						""")).andExpect(status().isOk());
 		insertResponse("event-id", otherToken, "no-id");
 		doAnswer(invocation -> {
 			assertThat(events.findById("event-id").orElseThrow().getGuests()).noneMatch(g -> g.getToken().equals(token));
@@ -215,6 +234,10 @@ class ResponseOptionsAndCascadeIntegrationTest {
 		mvc.perform(get(invitation())).andExpect(status().isNotFound())
 				.andExpect(header().string("Cache-Control", "no-store"))
 				.andExpect(jsonPath("$.instance").value("/api/invitations"));
+		mvc.perform(put(invitation() + "/response").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"responseOptionIds":["yes-id","no-id"]}
+						""")).andExpect(status().isNotFound());
 	}
 
 	@Test
@@ -266,7 +289,7 @@ class ResponseOptionsAndCascadeIntegrationTest {
 				.content("{\"responseOptionId\":\"yes-id\"}")).andExpect(status().isOk());
 	}
 	private void insertResponse(String eventId, String guestToken, String optionId) {
-		responses.insert(new com.gtog.event.domain.model.GuestResponse(eventId, guestToken, optionId, null, null, NOW, NOW));
+		responses.insert(new com.gtog.event.domain.model.GuestResponse(eventId, guestToken, java.util.List.of(optionId), null, null, NOW, NOW));
 	}
 	private String invitation() { return "/api/invitations/" + token; }
 }

@@ -32,7 +32,7 @@ class DownloadInvitationCalendarServiceTest {
 	private DownloadInvitationCalendarService service;
 
 	@BeforeEach
-	void setUp() { service = new DownloadInvitationCalendarService(events, responses, renderer, Clock.fixed(NOW, ZoneOffset.UTC)); }
+	void setUp() { service = new DownloadInvitationCalendarService(events, responses, renderer, Clock.fixed(NOW, ZoneOffset.UTC), DirectEventConsistency.INSTANCE); }
 
 	@Test
 	void unknownTokenReturnsTheSameConstantExceptionAsThePublicPage() {

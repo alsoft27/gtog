@@ -3,12 +3,16 @@ package com.gtog.event.infrastructure.in.web;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 
 import com.gtog.event.domain.model.Modality;
 import com.gtog.event.domain.model.EventType;
@@ -56,7 +60,29 @@ public record UpdateEventRequest(
 				+ "Por defecto true si se omite.", example = "true")
 		Boolean allowResponseChange,
 
-		@Schema(description = "Plazo en la zona del evento. FIXED_DATE no admite un plazo posterior al inicio conocido. Obligatorio para DATE_POLL.", example = "2026-08-30T23:59:59")
-		LocalDateTime responseDeadline,
-		@Schema(description = "Tipo existente; no se puede convertir el evento. Incluir DATE_POLL al editar consultas.") EventType eventType) implements TemporalEventRequest {
+		@Schema(implementation = LocalDateTime.class, description = "Plazo local. En PUBLISHED, ausente conserva el actual; null lo quita en fecha fija si el cambio está permitido.", example = "2026-08-30T23:59:59")
+		JsonNode responseDeadline,
+		@Schema(description = "Tipo existente; no se puede convertir el evento. Incluir DATE_POLL al editar consultas.") EventType eventType,
+		@Schema(implementation = Boolean.class, description = "Autoriza borrar todas las respuestas que existan al aplicar el cambio efectivo de planificación.")
+		JsonNode confirmResponseReset) implements TemporalEventRequest {
+	boolean deadlineProvided() { return responseDeadline != null; }
+	boolean responseResetConfirmed() {
+		if (confirmResponseReset == null || confirmResponseReset.isNull()) { return false; }
+		if (!confirmResponseReset.isBoolean()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid response reset confirmation");
+		}
+		return confirmResponseReset.asBoolean();
+	}
+
+	LocalDateTime deadlineValue() {
+		if (responseDeadline == null || responseDeadline.isNull()) { return null; }
+		if (responseDeadline.isString()) {
+			try {
+				return LocalDateTime.parse(responseDeadline.asString());
+			} catch (DateTimeParseException invalid) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid response deadline");
+			}
+		}
+		throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid response deadline");
+	}
 }

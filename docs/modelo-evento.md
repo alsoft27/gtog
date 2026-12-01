@@ -70,9 +70,10 @@ edición general, sustitución de acceso en línea y publicación de FIXED_DATE 
 - `responseOptions` queda vacío: no se generan «Asisto/No asisto». En el alta se rechazan con 422
   las opciones de asistencia no vacías, las fechas definitivas y el bloque de consulta en un `FIXED_DATE`.
   Reemplazar opciones de asistencia de un `DATE_POLL` da 409.
-- `PUT /api/events/{id}` permite editar los datos generales del borrador indicando `eventType=DATE_POLL`,
+- `PUT /api/events/{id}` permite editar los datos generales indicando `eventType=DATE_POLL`,
   sin `startsAt` ni `endsAt`, y con plazo. Conserva ids, fechas y horas de las candidatas y la intención
   del enlace público. El tipo no se puede convertir. Las candidatas cambian por su endpoint específico.
+  En publicado se conservan modalidad, zona horaria, candidatas y ronda.
 - Las vistas del anfitrión incluyen `datePoll: {candidateDates:[{id,date,startTime}],pollRevision,selectedCandidateDateId}` solo para consultas;
   inicio y fin definitivos son null. El listado conserva sus diez campos, con `eventType=DATE_POLL`
   y `startsAt=null`. Los datos generales de modalidad, lugar/acceso y propiedad se validan como antes.
@@ -331,7 +332,9 @@ El reemplazo de la lista distingue opción nueva de opción existente por la pre
 
 `Event.replaceResponseOptions(edits, answeredOptionIds)` recibe los ids con respuestas, calculados por
 `ReplaceResponseOptionsService` mediante `GuestResponseRepositoryPort.findAnsweredOptionIds(eventId)`.
-La consulta devuelve ids distintos únicamente del evento solicitado. El dominio no conoce la colección.
+La consulta devuelve ids distintos únicamente del evento solicitado, con la misma precedencia BSON que la
+lectura de la respuesta. Considera todas las opciones de la última selección guardada de cada invitado.
+El dominio no conoce la colección.
 
 En DRAFT no hay restricciones por respuestas; en PUBLISHED se puede renombrar y agregar. No se puede quitar
 una opción con respuestas (`ResponseOptionDeletionNotAllowedException`, 409), ni cambiar su countsAsAttendance
@@ -345,6 +348,40 @@ lista que elimina X. No se añaden transacciones. La lectura pública tolera esa
 conserva, pero una opción inexistente no confirma asistencia ni abre ON_CONFIRMATION.
 
 ---
+
+## Edición de eventos publicados
+
+`PUT /api/events/{id}`, `/venue` y `/online-access` aceptan `DRAFT` y `PUBLISHED`, con sesión, CSRF y
+comprobación de propiedad. En publicado se conservan modalidad y tipo. `CANCELLED` y `FINISHED` devuelven 409.
+La edición de título, descripción, ubicación, conexión y opciones conserva las respuestas.
+En un `DATE_POLL` publicado se conservan planificación y configuración de la respuesta en el PUT general.
+Las candidatas y el plazo se editan por sus operaciones específicas con las reglas vigentes.
+
+`Event.edit` compara `FixedDateSchedule` por fecha y hora locales y zona. Si solo cambia la representación
+HTTP del horario, las respuestas permanecen. Si cambia un horario publicado, incrementa `scheduleVersion`.
+Un documento antiguo sin el campo tiene versión cero. Es una precondición de escritura de la invitación,
+independiente de `version` y de `pollRevision`. No se guarda ningún historial.
+
+`UpdateEventService` guarda la planificación y elimina las respuestas fijas en una transacción de MongoDB.
+El guardado toma el mismo bloqueo de documento que el registro transaccional de respuestas. Si existen
+respuestas y falta `confirmResponseReset: true`, se revierte todo y devuelve 409 con
+`RESPONSE_RESET_CONFIRMATION_REQUIRED` y `affectedResponses`. Confirmar autoriza borrar todas las
+respuestas presentes al aplicar la operación, incluidas las recibidas después de mostrar la advertencia.
+Ante fallo de guardado o borrado, no se hace visible ningún cambio parcial.
+
+El puerto `EventConsistencyPort` se implementa en infraestructura con el gestor transaccional MongoDB.
+La escritura pública adquiere el bloqueo mediante una actualización parcial de un campo técnico del evento.
+Un conflicto transitorio puede reejecutar la transacción con la misma versión presentada. Un resultado
+incierto reintenta solo el commit de la misma sesión. Panel, listado, invitación y calendario
+leen el evento y sus respuestas en una instantánea coherente. La apertura se sigue escribiendo aparte.
+La excepción multidocumento se limita a estas operaciones. SMTP y WhatsApp permanecen fuera de la transacción.
+
+Si el PUT publicado omite `responseDeadline`, se conserva el plazo existente y se valida contra el nuevo
+horario. Al reprogramar, se puede ajustar o quitar con `null` aun tras el inicio anterior. Un cambio
+exclusivo de plazo en fecha fija mantiene la restricción anterior al inicio. `ResponseAcceptancePolicy`
+sigue siendo la fuente de las reglas de respuesta y alta por enlace. `ON_CONFIRMATION` pierde acceso
+cuando se borra la respuesta y `HOURS_BEFORE` toma el nuevo inicio. Los tokens y eventos ICS mantienen
+su identidad. El servidor no envía avisos automáticamente.
 
 ## `Venue` (ubicación)
 
@@ -380,10 +417,9 @@ resultado sea determinista y comprobable en tests.
 Desde R7, `GetInvitationService` aplica este método con el instante obtenido de un `Clock` inyectado;
 desde el commit 1 de R8, `InvitationViewFactory` comparte esa proyección con el PUT de respuesta.
 Solo devuelve acceso si `status == PUBLISHED`; DRAFT, CANCELLED y FINISHED siempre producen vacío.
-Desde el commit 2 de R8, `InvitationViewFactory.guestHasConfirmed(...)` usa la respuesta propia ya cargada:
-solo devuelve true si su opción todavía existe en el evento y tiene `countsAsAttendance = true`.
-Sin respuesta, con opción inexistente o con una opción que no cuenta, devuelve false sin lanzar.
-GET y PUT comparten el cálculo; cambiar de opción muestra u oculta el enlace en ON_CONFIRMATION sin guardar
+La vista de invitación usa `GuestResponse.confirmsAttendance(...)` con la respuesta propia ya cargada:
+devuelve true si al menos una selección sigue vigente y tiene `countsAsAttendance = true`.
+GET, PUT y calendario comparten el cálculo. Cambiar la selección muestra u oculta el enlace en ON_CONFIRMATION sin guardar
 un estado adicional ni hacer otra consulta. D-CONFIRMED-LINK saldada. `InvitationResponse` es un DTO propio,
 con metadatos de acceso sin secretos y el bloque de conexión omitido cuando esté oculto. `EventResponse`
 sigue siendo la vista privada del anfitrión y conserva el acceso completo sin aplicar este filtrado.
@@ -516,14 +552,14 @@ las fechas no se exigen en consultas. Las reglas de candidatas y plazo se valida
 | `GET` | `/api/events/{id}` | — | `200` (`EventResponse` completo), `404` |
 | `GET` | `/api/events/{id}/dashboard` | — (sesión del propietario) | `200` (`EventDashboardResponse`) con no-store exacto; `401`, `404` |
 | `GET` | `/api/events` | — (el host se lee del principal autenticado) | `200` (lista de `EventSummaryResponse`: `id`, `title`, `startsAt`, componentes de fecha disponibles, `modality`, `status`, `totalGuests`, `answered`, `pending`, `attending`, `eventType`), `401` si no hay sesión |
-| `PUT` | `/api/events/{id}` | `UpdateEventRequest` (título, fechas, zona horaria, modalidad, venue/onlineAccess opcionales, `allowComment`, `allowResponseChange`, `responseDeadline`) | `200` (`EventResponse` completo), `404`, `409` (no `DRAFT`), `422` |
+| `PUT` | `/api/events/{id}` | `UpdateEventRequest`, con `confirmResponseReset` opcional para autorizar el borrado al reprogramar | `200` (`EventResponse`), `400`, `401`, `403`, `404`, `409` (estado cerrado, incompatibilidad, concurrencia o confirmación requerida), `422` |
 | `PUT` | `/api/events/{id}/response-deadline` | `{ "responseDeadline": LocalDateTime o null }`, sesión y CSRF | `200` (`EventResponse`), `401`, `403`, `404` (inexistente o ajeno), `409` (estado, inicio alcanzado o carrera), `422` (plazo posterior al inicio) |
 | `PUT` | `/api/events/{id}/candidate-dates` | `{pollRevision,candidateDates:[{id?,date,startTime?}]}`, sesión y CSRF | `200` (`EventResponse`), `400`, `401`, `403`, `404`, `409` (tipo/estado/revisión/versión), `422` (reglas de candidatas/revisión) |
 | `POST` | `/api/events/{id}/publish` | — | `200` (`EventResponse` completo), `404`, `409` (no `DRAFT`), `422` (falta venue/onlineAccess o < 2 opciones) |
 | `POST` | `/api/events/{id}/cancel` | `CancelEventRequest` (`reason` opcional) | `200` (`EventResponse` completo con `cancelledAt`), `404`, `409` (no `PUBLISHED`) |
 | `PUT` | `/api/events/{id}/response-options` | `ReplaceResponseOptionsRequest` (solo la lista de opciones) | `200` (`EventResponse` completo), `404`, `409`, `422` |
-| `PUT` | `/api/events/{id}/venue` | `VenueRequest` | `200` (`EventResponse` completo), `404`, `409` (no `DRAFT` o el evento es `ONLINE`), `422` (falta campo obligatorio) |
-| `PUT` | `/api/events/{id}/online-access` | `OnlineAccessRequest` | `200` (`EventResponse` completo), `404`, `409` (no `DRAFT` o el evento es `IN_PERSON`), `422` (falta campo obligatorio, url inválida o `hoursBefore` incoherente) |
+| `PUT` | `/api/events/{id}/venue` | `VenueRequest` | `200` (`EventResponse` completo), `404`, `409` (evento cerrado o modalidad incompatible), `422` (falta campo obligatorio) |
+| `PUT` | `/api/events/{id}/online-access` | `OnlineAccessRequest` | `200` (`EventResponse` completo), `404`, `409` (evento cerrado o modalidad incompatible), `422` (falta campo obligatorio, URL inválida o `hoursBefore` incoherente) |
 
 Los cuatro endpoints de invitados también son autenticados; las escrituras requieren CSRF:
 
@@ -573,13 +609,13 @@ existente. Ver [plan de iteración](plan-iteracion-1.md#aviso-al-anfitrión--pas
 de respuestas del evento por token y recorre guests[] en orden de alta. Los documentos huérfanos no aportan
 contadores ni filas. El resultado inmutable contiene totals, byOption y guests; no modifica Event ni version.
 
-- Totals: guests, answered, pending=guests-answered y attending. Solo cuentan asistencia las respuestas cuya
-  opción actual tiene countsAsAttendance=true.
-- ByOption: optionId, label, countsAsAttendance y count, en el orden de responseOptions, incluidos los ceros.
-- Filas: contacto del Guest y respuesta seleccionada sin email. Una opción desconocida cuenta como answered,
-  sin asistencia ni contador por opción; conserva responseOptionId, comentario y fechas con label=null.
-- OptionKnown es Boolean: true si hay respuesta y opción actual; false si hay respuesta y opción ausente;
-  null si no hay respuesta, en cuyo caso response también es null.
+- Totales: `guests`, `answered`, `pending`, `attending` y `totalSelections`. El invitado cuenta una sola vez
+  como asistente si tiene alguna selección vigente con `countsAsAttendance=true`.
+- `byOption`: `optionId`, `label`, `countsAsAttendance`, `count` y `percentage` en el orden de las opciones.
+  El porcentaje es `count / answered × 100`, redondeado a dos decimales, o cero sin respuestas.
+- Cada invitado sin respuesta tiene `response=null`. Una selección desaparecida se conserva en
+  `selectedOptions` con `known=false` y `label=null`. Suma en `totalSelections`, fuera del desglose por opción
+  vigente y del cálculo de asistencia.
 
 `GuestResponseRepositoryPort.findByEventIds(Set<String>)` permite leer respuestas de varios eventos mediante
 una sola consulta Mongo `eventId in [...]`, usando el índice de eventId existente; un conjunto vacío devuelve
@@ -597,10 +633,11 @@ documentos y version. El listado no añade una política de caché propia. La au
 cálculo en memoria sobre todos los eventos y sus respuestas se documentan como D-LIST-SCALE.
 
 `EventDashboardResponse` se construye campo a campo en web. Sus filas exponen id, name, email y phoneE164 del
-contacto, source, deliveryChannel, invitationStatus e invitationPath como GET /guests, más answered, response y
-optionKnown. No hay claves token o guestToken; el token aparece solo dentro de invitationPath. El email
-guardado en GuestResponse nunca se incorpora al DTO. La respuesta seleccionada lleva responseOptionId,
-label, comment, answeredAt y updatedAt. No se serializa el dominio ni el documento Mongo.
+contacto, source, deliveryChannel, invitationStatus e invitationPath como GET /guests, más answered y response.
+El token aparece solo dentro de invitationPath. El email guardado en GuestResponse nunca se incorpora al DTO.
+En FIXED_DATE, `response` lleva `selectedOptions: [{optionId, label, known}]`, `comment`, `answeredAt` y
+`updatedAt`. Se retiran `responseOptionId`, `label` singular y `optionKnown` de la fila. El contrato de
+DATE_POLL conserva su clave `optionKnown: null`.
 
 ### Consultas de fechas (paso 6)
 

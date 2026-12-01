@@ -11,8 +11,8 @@ public record EventEdit(
 		Modality modality,
 		Venue venue,
 		OnlineAccess onlineAccess,
-		boolean allowComment,
-		boolean allowResponseChange,
+		Boolean allowComment,
+		Boolean allowResponseChange,
 		LocalDateTime responseDeadline, EventType eventType, FixedDateFields fixedDates) {
 	public EventEdit(String title, String description, LocalDateTime startsAt, LocalDateTime endsAt, String timeZone,
 			Modality modality, Venue venue, OnlineAccess onlineAccess, boolean allowComment, boolean allowResponseChange,

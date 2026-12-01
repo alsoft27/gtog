@@ -1296,7 +1296,7 @@
           "Events"
         ],
         "summary": "Edita los datos basicos de un evento",
-        "description": "Actualiza titulo, descripcion, fechas, zona horaria, modalidad, opciones de respuesta y configuracion. Solo permitido mientras el evento esta en DRAFT.",
+        "description": "DRAFT o PUBLISHED, con sesión, CSRF y propiedad. Edita título, descripción y lugar o conexión. En PUBLISHED conserva tipo y modalidad. En FIXED_DATE, cambiar fecha, hora o zona borra atómicamente las respuestas si se confirma. En DATE_POLL publicado se conserva la planificación y la configuración de respuesta; el plazo se cambia en su recurso específico.",
         "operationId": "updateEvent",
         "parameters": [
           {
@@ -1407,11 +1407,24 @@
             }
           },
           "409": {
-            "description": "Estado, concurrencia o ubicación enviada para un evento ONLINE.",
+            "description": "Estado cerrado, modalidad incompatible, cambio de plazo tras el inicio, concurrencia o confirmación requerida. RESPONSE_RESET_CONFIRMATION_REQUIRED informa affectedResponses y deja intactos evento y respuestas.",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetail"
+                },
+                "examples": {
+                  "confirmationRequired": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Conflict",
+                      "status": 409,
+                      "detail": "Changing the schedule removes existing responses; confirm to proceed",
+                      "instance": "/api/events/event-demo",
+                      "code": "RESPONSE_RESET_CONFIRMATION_REQUIRED",
+                      "affectedResponses": 2
+                    }
+                  }
                 }
               }
             }
@@ -3337,7 +3350,7 @@
           "Events"
         ],
         "summary": "Reemplaza el acceso en linea de un evento online",
-        "description": "Solo permitido mientras el evento esta en DRAFT y su modalidad es ONLINE.",
+        "description": "DRAFT o PUBLISHED, solo modalidad ONLINE. El cambio conserva las respuestas y la ronda de DATE_POLL.",
         "operationId": "replaceOnlineAccess",
         "parameters": [
           {
@@ -3448,7 +3461,7 @@
             }
           },
           "409": {
-            "description": "El evento no esta en DRAFT.",
+            "description": "Estado cerrado, modalidad incompatible o conflicto concurrente.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4304,7 +4317,7 @@
           "Events"
         ],
         "summary": "Reemplaza la ubicacion de un evento presencial",
-        "description": "Solo permitido mientras el evento esta en DRAFT y su modalidad es IN_PERSON.",
+        "description": "DRAFT o PUBLISHED, solo modalidad IN_PERSON. El cambio conserva las respuestas y la ronda de DATE_POLL.",
         "operationId": "replaceVenue",
         "parameters": [
           {
@@ -4415,7 +4428,7 @@
             }
           },
           "409": {
-            "description": "El evento no esta en DRAFT.",
+            "description": "Estado cerrado, modalidad incompatible o conflicto concurrente.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5199,8 +5212,8 @@
         "tags": [
           "Invitations"
         ],
-        "summary": "Registra o cambia la asistencia de fecha fija",
-        "description": "Publico, sin sesion ni CSRF. Solo PUBLISHED, hasta el plazo inclusive y antes del fin. Los cambios requieren permiso. DATE_POLL devuelve 409; la disponibilidad se incorpora por separado. El correo se guarda sin enviar nada.",
+        "summary": "Registra o sustituye las opciones elegidas en fecha fija",
+        "description": "Publico, sin sesion ni CSRF. Solo PUBLISHED, hasta el plazo inclusive y antes del fin. El PUT sustituye todas las selecciones. Los cambios requieren permiso. DATE_POLL devuelve 409; la disponibilidad se incorpora por separado. El correo se guarda sin enviar nada.",
         "operationId": "respond",
         "parameters": [
           {
@@ -5243,7 +5256,7 @@
             }
           },
           "400": {
-            "description": "JSON invalido",
+            "description": "JSON inválido o ambos formatos de selección presentes",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5300,11 +5313,23 @@
             }
           },
           "409": {
-            "description": "Estado, tipo de evento, plazo, fin o cambio no permitido",
+            "description": "Estado, tipo, plazo, fin, cambios no permitidos o STALE_SCHEDULE. Ante STALE_SCHEDULE, recargar la invitación y permitir revisar el horario antes de enviar de nuevo.",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetail"
+                },
+                "examples": {
+                  "staleSchedule": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Conflict",
+                      "status": 409,
+                      "detail": "Event schedule changed; reload the invitation before responding",
+                      "instance": "/api/invitations",
+                      "code": "STALE_SCHEDULE"
+                    }
+                  }
                 }
               }
             },
@@ -5338,7 +5363,7 @@
             }
           },
           "422": {
-            "description": "Opcion, comentario o correo invalidos",
+            "description": "Selección ausente, vacía, repetida, ajena al evento o comentario o correo inválidos",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6552,14 +6577,8 @@
             ]
           },
           "optionKnown": {
-            "type": [
-              [
-                "boolean",
-                "null"
-              ],
-              "null"
-            ],
-            "description": "true: opcion existente; false: opcion desconocida; null: sin respuesta"
+            "type": "null",
+            "description": "Campo conservado solo para DATE_POLL; se omite en FIXED_DATE."
           }
         }
       },
@@ -6701,6 +6720,12 @@
             "$ref": "#/components/schemas/PollResults",
             "description": "Votos de la ronda vigente, solo en el GET personal después del plazo"
           },
+          "scheduleVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Siempre presente para FIXED_DATE. Copiar en el siguiente PUT de respuesta desde la vista consultada. Ausente en DATE_POLL."
+          },
           "startDate": {
             "type": "string",
             "format": "date",
@@ -6770,8 +6795,11 @@
       "MyResponse": {
         "type": "object",
         "properties": {
-          "responseOptionId": {
-            "type": "string"
+          "responseOptionIds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string" }
           },
           "comment": {
             "type": "string"
@@ -6784,7 +6812,8 @@
             "type": "string",
             "format": "date-time"
           }
-        }
+        },
+        "required": ["responseOptionIds"]
       },
       "OnlineAccessDetails": {
         "type": "object",
@@ -6947,8 +6976,15 @@
           "count": {
             "type": "integer",
             "format": "int32"
+          },
+          "percentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Porcentaje entre quienes respondieron, con dos decimales como máximo; cero sin respuestas."
           }
-        }
+        },
+        "required": ["percentage"]
       },
       "PollResults": {
         "type": "object",
@@ -6988,7 +7024,13 @@
           },
           "code": {
             "type": "string",
-            "description": "Código estable cuando la operación lo indica, por ejemplo EMAIL_NOT_VERIFIED."
+            "description": "Código estable cuando la operación lo indica, por ejemplo EMAIL_NOT_VERIFIED, RESPONSE_RESET_CONFIRMATION_REQUIRED o STALE_SCHEDULE."
+          },
+          "affectedResponses": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "En RESPONSE_RESET_CONFIRMATION_REQUIRED, número de respuestas que habría borrado la operación en ese momento."
           },
           "errors": {
             "type": "array",
@@ -7285,22 +7327,39 @@
       },
       "RecordGuestResponseRequest": {
         "type": "object",
-        "description": "Respuesta del invitado. El correo se guarda; todavia no se envia ninguna confirmacion",
+        "description": "Selección completa para FIXED_DATE. Envía exactamente uno de los dos campos de selección. El correo solo se almacena.",
         "properties": {
+          "responseOptionIds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 },
+            "examples": [["yes-id"], ["yes-id", "drink-id"]]
+          },
           "responseOptionId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "deprecated": true,
+            "description": "Formato anterior de entrada para una opción."
           },
           "comment": {
-            "type": "string",
+            "type": ["string", "null"],
             "description": "Maximo 500 caracteres; blanco equivale a ausente"
           },
           "email": {
-            "type": "string",
+            "type": ["string", "null"],
             "description": "Correo opcional, solo se almacena en la respuesta"
+          },
+          "scheduleVersion": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "minimum": 0,
+            "description": "Versión vista en el GET de la invitación. Ausente o null equivale a cero. Si no coincide con la versión vigente, 409 STALE_SCHEDULE."
           }
         },
-        "required": [
-          "responseOptionId"
+        "oneOf": [
+          { "required": ["responseOptionIds"], "not": { "required": ["responseOptionId"] } },
+          { "required": ["responseOptionId"], "not": { "required": ["responseOptionIds"] } }
         ]
       },
       "RegisterUserRequest": {
@@ -7374,14 +7433,13 @@
       "Response": {
         "type": "object",
         "properties": {
-          "responseOptionId": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
+          "selectedOptions": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/components/schemas/SelectedOption" }
           },
           "comment": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "answeredAt": {
             "type": "string",
@@ -7391,7 +7449,17 @@
             "type": "string",
             "format": "date-time"
           }
-        }
+        },
+        "required": ["selectedOptions", "comment", "answeredAt", "updatedAt"]
+      },
+      "SelectedOption": {
+        "type": "object",
+        "properties": {
+          "optionId": { "type": "string" },
+          "label": { "type": ["string", "null"] },
+          "known": { "type": "boolean", "description": "La opción sigue vigente en el evento." }
+        },
+        "required": ["optionId", "label", "known"]
       },
       "ResponseOptionRequest": {
         "type": "object",
@@ -7522,6 +7590,12 @@
           "attending": {
             "type": "integer",
             "format": "int32"
+          },
+          "totalSelections": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Solo FIXED_DATE. Incluye selecciones históricas de opciones desaparecidas de invitados que siguen en el evento."
           }
         }
       },
@@ -7581,12 +7655,12 @@
           },
           "allowComment": {
             "type": "boolean",
-            "description": "Si se permite a los invitados dejar un comentario junto a su respuesta. Por defecto false si se omite.",
+            "description": "Permite comentarios. Si se omite, conserva el valor en PUBLISHED y usa false en DRAFT.",
             "example": false
           },
           "allowResponseChange": {
             "type": "boolean",
-            "description": "Si un invitado puede cambiar su respuesta una vez enviada. Por defecto true si se omite.",
+            "description": "Permite cambiar una respuesta. Si se omite, conserva el valor en PUBLISHED y usa true en DRAFT.",
             "example": true
           },
           "responseDeadline": {
@@ -7594,9 +7668,13 @@
               "string",
               "null"
             ],
-            "description": "Plazo inclusivo en timeZone. En fecha fija no puede superar el inicio conocido (la hora, si existe, o el día). Obligatorio en DATE_POLL.",
+            "description": "Plazo inclusivo local. En PUBLISHED, omitirlo conserva el actual. En FIXED_DATE, null lo quita si se permite el cambio. Al reprogramar se valida contra el nuevo horario; cambiar solo el plazo sigue sujeto al inicio. Obligatorio para DATE_POLL en DRAFT.",
             "example": "2026-08-30T23:59:59",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$"
+          },
+          "confirmResponseReset": {
+            "type": ["boolean", "null"],
+            "description": "true autoriza borrar todas las respuestas que existan al aplicar un cambio de horario publicado FIXED_DATE, incluidas las recibidas después de la advertencia. Ausente, null o false no confirman."
           },
           "eventType": {
             "type": "string",

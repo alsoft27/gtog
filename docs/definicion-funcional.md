@@ -181,8 +181,9 @@ está en los modelos.
 | RF-3.8 | El filtrado del enlace se hace en el backend, nunca en el cliente | ✓ R7 |
 | RF-3.9 | Notificar a los invitados un cambio de ubicación tras publicar | pendiente de decisión |
 
-RF-3.9 es inalcanzable hoy: un evento publicado no admite cambios de ubicación. O sale del alcance, o se abre
-una excepción para editar la ubicación de un evento publicado, con notificación como efecto secundario.
+La ubicación o conexión se puede actualizar en borradores y publicados, aunque la fecha de inicio
+haya pasado, mientras el estado siga siendo PUBLISHED. Los cambios conservan las respuestas y se ven
+al abrir la invitación. La notificación automática de RF-3.9 queda fuera de esta edición.
 
 ### Opciones de respuesta de los eventos con fecha definida
 
@@ -197,6 +198,13 @@ una excepción para editar la ubicación de un evento publicado, con notificaci�
 | RF-4.7 | Interruptor de cambio de respuesta y plazo | ✓ R8 |
 | RF-4.8 | Edición de opciones en DRAFT y, con límites, en PUBLISHED | ✓ R8 |
 | RF-4.9 | Panel con el conteo por opción y los invitados sin responder | ✓ R9 |
+| RF-4.10 | En fecha definida se puede elegir una o varias opciones distintas en una sola respuesta | ✓ |
+| RF-4.11 | En fecha definida publicada, cambiar fecha, hora o zona borra las respuestas con confirmación si existen | ✓ |
+
+Cada cambio de respuesta sustituye la selección anterior completa, mientras el evento admita respuestas y el anfitrión
+permita modificarlas. El panel cuenta a cada invitado una vez como respondido y una vez como asistente si
+alguna de sus opciones vigentes cuenta como asistencia. También distingue las personas de las selecciones.
+El porcentaje por opción se calcula sobre quienes respondieron, por lo que la suma puede superar el 100 %.
 
 **Plazo (RF-4.7).** Se aplica a primeras respuestas, cambios e inscripción pública. El evento debe seguir
 publicado. El plazo es inclusivo, pero el cierre del evento es exclusivo. Si existe fecha y hora de fin,
@@ -208,6 +216,11 @@ En fecha definida, un borrador permite cambiar o quitar el plazo. Publicado, per
 del instante de inicio si existe hora, o hasta el día anterior al inicio si solo hay fecha. El plazo
 no puede ser posterior al inicio conocido, o al día de inicio si falta la hora. Un plazo pasado es válido.
 DATE_POLL mantiene su plazo obligatorio y sus reglas de votación.
+
+Al cambiar la planificación de un publicado, se puede cambiar el plazo en la misma operación aunque
+haya pasado el inicio anterior. Si el anfitrión omite el plazo, se conserva y se valida contra el nuevo
+horario. Se conservan invitados, opciones, enlaces y envíos. El invitado vuelve a estar pendiente y
+puede responder si la nueva planificación lo permite, tras consultar la invitación actualizada.
 
 **Opciones en PUBLISHED (RF-4.8).** Se pueden renombrar y añadir. No se puede eliminar una opción con
 respuestas ni cambiar su `countsAsAttendance`, porque cambiaría retroactivamente quién está confirmado y quién
@@ -249,10 +262,10 @@ la disponibilidad con su propia operación por invitación y revisión.
    contactos, otros invitados, tokens ni qué opciones cuentan como asistencia.
 3. En un evento en línea recibe siempre plataforma y regla de visibilidad. URL, sala, contraseña e
    instrucciones llegan solo si el evento está publicado y se cumple la regla. Con "al confirmar", solo quien
-   eligió una opción que cuenta como asistencia: responder "No asisto" no abre el acceso.
+   eligió al menos una opción vigente que cuenta como asistencia.
 4. Un evento cancelado o finalizado devuelve 200 con su estado, para que los enlaces ya repartidos sigan
    siendo útiles, sin acceso en línea.
-5. Responde con una opción del evento y, si está permitido, un comentario de hasta 500 caracteres y un correo
+5. Responde con una o varias opciones del evento y, si está permitido, un comentario de hasta 500 caracteres y un correo
    opcional. Puede cambiar su respuesta si el anfitrión lo permite y el plazo está abierto.
 6. La respuesta indica `canRespond` y `canChangeResponse`, calculados en el servidor con la misma política que
    el envío, para que el frontend no reimplemente las reglas.

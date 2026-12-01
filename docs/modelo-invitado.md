@@ -457,8 +457,8 @@ Mongo ni countsAsAttendance. Los DTOs públicos son propios y se construyen camp
 
 `Clock` se inyecta en aplicación; su implementación normal es `Clock.systemUTC()`. El servicio obtiene un instante
 por petición y lo usa tanto para la visibilidad como para openedAt. No llama a Instant.now() directamente.
-ON_CONFIRMATION usa la respuesta propia: solo confirma si la opción elegida existe y tiene
-countsAsAttendance=true. Sin respuesta, con opción inexistente o con "No asisto", no confirma. La lectura
+ON_CONFIRMATION usa la respuesta propia: confirma si alguna opción seleccionada sigue vigente y tiene
+countsAsAttendance=true. Sin una selección que cumpla ambas condiciones, no confirma. La lectura
 defensiva no lanza por una opción ausente. D-CONFIRMED-LINK saldada en el commit 2 de R8.
 
 ### Escritura de OPENED
@@ -514,17 +514,19 @@ pero una opción inexistente no confirma asistencia ni abre el enlace ON_CONFIRM
 
 ## Respuesta propia (R8, commit 1)
 
-`GuestResponse`, en `event/domain/model`, contiene `eventId`, `guestToken`, `responseOptionId`, `comment`,
+`GuestResponse`, en `event/domain/model`, contiene `eventId`, `guestToken`, `responseOptionIds`, `comment`,
 `email`, `answeredAt` y `updatedAt`. Es independiente de `Guest` y se persiste en `responses`, con índices
 centrales: único `(eventId, guestToken)` llamado `response_per_guest`, y no único sobre `eventId`.
 
 `PUT /api/invitations/{token}/response` recibe:
 
 ```json
-{ "responseOptionId": "yes-id", "comment": "Texto opcional", "email": "guest@example.com" }
+{ "responseOptionIds": ["yes-id", "drink-id"], "comment": "Texto opcional", "email": "guest@example.com" }
 ```
 
-Solo la opción es obligatoria. La operación es pública, sin sesión ni CSRF. Se excluye exclusivamente
+La selección debe contener al menos un identificador distinto del evento. El campo obsoleto
+`responseOptionId` aún se acepta como entrada para una opción. Si aparecen ambas claves, incluso con
+un valor nulo, la petición da 400. La operación es pública, sin sesión ni CSRF. Se excluye exclusivamente
 `/api/invitations/**`: su credencial es la ruta, no una cookie ambiental. CORS ya permite PUT y Content-Type;
 un test verifica el preflight sin ampliar la configuración. Devuelve 200 con `InvitationResponse`, construido
 campo a campo y compartido con GET. No registra una apertura ni modifica el documento del evento al responder.
@@ -533,7 +535,7 @@ campo a campo y compartido con GET. No registra una apertura ni modifica el docu
 |---|---|---|
 | Token desconocido o DRAFT | `InvitationNotFoundException`, mismo detalle | 404 |
 | Solo PUBLISHED, plazo inclusive y fin exclusivo, con Clock inyectado | `ResponseNotAcceptedException` | 409 |
-| Opción del evento obligatoria | `InvalidResponseOptionException` | 422 |
+| Selección ausente, vacía, repetida o con alguna opción ajena o desaparecida | `InvalidResponseOptionException` | 422 |
 | Comentario con contenido solo si allowComment | `ResponseCommentNotAllowedException` | 422 |
 | Comentario máximo 500 caracteres | `ResponseCommentTooLongException` | 422 |
 | Email opcional con formato válido | `InvalidResponseEmailException` | 422 |
@@ -551,12 +553,26 @@ MongoWriteException de insertOne. Solo el 11000 de la clave compuesta se transfo
 mensaje ni causa originales, que incluyen el token. Otro duplicado produce un 500 saneado, sin falsa
 clasificación como respuesta existente. Con allowResponseChange=true se usa findAndModify con upsert:
 `$setOnInsert` de answeredAt y `$set` del resto y updatedAt. Una colisión de inserción concurrente sobre la
-misma clave reintenta solo la actualización atómica, sin lectura previa.
+misma clave reintenta solo la actualización atómica, sin lectura previa. La escritura sustituye el array
+completo y retira el campo singular en la misma operación. Los documentos antiguos sin plural se leen
+como listas de un elemento. El plural presente prevalece, también en la consulta de opciones utilizadas.
+Si el plural está presente pero es nulo o inválido, la lectura da un error de almacenamiento saneado.
 
-GET y PUT añaden `myResponse { responseOptionId, comment, answeredAt, updatedAt }`, sin email, ni token ni
+GET y PUT añaden `myResponse { responseOptionIds, comment, answeredAt, updatedAt }`, sin email, ni token ni
 identificadores internos. Si no hay respuesta se omite el bloque. `canChangeResponse` requiere respuesta
 existente, allowResponseChange y las mismas condiciones de tiempo y estado. El plazo rige toda escritura,
 incluida la primera: se acepta exactamente en el plazo, pero nunca en el instante exacto del fin.
+
+La vista de fecha fija incluye `scheduleVersion`. El cliente copia el valor al PUT. Un valor omitido o
+nulo equivale a cero por compatibilidad. Tras una reprogramación, una versión anterior o ausente
+devuelve 409 `STALE_SCHEDULE`, con `no-store`, antes de escribir. Recarga la invitación, muestra la
+nueva planificación y pide al invitado que vuelva a enviar. Cambiar título, ubicación o conexión no
+incrementa la versión. La disponibilidad de `DATE_POLL` sigue usando únicamente `pollRevision`.
+
+Si una respuesta gana la carrera antes de un cambio de horario confirmado, se incluye en el borrado.
+Si el cambio gana primero, la respuesta antigua se rechaza. Los envíos siguen siendo manuales. Un
+invitado que vuelve a estar pendiente recupera la elegibilidad habitual, con sus cuotas y estado de
+envío conservados.
 
 En fecha fija, GET y PUT incluyen además `canRespond` (boolean). Es true si el evento está PUBLISHED, no ha vencido el
 plazo (inclusive), no se ha alcanzado el cierre exclusivo calculado por el evento y, si existe respuesta, allowResponseChange es true. El cierre de fecha fija usa la hora de fin si existe, o el comienzo del día siguiente a la fecha de fin o, si falta, a la de inicio.
@@ -579,9 +595,9 @@ Los tests de dominio cubren la política; las pruebas de concurrencia y privacid
 Éxitos y errores conservan `Cache-Control: no-store` exacto; los errores usan instancia constante
 `/api/invitations`. Los mensajes son constantes, sin eco de token, comentario ni email. JSON ilegible produce
 400 saneado sin registrar el mensaje de Jackson. `InvitationViewFactory` comparte la proyección segura de
-GET y PUT; su método privado guestHasConfirmed calcula la confirmación con la respuesta ya cargada y la
-opción del evento, sin consultas adicionales. Cambiar de una opción que cuenta a una que no cuenta oculta
-el enlace en ON_CONFIRMATION; el cambio inverso lo muestra. La confirmación de otro invitado no da acceso.
+GET, PUT y calendario. El dominio calcula la confirmación con la respuesta ya cargada y las opciones vigentes,
+sin consultas adicionales. ON_CONFIRMATION requiere al menos una selección vigente que cuente como asistencia.
+La confirmación de otro invitado no da acceso.
 Fuera de PUBLISHED, el acceso sigue oculto aunque la respuesta propia cuente como asistencia.
 
 ## Calendario público (R8, commit 4)

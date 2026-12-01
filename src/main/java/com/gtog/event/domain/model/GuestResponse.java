@@ -1,18 +1,35 @@
 package com.gtog.event.domain.model;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-public record GuestResponse(String eventId, String guestToken, String responseOptionId, String comment,
+public record GuestResponse(String eventId, String guestToken, List<String> responseOptionIds, String comment,
 		String email, Instant answeredAt, Instant updatedAt) {
 
 	private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
-	public static GuestResponse create(Event event, String token, String optionId, String comment, String email, Instant now) {
+	public GuestResponse {
+		responseOptionIds = requireValidSelection(responseOptionIds);
+	}
+
+	public static List<String> requireValidSelection(List<String> optionIds) {
+		if (optionIds == null || optionIds.isEmpty()
+				|| optionIds.stream().anyMatch(id -> id == null || id.isBlank())
+				|| new HashSet<>(optionIds).size() != optionIds.size()) {
+			throw new InvalidResponseOptionException();
+		}
+		return List.copyOf(optionIds);
+	}
+
+	public static GuestResponse create(Event event, String token, List<String> optionIds, String comment, String email, Instant now) {
 		if (event.getEventType() != EventType.FIXED_DATE) { throw new EventScheduleConflictException(); }
 		event.requireAcceptingResponses(now);
-		if (event.getResponseOptions().stream().noneMatch(option -> option.id().equals(optionId))) {
+		if (optionIds == null || optionIds.stream().anyMatch(id ->
+				event.getResponseOptions().stream().noneMatch(option -> option.id().equals(id)))) {
 			throw new InvalidResponseOptionException();
 		}
 		String normalizedComment = comment == null || comment.isBlank() ? null : comment;
@@ -26,7 +43,12 @@ public record GuestResponse(String eventId, String guestToken, String responseOp
 		if (normalizedEmail != null && !EMAIL_PATTERN.matcher(normalizedEmail).matches()) {
 			throw new InvalidResponseEmailException();
 		}
-		return new GuestResponse(event.getId(), token, optionId, normalizedComment, normalizedEmail, now, now);
+		return new GuestResponse(event.getId(), token, optionIds, normalizedComment, normalizedEmail, now, now);
+	}
+
+	public boolean confirmsAttendance(Collection<ResponseOption> currentOptions) {
+		return currentOptions.stream().anyMatch(option -> option.countsAsAttendance()
+				&& responseOptionIds.contains(option.id()));
 	}
 
 	@Override

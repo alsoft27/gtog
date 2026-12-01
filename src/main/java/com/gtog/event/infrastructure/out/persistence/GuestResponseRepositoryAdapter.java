@@ -1,5 +1,10 @@
 package com.gtog.event.infrastructure.out.persistence;
 
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.List;
 import java.util.Set;
@@ -8,12 +13,14 @@ import org.bson.Document;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.DbCallback;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.aggregation.AggregationUpdate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.mongodb.MongoWriteException;
 import com.mongodb.MongoCommandException;
 import com.gtog.event.domain.model.GuestResponse;
@@ -21,6 +28,7 @@ import com.gtog.event.domain.model.GuestAvailability;
 import com.gtog.event.domain.model.GuestAvailabilityResponse;
 import com.gtog.event.domain.model.StalePollRevisionException;
 import com.gtog.event.domain.model.GuestResponseStorageException;
+import com.gtog.event.domain.model.InvalidResponseOptionException;
 import com.gtog.event.domain.model.ResponseChangeNotAllowedException;
 import com.gtog.event.domain.port.out.GuestResponseRepositoryPort;
 import com.gtog.event.domain.port.out.GuestResponseCleanupPort;
@@ -39,9 +47,12 @@ public class GuestResponseRepositoryAdapter implements GuestResponseRepositoryPo
 			// insert sigue siendo atomico. El comando conserva keyPattern; insertOne del driver
 			// lo descarta al construir MongoWriteException y solo deja el mensaje con el token.
 			String collection = mongo.getCollectionName(GuestResponseDocument.class);
-			Document result = mongo.executeCommand(new Document("insert", collection)
-					.append("documents", List.of(document)).append("ordered", true)
-					.append("writeConcern", mongo.getCollection(collection).getWriteConcern().asDocument()));
+			var command = new Document("insert", collection)
+					.append("documents", List.of(document)).append("ordered", true);
+			if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+				command.append("writeConcern", mongo.getCollection(collection).getWriteConcern().asDocument());
+			}
+			Document result = mongo.execute((DbCallback<Document>) database -> database.runCommand(command));
 			var errors = result.getList("writeErrors", Document.class, List.of());
 			if (!errors.isEmpty()) {
 				Document error = errors.getFirst();
@@ -59,6 +70,7 @@ public class GuestResponseRepositoryAdapter implements GuestResponseRepositoryPo
 			if (isResponseKeyDuplicate(duplicate)) { throw new ResponseChangeNotAllowedException(); }
 			throw new GuestResponseStorageException();
 		} catch (DataAccessException failure) {
+			if (MongoEventConsistencyAdapter.isTransient(failure)) { throw failure; }
 			throw new GuestResponseStorageException();
 		}
 	}
@@ -69,27 +81,33 @@ public class GuestResponseRepositoryAdapter implements GuestResponseRepositoryPo
 			return update(response, true);
 		} catch (DuplicateKeyException duplicate) {
 			if (!isResponseKeyDuplicate(duplicate)) { throw new GuestResponseStorageException(); }
+			if (TransactionSynchronizationManager.isActualTransactionActive()) { throw duplicate; }
 			// Una insercion concurrente gano: reintentar solo la actualizacion atomica, sin consultar existencia.
 			try { return update(response, false); }
 			catch (DataAccessException failure) { throw new GuestResponseStorageException(); }
 		} catch (DataAccessException failure) {
+			if (MongoEventConsistencyAdapter.isTransient(failure)) { throw failure; }
 			throw new GuestResponseStorageException();
 		}
 	}
 
 	private GuestResponse update(GuestResponse response, boolean upsert) {
 		Update update = new Update().setOnInsert("eventId", response.eventId()).setOnInsert("guestToken", response.guestToken())
-				.setOnInsert("answeredAt", response.answeredAt()).set("responseOptionId", response.responseOptionId())
+				.setOnInsert("answeredAt", response.answeredAt()).set("responseOptionIds", response.responseOptionIds())
+				.unset("responseOptionId")
 				.set("comment", response.comment()).set("email", response.email()).set("updatedAt", response.updatedAt());
 		var document = mongo.findAndModify(key(response.eventId(), response.guestToken()), update,
-				FindAndModifyOptions.options().upsert(upsert).returnNew(true), GuestResponseDocument.class);
+				FindAndModifyOptions.options().upsert(upsert).returnNew(true), Document.class, collection());
 		if (document == null) { throw new GuestResponseStorageException(); }
 		return toDomain(document);
 	}
 
 	@Override
 	public Optional<GuestResponse> find(String eventId, String guestToken) {
-		try { return Optional.ofNullable(mongo.findOne(key(eventId, guestToken).addCriteria(Criteria.where("availability").exists(false)), GuestResponseDocument.class)).map(this::toDomain); }
+		try {
+			return Optional.ofNullable(mongo.findOne(fixedDateResponses(key(eventId, guestToken)), Document.class, collection()))
+					.map(this::toDomain);
+		}
 		catch (DataAccessException failure) { throw new GuestResponseStorageException(); }
 	}
 
@@ -101,7 +119,7 @@ public class GuestResponseRepositoryAdapter implements GuestResponseRepositoryPo
 	public List<GuestResponse> findByEventIds(Set<String> eventIds) {
 		if (eventIds.isEmpty()) { return List.of(); }
 		try {
-			return mongo.find(Query.query(Criteria.where("eventId").in(eventIds).and("availability").exists(false)), GuestResponseDocument.class)
+			return mongo.find(fixedDateResponses(Query.query(Criteria.where("eventId").in(eventIds))), Document.class, collection())
 					.stream().map(this::toDomain).toList();
 		} catch (DataAccessException failure) { throw new GuestResponseStorageException(); }
 	}
@@ -109,9 +127,16 @@ public class GuestResponseRepositoryAdapter implements GuestResponseRepositoryPo
 	@Override
 	public Set<String> findAnsweredOptionIds(String eventId) {
 		try {
-			return Set.copyOf(mongo.findDistinct(Query.query(Criteria.where("eventId").is(eventId)),
-					"responseOptionId", GuestResponseDocument.class, String.class));
-		} catch (DataAccessException failure) { throw new GuestResponseStorageException(); }
+			Query query = fixedDateResponses(Query.query(Criteria.where("eventId").is(eventId)));
+			query.fields().include("responseOptionIds", "responseOptionId").exclude("_id");
+			Set<String> selected = new HashSet<>();
+			for (Document document : mongo.find(query, Document.class, collection())) {
+				selected.addAll(GuestResponse.requireValidSelection(readOptionIds(document)));
+			}
+			return Set.copyOf(selected);
+		} catch (DataAccessException | InvalidResponseOptionException failure) {
+			throw new GuestResponseStorageException();
+		}
 	}
 
 	@Override
@@ -166,7 +191,7 @@ public class GuestResponseRepositoryAdapter implements GuestResponseRepositoryPo
 				.append("answeredAt", new Document("$cond", List.of(sameRound, "$availability.answeredAt", now)))
 				.append("updatedAt", now);
 		var update = AggregationUpdate.from(List.of(context -> new Document("$set", new Document("availability", block)),
-				context -> new Document("$unset", List.of("responseOptionId", "comment", "email", "answeredAt", "updatedAt"))));
+				context -> new Document("$unset", List.of("responseOptionId", "responseOptionIds", "comment", "email", "answeredAt", "updatedAt"))));
 		var result = mongo.findAndModify(query, update, FindAndModifyOptions.options().upsert(upsert).returnNew(true),
 				AvailabilityResponseDocument.class);
 		return result == null ? null : result.availability();
@@ -232,10 +257,47 @@ public class GuestResponseRepositoryAdapter implements GuestResponseRepositoryPo
 	}
 
 	private GuestResponseDocument toDocument(GuestResponse r) {
-		return new GuestResponseDocument(r.eventId(), r.guestToken(), r.responseOptionId(), r.comment(), r.email(), r.answeredAt(), r.updatedAt());
+		return new GuestResponseDocument(r.eventId(), r.guestToken(), r.responseOptionIds(), r.comment(), r.email(), r.answeredAt(), r.updatedAt());
 	}
 
-	private GuestResponse toDomain(GuestResponseDocument r) {
-		return new GuestResponse(r.eventId(), r.guestToken(), r.responseOptionId(), r.comment(), r.email(), r.answeredAt(), r.updatedAt());
+	private GuestResponse toDomain(Document document) {
+		try {
+			return new GuestResponse(document.getString("eventId"), document.getString("guestToken"),
+					readOptionIds(document), document.getString("comment"), document.getString("email"),
+					instant(document.getDate("answeredAt")), instant(document.getDate("updatedAt")));
+		} catch (ClassCastException | InvalidResponseOptionException invalid) {
+			throw new GuestResponseStorageException();
+		}
 	}
+
+	private List<String> readOptionIds(Document document) {
+		// La presencia del plural manda también cuando su valor es nulo o inválido.
+		Object value = document.containsKey("responseOptionIds") ? document.get("responseOptionIds")
+				: Collections.singletonList(document.get("responseOptionId"));
+		if (!(value instanceof List<?> values)) { throw new GuestResponseStorageException(); }
+		List<String> ids = new ArrayList<>();
+		for (Object entry : values) {
+			if (!(entry instanceof String id)) { throw new GuestResponseStorageException(); }
+			ids.add(id);
+		}
+		return ids;
+	}
+
+	private Query fixedDateResponses(Query query) {
+		return query.addCriteria(Criteria.where("availability").exists(false));
+	}
+
+	@Override
+	public long countFixedDateResponses(String eventId) {
+		return mongo.count(fixedDateResponses(Query.query(Criteria.where("eventId").is(eventId))), GuestResponseDocument.class);
+	}
+
+	@Override
+	public void deleteFixedDateResponses(String eventId) {
+		mongo.remove(fixedDateResponses(Query.query(Criteria.where("eventId").is(eventId))), GuestResponseDocument.class);
+	}
+
+	private String collection() { return mongo.getCollectionName(GuestResponseDocument.class); }
+
+	private Instant instant(Date value) { return value == null ? null : value.toInstant(); }
 }

@@ -28,14 +28,18 @@ public record InvitationResponse(GuestName guest, String title, String descripti
 		@Schema(description = "Tipo temporal del evento") EventType eventType, PublicDatePollResponse datePoll, MyAvailability myAvailability,
 		@Schema(description = "Votos de la ronda vigente, solo en el GET personal después del plazo") PollResults pollResults,
 		LocalDate startDate, LocalTime startTime,
-		LocalDate endDate, LocalTime endTime) {
+		LocalDate endDate, LocalTime endTime,
+		@Schema(description = "Solo FIXED_DATE. Copiar en el PUT de respuesta desde la vista consultada.") Long scheduleVersion) {
 
 	public record PollResults(long pollRevision, List<Vote> votes) {}
 	public record Vote(String name, boolean answered, List<String> candidateDateIds) {}
 
 	public record MyAvailability(long pollRevision, List<String> candidateDateIds, Instant answeredAt, Instant updatedAt) {}
 
-	public record MyResponse(String responseOptionId, String comment, Instant answeredAt, Instant updatedAt) {}
+	public record MyResponse(
+			@io.swagger.v3.oas.annotations.media.ArraySchema(minItems = 1, uniqueItems = true,
+					arraySchema = @Schema(requiredMode = Schema.RequiredMode.REQUIRED)) List<String> responseOptionIds,
+			String comment, Instant answeredAt, Instant updatedAt) {}
 
 	public record GuestName(String name) {}
 	public record Option(String id, String label) {}
@@ -57,12 +61,12 @@ public record InvitationResponse(GuestName guest, String title, String descripti
 				view.allowComment(), view.allowResponseChange(), view.responseDeadline(), view.cancelledAt(), view.cancellationReason(),
 				info == null ? null : new OnlineAccessInfo(info.platform(), info.linkVisibility(), info.hoursBefore()),
 				access == null ? null : new OnlineAccessDetails(access.url(), access.roomId(), access.password(), access.instructions()),
-				view.myResponse() == null ? null : new MyResponse(view.myResponse().responseOptionId(), view.myResponse().comment(), view.myResponse().answeredAt(), view.myResponse().updatedAt()),
+				view.myResponse() == null ? null : new MyResponse(view.myResponse().responseOptionIds(), view.myResponse().comment(), view.myResponse().answeredAt(), view.myResponse().updatedAt()),
 				view.canChangeResponse(), view.canRespond(), view.eventType(), PublicDatePollResponse.from(view.datePoll()),
 				availability == null ? null : new MyAvailability(availability.pollRevision(), availability.candidateDateIds(),
 						availability.answeredAt(), availability.updatedAt()),
 				results == null ? null : new PollResults(results.pollRevision(), results.votes().stream()
 						.map(vote -> new Vote(vote.name(), vote.answered(), vote.candidateDateIds())).toList()), dates == null ? null : dates.startDate(), dates == null ? null : dates.startTime(),
-				dates == null ? null : dates.endDate(), dates == null ? null : dates.endTime());
+				dates == null ? null : dates.endDate(), dates == null ? null : dates.endTime(), view.scheduleVersion());
 	}
 }

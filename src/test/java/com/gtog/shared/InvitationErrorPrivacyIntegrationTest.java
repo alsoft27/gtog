@@ -100,7 +100,7 @@ class InvitationErrorPrivacyIntegrationTest {
 			case "invalidVenue" -> mongo.updateFirst(query, new Update().set("venue.placeName", ""), EventDocument.class);
 			case "noComments" -> mongo.updateFirst(query, new Update().set("allowComment", false), EventDocument.class);
 			case "deadline" -> mongo.updateFirst(query, new Update().set("responseDeadline", java.time.LocalDateTime.of(2027, 1, 1, 15, 0)), EventDocument.class);
-			case "answered" -> mongo.insert(new GuestResponseDocument("event-id", TOKEN, "yes-id", null, null, NOW, NOW));
+			case "answered" -> mongo.insert(new GuestResponseDocument("event-id", TOKEN, List.of("yes-id"), null, null, NOW, NOW));
 			case "unexpected" -> doThrow(new RuntimeException("Private " + TOKEN)).when(events).findByGuestToken(TOKEN);
 			case "domain" -> doThrow(new ModalityConflictException("Private " + TOKEN)).when(events).findByGuestToken(TOKEN);
 			case "rendering" -> doThrow(new InvitationCalendarGenerationException()).when(calendar).render(any());

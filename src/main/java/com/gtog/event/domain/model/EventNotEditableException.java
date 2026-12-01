@@ -5,6 +5,6 @@ package com.gtog.event.domain.model;
 public class EventNotEditableException extends EventDomainException {
 
 	public EventNotEditableException(String eventId) {
-		super("Event %s is not in DRAFT status and can no longer be edited".formatted(eventId));
+		super("Event %s is closed and cannot be edited".formatted(eventId));
 	}
 }

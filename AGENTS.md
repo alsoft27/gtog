@@ -208,7 +208,7 @@ En DATE_POLL, `pollRevision` identifica la ronda, no la versión del documento. 
 - Marcas de tiempo en UTC. La zona horaria del evento es un campo aparte.
 - Teléfonos en formato **E.164**, normalizados al escribir.
 - **Sin integridad referencial nativa.** MongoDB no impone restricciones de clave foránea entre colecciones. Quien elimina un elemento de `events` es responsable de borrar en cascada lo que depende de él en `responses` y, cuando existan, en `wall_posts`. La cascada se orquesta en aplicación: para el invitado, exige confirmación si ya respondió, retíralo primero de `events` y solo después limpia su respuesta. Si falla la retirada, no borres la respuesta. Nunca delegues la cascada al dominio ni confíes en que la base de datos la gestione.
-- Si en algún momento crees que una operación necesita una transacción multidocumento, para y dímelo: significa que los límites entre colecciones están mal trazados.
+- Transacciones multidocumento: solo al reprogramar y responder en FIXED_DATE y para sus lecturas coherentes. Pide aprobación para otros usos. Ver [modelo-evento.md](docs/modelo-evento.md#edición-de-eventos-publicados).
 
 ---
 

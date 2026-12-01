@@ -44,7 +44,7 @@ class EventQueryServiceTest {
 		Event event = anEvent("event-1", "host-1");
 		when(eventRepositoryPort.findById("event-1")).thenReturn(Optional.of(event));
 
-		EventQueryService service = new EventQueryService(eventRepositoryPort, responses);
+		EventQueryService service = new EventQueryService(eventRepositoryPort, responses, DirectEventConsistency.INSTANCE);
 
 		assertThat(service.getEventById("host-1", "event-1")).isSameAs(event);
 	}
@@ -53,7 +53,7 @@ class EventQueryServiceTest {
 	void getEventByIdThrowsWhenTheEventDoesNotExist() {
 		when(eventRepositoryPort.findById("missing")).thenReturn(Optional.empty());
 
-		EventQueryService service = new EventQueryService(eventRepositoryPort, responses);
+		EventQueryService service = new EventQueryService(eventRepositoryPort, responses, DirectEventConsistency.INSTANCE);
 
 		assertThatThrownBy(() -> service.getEventById("host-1", "missing")).isInstanceOf(EventNotFoundException.class);
 	}
@@ -65,7 +65,7 @@ class EventQueryServiceTest {
 		when(eventRepositoryPort.findByHostId("host-1")).thenReturn(List.of(first, second));
 		when(responses.findByEventIds(Set.of("event-1", "event-2"))).thenReturn(List.of());
 
-		EventQueryService service = new EventQueryService(eventRepositoryPort, responses);
+		EventQueryService service = new EventQueryService(eventRepositoryPort, responses, DirectEventConsistency.INSTANCE);
 
 		assertThat(service.listEventsByHost("host-1")).containsExactly(
 				new EventSummary(first, new EventAttendanceSummary.Totals(0, 0, 0, 0)),
@@ -76,7 +76,7 @@ class EventQueryServiceTest {
 	void listEventsByHostReturnsAnEmptyListWhenTheHostHasNoEvents() {
 		when(eventRepositoryPort.findByHostId("host-without-events")).thenReturn(List.of());
 
-		EventQueryService service = new EventQueryService(eventRepositoryPort, responses);
+		EventQueryService service = new EventQueryService(eventRepositoryPort, responses, DirectEventConsistency.INSTANCE);
 
 		assertThat(service.listEventsByHost("host-without-events")).isEmpty();
 		verifyNoInteractions(responses);
@@ -89,11 +89,11 @@ class EventQueryServiceTest {
 				com.gtog.event.GuestTestFixtures.guest(10), com.gtog.event.GuestTestFixtures.guest(11));
 		var replies = List.of(response(first, 1, "yes-id"), response(first, 2, "no-id"),
 				response(second, 0, second.getResponseOptions().getFirst().id()),
-				new GuestResponse(first.getId(), "orphan-token", "yes-id", null, null, NOW, NOW));
+				new GuestResponse(first.getId(), "orphan-token", List.of("yes-id"), null, null, NOW, NOW));
 		when(eventRepositoryPort.findByHostId("host-1")).thenReturn(List.of(first, second));
 		when(responses.findByEventIds(Set.of(first.getId(), second.getId()))).thenReturn(replies);
 
-		var result = new EventQueryService(eventRepositoryPort, responses).listEventsByHost("host-1");
+		var result = new EventQueryService(eventRepositoryPort, responses, DirectEventConsistency.INSTANCE).listEventsByHost("host-1");
 
 		assertThat(result).extracting(EventSummary::totals).containsExactly(
 				new EventAttendanceSummary.Totals(3, 2, 1, 1), new EventAttendanceSummary.Totals(2, 1, 1, 1));
@@ -108,7 +108,7 @@ class EventQueryServiceTest {
 		when(eventRepositoryPort.findByHostId("host-1")).thenReturn(List.of(event));
 		when(responses.findByEventIds(Set.of(event.getId()))).thenReturn(List.of(response(event, 0, "removed-option")));
 
-		var result = new EventQueryService(eventRepositoryPort, responses).listEventsByHost("host-1");
+		var result = new EventQueryService(eventRepositoryPort, responses, DirectEventConsistency.INSTANCE).listEventsByHost("host-1");
 
 		assertThat(result).extracting(EventSummary::totals)
 				.containsExactly(new EventAttendanceSummary.Totals(3, 1, 2, 0));

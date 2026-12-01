@@ -37,6 +37,8 @@ import com.gtog.event.domain.model.DuplicateGuestPhoneException;
 import com.gtog.event.domain.model.DuplicateGuestTokenException;
 import com.gtog.event.domain.model.EventGuestsNotEditableException;
 import com.gtog.event.domain.model.EventConcurrentModificationException;
+import com.gtog.event.domain.model.ResponseResetConfirmationRequiredException;
+import com.gtog.event.domain.model.StaleScheduleException;
 import com.gtog.event.domain.model.GuestNotFoundException;
 import com.gtog.event.domain.model.GuestResponseDeletionConfirmationRequiredException;
 import com.gtog.event.domain.model.EventNotCancellableException;
@@ -133,6 +135,21 @@ public class GlobalExceptionHandler {
 		problem.setInstance(URI.create("/api/invitations"));
 		return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON)
 				.cacheControl(CacheControl.noStore()).body(problem);
+	}
+
+	@ExceptionHandler(StaleScheduleException.class)
+	public ResponseEntity<ProblemDetail> handleStaleSchedule(StaleScheduleException exception) {
+		var response = invitationProblem(HttpStatus.CONFLICT, exception.getMessage());
+		java.util.Objects.requireNonNull(response.getBody()).setProperty("code", "STALE_SCHEDULE");
+		return response;
+	}
+
+	@ExceptionHandler(ResponseResetConfirmationRequiredException.class)
+	public ProblemDetail handleResponseResetConfirmation(ResponseResetConfirmationRequiredException exception) {
+		var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+		problem.setProperty("code", "RESPONSE_RESET_CONFIRMATION_REQUIRED");
+		problem.setProperty("affectedResponses", exception.affectedResponses());
+		return problem;
 	}
 
 	@ExceptionHandler(EventDomainException.class)

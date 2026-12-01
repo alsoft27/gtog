@@ -16,6 +16,7 @@ import com.gtog.event.domain.model.InvitationNotFoundException;
 import com.gtog.event.domain.model.InvitationStatus;
 import com.gtog.event.domain.model.InvitationView;
 import com.gtog.event.domain.port.out.GuestResponseRepositoryPort;
+import com.gtog.event.domain.port.out.EventConsistencyPort;
 import com.gtog.event.domain.port.in.GetInvitationUseCase;
 import com.gtog.event.domain.port.out.EventGuestRepositoryPort;
 import com.gtog.event.domain.port.out.EventRepositoryPort;
@@ -27,12 +28,15 @@ public class GetInvitationService implements GetInvitationUseCase {
 	private final EventGuestRepositoryPort guests;
 	private final Clock clock;
 	private final GuestResponseRepositoryPort responses;
+	private final EventConsistencyPort consistency;
 
-	public GetInvitationService(EventRepositoryPort events, EventGuestRepositoryPort guests, Clock clock, GuestResponseRepositoryPort responses) {
+	public GetInvitationService(EventRepositoryPort events, EventGuestRepositoryPort guests, Clock clock,
+			GuestResponseRepositoryPort responses, EventConsistencyPort consistency) {
 		this.events = events;
 		this.guests = guests;
 		this.clock = clock;
 		this.responses = responses;
+		this.consistency = consistency;
 	}
 
 	@Override
@@ -56,7 +60,12 @@ public class GetInvitationService implements GetInvitationUseCase {
 			var availability = responses.findAvailability(event.getId(), token, poll.pollRevision()).orElse(null);
 			return InvitationViewFactory.create(event, guest, now, null, availability);
 		}
-		return InvitationViewFactory.create(event, guest, now, responses.find(event.getId(), token).orElse(null));
+		return consistency.snapshot(() -> {
+			Event current = loadInvitation(token);
+			Guest currentGuest = invitedGuest(current, token);
+			return InvitationViewFactory.create(current, currentGuest, now,
+					responses.find(current.getId(), token).orElse(null));
+		});
 	}
 
 	private Event loadInvitation(String token) {

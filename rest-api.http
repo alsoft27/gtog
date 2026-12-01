@@ -563,7 +563,7 @@ Accept: application/json
 Content-Type: application/json
 
 {
-  "responseOptionId": "{{gtogSmokeOptionYes}}",
+  "responseOptionIds": ["{{gtogSmokeOptionYes}}"],
   "email": "respuesta-privada@example.com"
 }
 
@@ -571,7 +571,7 @@ Content-Type: application/json
     client.test("22 accepts a public response without exposing its email", function () {
         client.assert(response.status === 200, "Expected 200 without session or CSRF");
         client.assert(!!response.body.myResponse, "Missing myResponse");
-        client.assert(response.body.myResponse.responseOptionId === client.global.get("gtogSmokeOptionYes"), "Unexpected response option");
+        client.assert(response.body.myResponse.responseOptionIds[0] === client.global.get("gtogSmokeOptionYes"), "Unexpected response option");
         client.assert(!("email" in response.body.myResponse), "myResponse must not expose email");
         client.assert(JSON.stringify(response.body.myResponse).indexOf("respuesta-privada@example.com") === -1, "myResponse exposes private email");
         client.assert(JSON.stringify(response.body).indexOf("respuesta-privada@example.com") === -1, "Public body exposes private email");
@@ -588,7 +588,7 @@ Accept: application/json
     client.test("23 persists the answer and allows changing it", function () {
         client.assert(response.status === 200, "Expected 200");
         client.assert(!!response.body.myResponse, "Missing persisted response");
-        client.assert(response.body.myResponse.responseOptionId === client.global.get("gtogSmokeOptionYes"), "Answer was not persisted");
+        client.assert(response.body.myResponse.responseOptionIds[0] === client.global.get("gtogSmokeOptionYes"), "Answer was not persisted");
         client.assert(response.body.canChangeResponse === true, "Response should be changeable before the event");
     });
 %}
@@ -617,7 +617,7 @@ Accept: application/json
 Content-Type: application/json
 
 {
-  "responseOptionId": "{{gtogSmokeOptionNo}}",
+  "responseOptionIds": ["{{gtogSmokeOptionNo}}"],
   "email": "respuesta-privada@example.com"
 }
 
@@ -625,7 +625,7 @@ Content-Type: application/json
     // Conservamos el correo privado para comprobar su exclusion en el panel del paso 27.
     client.test("25 changes the answer to non-attendance", function () {
         client.assert(response.status === 200, "Expected 200");
-        client.assert(response.body.myResponse.responseOptionId === client.global.get("gtogSmokeOptionNo"), "Answer was not changed");
+        client.assert(response.body.myResponse.responseOptionIds[0] === client.global.get("gtogSmokeOptionNo"), "Answer was not changed");
     });
 %}
 
@@ -671,8 +671,8 @@ Cookie: XSRF-TOKEN={{gtogSmokeCsrf}}; JSESSIONID={{gtogSmokeSession}}
         const ana = response.body.guests.find(guest => guest.id === client.global.get("gtogSmokeGuest1"));
         client.assert(!!ana && ana.name === "Ana María", "Missing Ana row");
         client.assert(ana.invitationStatus === "OPENED", "Public visit must mark OPENED");
-        client.assert(ana.answered === true && ana.optionKnown === true, "Expected answer with a known option");
-        client.assert(!!ana.response && ana.response.label === "No asisto", "Expected No asisto response");
+        client.assert(ana.answered === true && !!ana.response && ana.response.selectedOptions[0].known === true, "Expected answer with a known option");
+        client.assert(!!ana.response && ana.response.selectedOptions[0].label === "No asisto", "Expected No asisto response");
         client.assert(response.headers.valueOf("Cache-Control") === "no-store", "Expected exact no-store");
         const body = JSON.stringify(response.body);
         client.assert(body.indexOf("respuesta-privada") === -1, "Dashboard exposes private response email");
@@ -755,7 +755,7 @@ Accept: application/json
 Content-Type: application/json
 
 {
-  "responseOptionId": "{{gtogSmokeOptionYes}}"
+  "responseOptionIds": ["{{gtogSmokeOptionYes}}"]
 }
 
 > {%
@@ -970,13 +970,13 @@ Accept: application/json
 Content-Type: application/json
 
 {
-  "responseOptionId": "{{gtogSmokeOnlineOptionNo}}"
+  "responseOptionIds": ["{{gtogSmokeOnlineOptionNo}}"]
 }
 
 > {%
     client.test("36 a non-attending answer keeps the meeting URL hidden", function () {
         client.assert(response.status === 200, "Expected 200 without session or CSRF");
-        client.assert(response.body.myResponse.responseOptionId === client.global.get("gtogSmokeOnlineOptionNo"), "Unexpected answer");
+        client.assert(response.body.myResponse.responseOptionIds[0] === client.global.get("gtogSmokeOnlineOptionNo"), "Unexpected answer");
         client.assert(JSON.stringify(response.body).indexOf("https://meet.example.com/gtog-smoke") === -1, "Non-attending guest received meeting URL");
         client.assert(!("onlineAccess" in response.body), "Hidden onlineAccess must be omitted");
     });
@@ -989,13 +989,13 @@ Accept: application/json
 Content-Type: application/json
 
 {
-  "responseOptionId": "{{gtogSmokeOnlineOptionYes}}"
+  "responseOptionIds": ["{{gtogSmokeOnlineOptionYes}}"]
 }
 
 > {%
     client.test("37 an attending answer reveals the meeting URL", function () {
         client.assert(response.status === 200, "Expected 200 without session or CSRF");
-        client.assert(response.body.myResponse.responseOptionId === client.global.get("gtogSmokeOnlineOptionYes"), "Unexpected answer");
+        client.assert(response.body.myResponse.responseOptionIds[0] === client.global.get("gtogSmokeOnlineOptionYes"), "Unexpected answer");
         client.assert(!!response.body.onlineAccess, "Missing allowed online access");
         client.assert(response.body.onlineAccess.url === "https://meet.example.com/gtog-smoke", "Wrong meeting URL");
     });
@@ -1014,7 +1014,7 @@ Accept: application/json
 Content-Type: application/json
 
 {
-  "responseOptionId": "{{gtogSmokeOptionYes}}"
+  "responseOptionIds": ["{{gtogSmokeOptionYes}}"]
 
 > {%
     client.log("F1 status obtenido: " + response.status + "; deseado: 400");
@@ -1029,7 +1029,7 @@ PUT {{baseUrl}}/api/invitations/{{gtogSmokeToken1}}/response
 Accept: application/json
 Content-Type: text/plain
 
-{"responseOptionId":"{{gtogSmokeOptionYes}}"}
+{"responseOptionIds":["{{gtogSmokeOptionYes}}"]}
 
 > {%
     client.log("F2 status obtenido: " + response.status + "; deseado: 415");

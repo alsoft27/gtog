@@ -40,7 +40,7 @@ class GetInvitationServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new GetInvitationService(events, guests, Clock.fixed(NOW, ZoneOffset.UTC), responses);
+		service = new GetInvitationService(events, guests, Clock.fixed(NOW, ZoneOffset.UTC), responses, DirectEventConsistency.INSTANCE);
 	}
 
 	@Test
@@ -66,18 +66,18 @@ class GetInvitationServiceTest {
 		when(events.findByGuestToken(guest.getToken())).thenReturn(Optional.of(event(EventStatus.PUBLISHED, null, guest)));
 		assertThat(service.getInvitation(guest.getToken()).guestName()).isEqualTo(guest.getName());
 		verifyNoInteractions(guests);
-		verify(events, times(1)).findByGuestToken(guest.getToken());
+		verify(events, times(2)).findByGuestToken(guest.getToken());
 	}
 
 	@Test
-	void passesTheInjectedClockToTheFirstOpeningAndDoesNotReloadOnSuccess() {
+	void passesTheInjectedClockToTheFirstOpeningAndReadsTheViewInASnapshot() {
 		Guest guest = guest(101, InvitationStatus.NOT_SENT, null);
 		Event published = event(EventStatus.PUBLISHED, null, guest);
 		when(events.findByGuestToken(guest.getToken())).thenReturn(Optional.of(published));
 		when(guests.markGuestOpened("event-id", guest.getToken(), NOW)).thenReturn(Optional.of(published));
 		service.getInvitation(guest.getToken());
 		verify(guests).markGuestOpened("event-id", guest.getToken(), NOW);
-		verify(events, times(1)).findByGuestToken(guest.getToken());
+		verify(events, times(2)).findByGuestToken(guest.getToken());
 	}
 
 	@Test
@@ -90,7 +90,7 @@ class GetInvitationServiceTest {
 		var view = service.getInvitation(guest.getToken());
 		assertThat(view.status()).isEqualTo(EventStatus.CANCELLED);
 		assertThat(view.onlineAccess()).isNull();
-		verify(events, times(2)).findByGuestToken(guest.getToken());
+		verify(events, times(3)).findByGuestToken(guest.getToken());
 	}
 
 	@Test

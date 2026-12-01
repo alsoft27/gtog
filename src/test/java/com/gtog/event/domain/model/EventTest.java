@@ -331,7 +331,7 @@ class EventTest {
 	}
 
 	@Test
-	void replaceVenueRejectsWhenEventIsNotDraft() {
+	void replaceVenueRejectsWhenEventIsFinished() {
 		Event event = Event.reconstituteBuilder()
 				.id("event-1")
 				.hostId("host-1")
@@ -341,7 +341,7 @@ class EventTest {
 				.endsAt(ENDS_AT)
 				.timeZone(TIME_ZONE)
 				.modality(Modality.IN_PERSON)
-				.status(EventStatus.PUBLISHED)
+				.status(EventStatus.FINISHED)
 				.responseOptions(List.of(ResponseOption.create("Asisto", true)))
 				.allowComment(false)
 				.allowResponseChange(true)
@@ -551,9 +551,10 @@ class EventTest {
 	}
 
 	@Test
-	void editRejectsWhenEventIsNotDraft() {
+	void editRejectsWhenEventIsCancelled() {
 		Event event = createEvent();
 		event.publish();
+		event.cancel(null, Instant.EPOCH);
 
 		assertThatThrownBy(() -> event.edit(new EventEdit("Boda", null, STARTS_AT, ENDS_AT, TIME_ZONE,
 				Modality.IN_PERSON, aVenue(), null, false, true, null)))

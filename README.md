@@ -76,6 +76,14 @@ Para probar fechas fijas desde Angular, envía `startDate` y los componentes opc
 haya indicado. Un lugar presencial requiere solo `placeName` y `address`. El contrato anterior
 `startsAt`/`endsAt` sigue aceptado. Las respuestas públicas solo incluyen instantes UTC con hora real.
 
+Para responder a un evento `FIXED_DATE`, envía `responseOptionIds` con una o varias opciones. Cada PUT
+sustituye la selección entera. La invitación devuelve la lista en `myResponse` y el panel distingue
+invitados respondidos de selecciones. Los contratos de `DATE_POLL` se conservan.
+
+El anfitrión puede editar un evento publicado. Si cambia un horario de fecha fija con respuestas,
+el API requiere confirmación para borrarlas. El invitado envía la versión de planificación vista
+en su enlace. Los ejemplos y errores están en [casos-de-uso.md](docs/casos-de-uso.md#después-de-publicar).
+
 El [contrato OpenAPI versionado](docs/openapi.json) se puede importar en un cliente OpenAPI.
 Usa `http://localhost:8080` como URL base en local. Si cambia el API, parte de `/v3/api-docs` y
 contrasta la exportación con `SecurityConfig`, los DTOs y los tests. Springdoc omite el logout

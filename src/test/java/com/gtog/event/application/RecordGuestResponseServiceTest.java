@@ -2,6 +2,7 @@ package com.gtog.event.application;
 
 import java.time.Clock;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,10 +27,10 @@ class RecordGuestResponseServiceTest {
 	@Mock private EventRepositoryPort events;
 	@Mock private GuestResponseRepositoryPort responses;
 	private RecordGuestResponseService service;
-	private final RecordGuestResponseCommand command = new RecordGuestResponseCommand("secret-token", "yes-id", null, null);
+	private final RecordGuestResponseCommand command = new RecordGuestResponseCommand("secret-token", List.of("yes-id"), null, null, null);
 
 	@BeforeEach
-	void setUp() { service = new RecordGuestResponseService(events, responses, Clock.fixed(NOW, ZoneOffset.UTC)); }
+	void setUp() { service = new RecordGuestResponseService(events, responses, Clock.fixed(NOW, ZoneOffset.UTC), DirectEventConsistency.INSTANCE); }
 
 	@Test
 	void unknownTokenDoesNotWrite() {
@@ -49,8 +50,11 @@ class RecordGuestResponseServiceTest {
 		Event event = responseEvent(EventStatus.PUBLISHED, true, false, null);
 		var cmd = commandFor(event);
 		when(events.findByGuestToken(cmd.token())).thenReturn(Optional.of(event));
+		when(events.fenceGuestResponse(event)).thenReturn(true);
 		when(responses.insert(any())).thenAnswer(invocation -> invocation.getArgument(0));
-		assertThat(service.recordResponse(cmd).myResponse().answeredAt()).isEqualTo(NOW);
+		var view = service.recordResponse(cmd);
+		assertThat(view.myResponse().answeredAt()).isEqualTo(NOW);
+		assertThat(view.myResponse().responseOptionIds()).containsExactly("yes-id", "no-id");
 		verify(responses).insert(any());
 		verify(responses, never()).find(any(), any());
 		verify(responses, never()).upsert(any());
@@ -62,14 +66,17 @@ class RecordGuestResponseServiceTest {
 		Event event = responseEvent(EventStatus.PUBLISHED, true, true, null);
 		var cmd = commandFor(event);
 		when(events.findByGuestToken(cmd.token())).thenReturn(Optional.of(event));
+		when(events.fenceGuestResponse(event)).thenReturn(true);
 		when(responses.upsert(any())).thenAnswer(invocation -> invocation.getArgument(0));
-		assertThat(service.recordResponse(cmd).canChangeResponse()).isTrue();
+		var view = service.recordResponse(cmd);
+		assertThat(view.canChangeResponse()).isTrue();
+		assertThat(view.myResponse().responseOptionIds()).containsExactly("yes-id", "no-id");
 		verify(responses).upsert(any());
 		verify(responses, never()).find(any(), any());
 		verify(responses, never()).insert(any());
 	}
 
 	private RecordGuestResponseCommand commandFor(Event event) {
-		return new RecordGuestResponseCommand(event.getGuests().getFirst().getToken(), "yes-id", null, null);
+		return new RecordGuestResponseCommand(event.getGuests().getFirst().getToken(), List.of("yes-id", "no-id"), null, null, null);
 	}
 }

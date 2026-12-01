@@ -14,17 +14,20 @@ class EventAttendanceSummaryTest {
 		var summary = EventAttendanceSummary.calculate(event, List.of());
 		assertThat(summary.totals()).isEqualTo(new EventAttendanceSummary.Totals(0, 0, 0, 0));
 		assertThat(summary.guests()).isEmpty();
-		assertThat(summary.byOption()).hasSize(2).allSatisfy(option -> assertThat(option.count()).isZero());
+		assertThat(summary.totalSelections()).isZero();
+		assertThat(summary.byOption()).hasSize(2).allSatisfy(option -> {
+			assertThat(option.count()).isZero();
+			assertThat(option.percentage()).isZero();
+		});
 	}
 
 	@Test
-	void unansweredGuestsHaveANullResponseAndANullOptionKnown() {
+	void unansweredGuestsHaveANullResponse() {
 		var summary = EventAttendanceSummary.calculate(event(EventStatus.PUBLISHED), List.of());
 		assertThat(summary.totals()).isEqualTo(new EventAttendanceSummary.Totals(3, 0, 3, 0));
 		assertThat(summary.guests()).hasSize(3).allSatisfy(row -> {
 			assertThat(row.answered()).isFalse();
 			assertThat(row.response()).isNull();
-			assertThat(row.optionKnown()).isNull();
 		});
 	}
 
@@ -39,9 +42,9 @@ class EventAttendanceSummaryTest {
 		assertThat(summary.byOption()).extracting(EventAttendanceSummary.OptionCount::count).containsExactly(1, 1);
 		assertThat(summary.byOption()).extracting(EventAttendanceSummary.OptionCount::countsAsAttendance).containsExactly(true, false);
 		assertThat(summary.guests()).extracting(row -> row.guest().getId()).containsExactly("guest-1", "guest-2", "guest-3");
-		assertThat(summary.guests().get(1).optionKnown()).isTrue();
-		assertThat(summary.guests().get(2).optionKnown()).isTrue();
-		assertThat(summary.guests().get(1).response()).isEqualTo(new EventAttendanceSummary.Response("yes-id", "Asisto", yes.comment(), NOW, NOW.plusSeconds(1)));
+		assertThat(summary.guests().get(1).response().selectedOptions().getFirst().known()).isTrue();
+		assertThat(summary.guests().get(2).response().selectedOptions().getFirst().known()).isTrue();
+		assertThat(summary.guests().get(1).response()).isEqualTo(new EventAttendanceSummary.Response(List.of(new EventAttendanceSummary.SelectedOption("yes-id", "Asisto", true)), yes.comment(), NOW, NOW.plusSeconds(1)));
 		assertThat(summary.guests().get(1).guest().getInvitationStatus()).isEqualTo(InvitationStatus.SENT);
 	}
 
@@ -50,18 +53,33 @@ class EventAttendanceSummaryTest {
 		var event = event(EventStatus.PUBLISHED);
 		var summary = EventAttendanceSummary.calculate(event, List.of(response(event, 0, "removed-option")));
 		assertThat(summary.totals()).isEqualTo(new EventAttendanceSummary.Totals(3, 1, 2, 0));
+		assertThat(summary.totalSelections()).isEqualTo(1);
 		assertThat(summary.byOption()).allSatisfy(option -> assertThat(option.count()).isZero());
 		var row = summary.guests().getFirst();
 		assertThat(row.answered()).isTrue();
-		assertThat(row.optionKnown()).isFalse();
-		assertThat(row.response().responseOptionId()).isEqualTo("removed-option");
-		assertThat(row.response().label()).isNull();
+		assertThat(row.response().selectedOptions().getFirst().known()).isFalse();
+		assertThat(row.response().selectedOptions().getFirst().optionId()).isEqualTo("removed-option");
+		assertThat(row.response().selectedOptions().getFirst().label()).isNull();
+	}
+
+	@Test
+	void aGuestSelectingTwoAttendanceOptionsIsCountedAsOneAttendee() {
+		var event = event(EventStatus.PUBLISHED);
+		event.replaceResponseOptions(List.of(new ResponseOptionEdit("yes-id", "Asisto", true),
+				new ResponseOptionEdit("no-id", "Llevaré comida y asistiré", true)), java.util.Set.of());
+		var selected = new GuestResponse(event.getId(), event.getGuests().getFirst().getToken(),
+				List.of("yes-id", "no-id", "removed-option"), null, null, NOW, NOW);
+		var summary = EventAttendanceSummary.calculate(event, List.of(selected));
+		assertThat(summary.totals()).isEqualTo(new EventAttendanceSummary.Totals(3, 1, 2, 1));
+		assertThat(summary.totalSelections()).isEqualTo(3);
+		assertThat(summary.byOption()).allSatisfy(option -> assertThat(option.percentage()).isEqualByComparingTo("100"));
+		assertThat(summary.guests().getFirst().response().selectedOptions().getLast().known()).isFalse();
 	}
 
 	@Test
 	void aResponseWithoutALiveGuestDoesNotContributeToAnyCounterOrRow() {
 		var event = event(EventStatus.PUBLISHED);
-		var orphan = new GuestResponse(event.getId(), "removed-guest-token", "yes-id", null, null, NOW, NOW);
+		var orphan = new GuestResponse(event.getId(), "removed-guest-token", List.of("yes-id"), null, null, NOW, NOW);
 		assertThat(EventAttendanceSummary.calculate(event, List.of(orphan)))
 				.isEqualTo(EventAttendanceSummary.calculate(event, List.of()));
 	}
@@ -69,7 +87,7 @@ class EventAttendanceSummaryTest {
 	@Test
 	void aResponseFromAnotherEventCannotBeMatchedEvenIfTheTokenCoincides() {
 		var event = event(EventStatus.PUBLISHED);
-		var foreign = new GuestResponse("another-event", event.getGuests().getFirst().getToken(), "yes-id", null, null, NOW, NOW);
+		var foreign = new GuestResponse("another-event", event.getGuests().getFirst().getToken(), List.of("yes-id"), null, null, NOW, NOW);
 		assertThat(EventAttendanceSummary.calculate(event, List.of(foreign)).totals())
 				.isEqualTo(new EventAttendanceSummary.Totals(3, 0, 3, 0));
 	}

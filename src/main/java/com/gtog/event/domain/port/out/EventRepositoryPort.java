@@ -9,6 +9,8 @@ public interface EventRepositoryPort {
 
 	Event save(Event event);
 
+	boolean fenceGuestResponse(Event event);
+
 	Optional<Event> findById(String id);
 
 	Optional<Event> findByGuestToken(String token);

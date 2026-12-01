@@ -166,9 +166,9 @@ GET {{baseUrl}}/api/invitations/{{gtogJoinGuestTokenA}}
 PUT {{baseUrl}}/api/invitations/{{gtogJoinGuestTokenA}}/response
 Content-Type: application/json
 
-{ "responseOptionId": "{{gtogJoinOptionYes}}" }
+{ "responseOptionIds": ["{{gtogJoinOptionYes}}"] }
 
-> {% client.assert(response.status === 200 && response.body.myResponse.responseOptionId === client.global.get("gtogJoinOptionYes"), "Debe guardar la respuesta de A"); %}
+> {% client.assert(response.status === 200 && response.body.myResponse.responseOptionIds[0] === client.global.get("gtogJoinOptionYes"), "Debe guardar la respuesta de A"); %}
 
 ### 08 — Panel del anfitrión: dos invitados por enlace
 # @no-cookie-jar

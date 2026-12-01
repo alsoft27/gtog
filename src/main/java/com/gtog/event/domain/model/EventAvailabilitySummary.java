@@ -29,7 +29,7 @@ public record EventAvailabilitySummary(long pollRevision, List<CandidateCount> b
 		for (Guest guest : event.getGuests()) {
 			var reference = new GuestRef(guest.getId(), guest.getName());
 			GuestAvailability answer = current.get(guest.getToken());
-			rows.add(new EventAttendanceSummary.GuestRow(guest, answer != null, null, null));
+			rows.add(new EventAttendanceSummary.GuestRow(guest, answer != null, null));
 			if (answer == null) {
 				pending.add(reference);
 			} else if (answer.candidateDateIds().isEmpty()) {
@@ -45,7 +45,7 @@ public record EventAvailabilitySummary(long pollRevision, List<CandidateCount> b
 				.map(candidate -> new CandidateCount(candidate, byCandidate.get(candidate.id())))
 				.toList();
 		var breakdown = new EventAvailabilitySummary(poll.pollRevision(), candidates, pending, unavailable);
-		return new EventAttendanceSummary(totals(rows.size(), pending.size()), List.of(), rows, null, breakdown);
+		return new EventAttendanceSummary(totals(rows.size(), pending.size()), List.of(), rows, null, breakdown, 0);
 	}
 
 	public static EventAttendanceSummary.Totals totals(Event event, DatePollSchedule poll, List<GuestAvailabilityResponse> responses) {

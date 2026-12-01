@@ -9,6 +9,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Map;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.bson.Document;
 import org.junit.jupiter.api.AfterEach;
@@ -22,17 +27,22 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.gtog.UserTestFixtures;
 import com.gtog.event.domain.model.EventType;
 import com.gtog.event.domain.model.FixedDateSchedule;
 import com.gtog.event.domain.port.out.EventRepositoryPort;
+import com.gtog.event.domain.port.out.GuestResponseRepositoryPort;
+import com.gtog.event.domain.model.EventStorageException;
 import com.gtog.event.infrastructure.out.persistence.EventDocument;
 import com.gtog.user.infrastructure.out.persistence.UserDocument;
 import com.jayway.jsonpath.JsonPath;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.ArgumentMatchers.argThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "app.auth.auto-verify-email=false")
 @ActiveProfiles("test")
@@ -50,6 +60,8 @@ class FixedDateCompatibilityIntegrationTest {
 	private final HttpClient client = HttpClient.newHttpClient();
 	private Map<String, String> auth;
 	@MockitoBean private Clock clock;
+	@MockitoSpyBean private EventRepositoryPort eventWrites;
+	@MockitoSpyBean private GuestResponseRepositoryPort responseWrites;
 
 	FixedDateCompatibilityIntegrationTest(@Value("${local.server.port}") int port, MongoTemplate mongo,
 			EventRepositoryPort events, PasswordEncoder passwords) {
@@ -232,6 +244,177 @@ class FixedDateCompatibilityIntegrationTest {
 		var online = minimal().append("modality","ONLINE").append("onlineAccess",
 				new Document("platform","Zoom").append("url","https://meeting.example.com").append("linkVisibility","ALWAYS"));
 		assertThat(send("PUT", "/api/events/" + id, online.toJson(), auth).statusCode()).isEqualTo(409);
+	}
+
+	@Test
+	void aConfirmedRescheduleRemovesAllAnswersIncludingLateOnesAndKeepsTheLinks() throws Exception {
+		String id = publish(minimal().append("responseDeadline", "2027-03-26T18:00:00"));
+		String hostPath = "/api/events/" + id;
+		String ana = addGuest(id, "Ana");
+		String bea = addGuest(id, "Bea");
+		var before = events.findById(id).orElseThrow();
+		var ids = before.getResponseOptions().stream().map(option -> option.id()).toList();
+		assertThat(answer(ana, ids, 0).statusCode()).isEqualTo(200);
+		assertThat(JsonPath.parse(send("GET", ana, "", Map.of()).body()).<Integer>read("$.scheduleVersion")).isZero();
+		var updated = minimal().append("startDate", "2027-03-29").append("startTime", "00:00")
+				.append("responseDeadline", "2027-03-28T18:00:00");
+
+		var confirmation = send("PUT", hostPath, updated.toJson(), auth);
+		assertThat(confirmation.statusCode()).isEqualTo(409);
+		var problem = JsonPath.parse(confirmation.body());
+		assertThat(problem.<String>read("$.code")).isEqualTo("RESPONSE_RESET_CONFIRMATION_REQUIRED");
+		assertThat(problem.<Integer>read("$.affectedResponses")).isEqualTo(1);
+		assertThat(events.findById(id).orElseThrow().getFixedDates()).isEqualTo(before.getFixedDates());
+		assertThat(send("PUT", hostPath, updated.append("confirmResponseReset", "true").toJson(), auth).statusCode())
+				.isEqualTo(400);
+		assertThat(answer(bea, ids, 0).statusCode()).isEqualTo(200);
+		var guestsBefore = bson(id).getList("guests", Document.class);
+		assertThat(send("PUT", hostPath, updated.append("confirmResponseReset", true).toJson(), auth).statusCode()).isEqualTo(200);
+
+		assertThat(mongo.getCollection("responses").countDocuments(new Document("eventId", id))).isZero();
+		assertThat(bson(id).getList("guests", Document.class)).isEqualTo(guestsBefore);
+		var after = events.findById(id).orElseThrow();
+		assertThat(after.getResponseOptions()).isEqualTo(before.getResponseOptions());
+		assertThat(after.getPublicInvitation()).isEqualTo(before.getPublicInvitation());
+		var dashboard = JsonPath.parse(send("GET", hostPath + "/dashboard", "", auth).body());
+		assertThat(dashboard.<Integer>read("$.totals.pending")).isEqualTo(2);
+		assertThat(dashboard.<Integer>read("$.totals.totalSelections")).isZero();
+		assertThat(dashboard.<Integer>read("$.totals.attending")).isZero();
+
+		var stale = answer(ana, ids, 0);
+		assertThat(stale.statusCode()).isEqualTo(409);
+		assertThat(JsonPath.parse(stale.body()).<String>read("$.code")).isEqualTo("STALE_SCHEDULE");
+		assertThat(stale.headers().firstValue("Cache-Control")).contains("no-store");
+		assertThat(answer(ana, ids, null).statusCode()).isEqualTo(409);
+		var current = JsonPath.parse(send("GET", ana, "", Map.of()).body());
+		assertThat(current.<Integer>read("$.scheduleVersion")).isEqualTo(1);
+		assertThat(current.<Boolean>read("$.canRespond")).isTrue();
+		var resend = send("POST", hostPath + "/invitations/send", "{}", auth);
+		assertThat(resend.statusCode()).isEqualTo(200);
+		assertThat(JsonPath.parse(resend.body()).<List<String>>read("$.results[*].status")).containsExactly("SENT", "SENT");
+		assertThat(answer(ana, ids, 1).statusCode()).isEqualTo(200);
+		assertThat(send("GET", ana + "/calendar", "", Map.of()).body()).contains("20270329T000000");
+		assertThat(send("GET", "/api/invitations/join/" + after.getPublicInvitation().token(), "", Map.of()).statusCode())
+				.isEqualTo(200);
+	}
+
+	@Test
+	void aPublishedUpdateOfTitleAndVenuePreservesTheExistingAnswersAfterTheStart() throws Exception {
+		String id = publish(minimal().append("responseDeadline", "2027-03-26T18:00:00"));
+		String guest = addGuest(id, "Ana");
+		var ids = events.findById(id).orElseThrow().getResponseOptions().stream().map(option -> option.id()).toList();
+		assertThat(answer(guest, ids, 0).statusCode()).isEqualTo(200);
+		when(clock.instant()).thenReturn(Instant.parse("2027-03-28T15:00:00Z"));
+		var edits = minimal().append("title", "Nueva cena").append("venue", new Document("placeName", "Otro lugar").append("address", "Calle 2"));
+		assertThat(send("PUT", "/api/events/" + id, edits.toJson(), auth).statusCode()).isEqualTo(200);
+		assertThat(send("PUT", "/api/events/" + id, edits.append("responseDeadline", null).toJson(), auth).statusCode())
+				.isEqualTo(409);
+		var view = JsonPath.parse(send("GET", guest, "", Map.of()).body());
+		assertThat(view.<String>read("$.venue.placeName")).isEqualTo("Otro lugar");
+		assertThat(view.<String>read("$.responseDeadline")).startsWith("2027-03-26T18:00");
+		assertThat(view.<List<String>>read("$.myResponse.responseOptionIds")).containsExactlyElementsOf(ids);
+		assertThat(view.<Integer>read("$.scheduleVersion")).isZero();
+		assertThat(send("PUT", "/api/events/" + id, edits.append("startDate", "2027-03-29")
+				.append("confirmResponseReset", true).toJson(), auth).statusCode()).isEqualTo(200);
+		assertThat(events.findById(id).orElseThrow().getResponseDeadline()).isNull();
+	}
+
+	@Test
+	void reschedulingAnOnlineEventHidesConfirmationAccessAndUsesTheNewHoursBeforeThreshold() throws Exception {
+		var online = minimal().append("modality", "ONLINE").append("startTime", "18:00");
+		online.remove("venue");
+		var access = new Document("platform", "Zoom").append("url", "https://meeting.example.com/previous")
+				.append("linkVisibility", "ON_CONFIRMATION");
+		String id = publish(online.append("onlineAccess", access));
+		String guest = addGuest(id, "Ana");
+		var ids = events.findById(id).orElseThrow().getResponseOptions().stream().map(option -> option.id()).toList();
+		assertThat(answer(guest, ids, 0).statusCode()).isEqualTo(200);
+		access.append("url", "https://meeting.example.com/new");
+		assertThat(send("PUT", "/api/events/" + id + "/online-access", access.toJson(), auth).statusCode()).isEqualTo(200);
+		assertThat(send("GET", guest, "", Map.of()).body()).contains("https://meeting.example.com/new", "myResponse");
+		assertThat(send("GET", guest + "/calendar", "", Map.of()).body()).contains("https://meeting.example.com/new");
+		assertThat(send("PUT", "/api/events/" + id, online.append("startTime", "21:00")
+				.append("confirmResponseReset", true).toJson(), auth).statusCode()).isEqualTo(200);
+		assertThat(send("GET", guest, "", Map.of()).body()).doesNotContain("https://meeting.example.com/new", "myResponse");
+		assertThat(send("GET", guest + "/calendar", "", Map.of()).body()).doesNotContain("https://meeting.example.com/new");
+		access.append("linkVisibility", "HOURS_BEFORE").append("hoursBefore", 2);
+		assertThat(send("PUT", "/api/events/" + id + "/online-access", access.toJson(), auth).statusCode()).isEqualTo(200);
+		when(clock.instant()).thenReturn(Instant.parse("2027-03-28T16:59:59Z"));
+		assertThat(send("GET", guest, "", Map.of()).body()).doesNotContain("https://meeting.example.com/new");
+		when(clock.instant()).thenReturn(Instant.parse("2027-03-28T17:00:00Z"));
+		assertThat(send("GET", guest, "", Map.of()).body()).contains("https://meeting.example.com/new");
+	}
+
+	@Test
+	void aFailureAfterDeletingResponsesRollsBackBothCollections() throws Exception {
+		String id = publish(minimal());
+		String guest = addGuest(id, "Ana");
+		var ids = events.findById(id).orElseThrow().getResponseOptions().stream().map(option -> option.id()).toList();
+		assertThat(answer(guest, ids, 0).statusCode()).isEqualTo(200);
+		var original = bson(id);
+		var before = mongo.getCollection("responses").find(new Document("eventId", id)).first();
+		doAnswer(invocation -> {
+			invocation.callRealMethod();
+			throw new EventStorageException();
+		}).when(responseWrites).deleteFixedDateResponses(id);
+
+		var updated = minimal().append("startDate", "2027-03-29").append("confirmResponseReset", true);
+		assertThat(send("PUT", "/api/events/" + id, updated.toJson(), auth).statusCode()).isEqualTo(500);
+		assertThat(bson(id)).isEqualTo(original);
+		assertThat(mongo.getCollection("responses").find(new Document("eventId", id)).first()).isEqualTo(before);
+	}
+
+	@Test
+	void aResponseAlreadyInFlightCannotWriteAfterTheScheduleChangeCommits() throws Exception {
+		String id = publish(minimal());
+		String guest = addGuest(id, "Ana");
+		var ids = events.findById(id).orElseThrow().getResponseOptions().stream().map(option -> option.id()).toList();
+		var started = new CountDownLatch(1);
+		var finishedEdit = new CountDownLatch(1);
+		var first = new AtomicBoolean(true);
+		doAnswer(invocation -> {
+			if (first.getAndSet(false)) {
+				started.countDown();
+				assertThat(finishedEdit.await(10, TimeUnit.SECONDS)).isTrue();
+			}
+			return invocation.callRealMethod();
+		}).when(eventWrites).fenceGuestResponse(argThat(event -> event.getId().equals(id)));
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			var pending = executor.submit(() -> answer(guest, ids, 0));
+			try {
+				assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+				var update = minimal().append("startDate", "2027-03-29");
+				assertThat(send("PUT", "/api/events/" + id, update.toJson(), auth).statusCode()).isEqualTo(200);
+			} finally {
+				finishedEdit.countDown();
+			}
+			var result = pending.get(15, TimeUnit.SECONDS);
+			assertThat(result.statusCode()).isEqualTo(409);
+			assertThat(JsonPath.parse(result.body()).<String>read("$.code")).isEqualTo("STALE_SCHEDULE");
+		}
+		assertThat(mongo.getCollection("responses").countDocuments(new Document("eventId", id))).isZero();
+	}
+
+	private String publish(Document event) throws Exception {
+		var created = send("POST", "/api/events", event.toJson(), auth);
+		assertThat(created.statusCode()).isEqualTo(201);
+		String id = JsonPath.parse(created.body()).read("$.id");
+		assertThat(send("POST", "/api/events/" + id + "/publish", "", auth).statusCode()).isEqualTo(200);
+		return id;
+	}
+
+	private String addGuest(String id, String name) throws Exception {
+		var body = new Document("name", name).append("email", name.toLowerCase(java.util.Locale.ROOT) + "@example.com");
+		var created = send("POST", "/api/events/" + id + "/guests", body.toJson(), auth);
+		assertThat(created.statusCode()).isEqualTo(201);
+		String path = JsonPath.parse(created.body()).read("$.invitationPath");
+		return "/api/invitations/" + path.substring("/r/".length());
+	}
+
+	private HttpResponse<String> answer(String path, List<String> options, Integer revision) throws Exception {
+		var body = new Document("responseOptionIds", options);
+		if (revision != null) { body.append("scheduleVersion", revision); }
+		return send("PUT", path + "/response", body.toJson(), Map.of("Content-Type", "application/json"));
 	}
 
 	private Document minimal() {

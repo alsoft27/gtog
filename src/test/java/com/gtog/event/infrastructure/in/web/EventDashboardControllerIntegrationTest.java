@@ -91,7 +91,7 @@ class EventDashboardControllerIntegrationTest {
 				.andExpect(jsonPath("$.guests[0].id").value("guest-1"))
 				.andExpect(jsonPath("$.guests[0].answered").value(false))
 				.andExpect(jsonPath("$.guests[0].response").value(nullValue()))
-				.andExpect(jsonPath("$.guests[0].optionKnown").value(nullValue()))
+				.andExpect(jsonPath("$.guests[0].optionKnown").doesNotHaveJsonPath())
 				.andExpect(jsonPath("$.guests[1].id").value("guest-2"))
 				.andExpect(jsonPath("$.guests[1].name").value("Guest 2"))
 				.andExpect(jsonPath("$.guests[1].email").value("contact-2@example.com"))
@@ -99,14 +99,14 @@ class EventDashboardControllerIntegrationTest {
 				.andExpect(jsonPath("$.guests[1].deliveryChannel").value("EMAIL"))
 				.andExpect(jsonPath("$.guests[1].invitationStatus").value("SENT"))
 				.andExpect(jsonPath("$.guests[1].answered").value(true))
-				.andExpect(jsonPath("$.guests[1].optionKnown").value(true))
-				.andExpect(jsonPath("$.guests[1].response.responseOptionId").value("yes-id"))
-				.andExpect(jsonPath("$.guests[1].response.label").value("Asisto"))
+				.andExpect(jsonPath("$.guests[1].response.selectedOptions[0].known").value(true))
+				.andExpect(jsonPath("$.guests[1].response.selectedOptions[0].optionId").value("yes-id"))
+				.andExpect(jsonPath("$.guests[1].response.selectedOptions[0].label").value("Asisto"))
 				.andExpect(jsonPath("$.guests[1].response.comment").value("Response comment 1"))
 				.andExpect(jsonPath("$.guests[1].response.answeredAt").value(NOW.toString()))
 				.andExpect(jsonPath("$.guests[1].response.updatedAt").value(NOW.plusSeconds(1).toString()))
 				.andExpect(jsonPath("$.guests[2].id").value("guest-3"))
-				.andExpect(jsonPath("$.guests[2].response.responseOptionId").value("no-id"));
+				.andExpect(jsonPath("$.guests[2].response.selectedOptions[0].optionId").value("no-id"));
 	}
 
 	@Test
@@ -114,7 +114,7 @@ class EventDashboardControllerIntegrationTest {
 		seedResponse(1, "yes-id");
 		seedResponse(2, "no-id");
 		String before = body();
-		mongo.insert(new GuestResponseDocument(event.getId(), "orphan-secret", "yes-id", "orphan comment", "orphan@example.com", NOW, NOW));
+		mongo.insert(new GuestResponseDocument(event.getId(), "orphan-secret", java.util.List.of("yes-id"), "orphan comment", "orphan@example.com", NOW, NOW));
 		assertThat(body()).isEqualTo(before).doesNotContain("orphan-secret", "orphan comment", "orphan@example.com");
 	}
 
@@ -125,9 +125,46 @@ class EventDashboardControllerIntegrationTest {
 				.andExpect(jsonPath("$.totals.answered").value(1)).andExpect(jsonPath("$.totals.pending").value(2))
 				.andExpect(jsonPath("$.totals.attending").value(0))
 				.andExpect(jsonPath("$.byOption[0].count").value(0)).andExpect(jsonPath("$.byOption[1].count").value(0))
-				.andExpect(jsonPath("$.guests[0].answered").value(true)).andExpect(jsonPath("$.guests[0].optionKnown").value(false))
-				.andExpect(jsonPath("$.guests[0].response.responseOptionId").value("removed-option"))
-				.andExpect(jsonPath("$.guests[0].response.label").value(nullValue()));
+				.andExpect(jsonPath("$.guests[0].answered").value(true)).andExpect(jsonPath("$.guests[0].response.selectedOptions[0].known").value(false))
+				.andExpect(jsonPath("$.guests[0].response.selectedOptions[0].optionId").value("removed-option"))
+				.andExpect(jsonPath("$.guests[0].response.selectedOptions[0].label").value(nullValue()));
+	}
+
+	@Test
+	void countsRespondentsOnceAndRecomputesSelectionsAfterReplacementAndDeletion() throws Exception {
+		var first = event.getGuests().getFirst();
+		var second = event.getGuests().get(1);
+		mongo.insert(new GuestResponseDocument(event.getId(), first.getToken(), java.util.List.of("yes-id", "no-id"),
+				null, null, NOW, NOW));
+		seedResponse(1, "no-id");
+
+		mvc.perform(get(PATH)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.totals.answered").value(2))
+				.andExpect(jsonPath("$.totals.pending").value(1))
+				.andExpect(jsonPath("$.totals.attending").value(1))
+				.andExpect(jsonPath("$.totals.totalSelections").value(3))
+				.andExpect(jsonPath("$.byOption[0].percentage").value(50.0))
+				.andExpect(jsonPath("$.byOption[1].percentage").value(100.0))
+				.andExpect(jsonPath("$.guests[0].response.selectedOptions[*].optionId")
+						.value(org.hamcrest.Matchers.contains("yes-id", "no-id")));
+
+		var collection = mongo.getCollection("responses");
+		collection.updateOne(new org.bson.Document("guestToken", first.getToken()),
+				new org.bson.Document("$set", new org.bson.Document("responseOptionIds", java.util.List.of("no-id"))));
+		mvc.perform(get(PATH)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.totals.totalSelections").value(2))
+				.andExpect(jsonPath("$.totals.attending").value(0))
+				.andExpect(jsonPath("$.byOption[0].percentage").value(0.0));
+
+		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+				"/api/events/" + event.getId() + "/guests/" + second.getId())
+				.param("confirmDeleteResponse", "true")
+				.with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+				.andExpect(status().isNoContent());
+		mvc.perform(get(PATH)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.totals.guests").value(2))
+				.andExpect(jsonPath("$.totals.answered").value(1))
+				.andExpect(jsonPath("$.totals.totalSelections").value(1));
 	}
 
 	@Test
@@ -186,8 +223,8 @@ class EventDashboardControllerIntegrationTest {
 	@Test
 	void batchResponseReadIncludesOnlyRequestedEventsAndSupportsAnEmptySet() {
 		seedResponse(1, "yes-id");
-		mongo.insert(new GuestResponseDocument("other-event", "other-secret", "other-option", null, null, NOW, NOW));
-		mongo.insert(new GuestResponseDocument("excluded-event", "excluded-secret", "excluded-option", null, null, NOW, NOW));
+		mongo.insert(new GuestResponseDocument("other-event", "other-secret", java.util.List.of("other-option"), null, null, NOW, NOW));
+		mongo.insert(new GuestResponseDocument("excluded-event", "excluded-secret", java.util.List.of("excluded-option"), null, null, NOW, NOW));
 		assertThat(responses.findByEventIds(Set.of("event-id", "other-event")))
 				.extracting(com.gtog.event.domain.model.GuestResponse::eventId).containsExactlyInAnyOrder("event-id", "other-event");
 		assertThat(responses.findByEventIds(Set.of())).isEmpty();
@@ -202,7 +239,7 @@ class EventDashboardControllerIntegrationTest {
 
 	private void seedResponse(int guestIndex, String option) {
 		var response = response(event, guestIndex, option);
-		mongo.insert(new GuestResponseDocument(response.eventId(), response.guestToken(), response.responseOptionId(),
+		mongo.insert(new GuestResponseDocument(response.eventId(), response.guestToken(), response.responseOptionIds(),
 				response.comment(), response.email(), response.answeredAt(), response.updatedAt()));
 	}
 	private String body() throws Exception {

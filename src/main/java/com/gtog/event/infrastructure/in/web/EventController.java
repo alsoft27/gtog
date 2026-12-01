@@ -165,8 +165,8 @@ public class EventController {
 	}
 
 	@Operation(summary = "Edita los datos basicos de un evento",
-			description = "Actualiza titulo, descripcion, fechas, zona horaria, modalidad, opciones de respuesta y "
-					+ "configuracion. Solo permitido mientras el evento esta en DRAFT.")
+			description = "DRAFT o PUBLISHED. El tipo se conserva; en PUBLISHED también la modalidad. "
+					+ "En fecha fija cambiar la planificación borra respuestas existentes únicamente con confirmación expresa.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "Evento actualizado.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -174,7 +174,7 @@ public class EventController {
 			@ApiResponse(responseCode = "404", description = "No existe ningun evento con ese id.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ProblemDetail.class))),
-			@ApiResponse(responseCode = "409", description = "El evento no esta en DRAFT.",
+			@ApiResponse(responseCode = "409", description = "Estado cerrado, modalidad incompatible, concurrencia o RESPONSE_RESET_CONFIRMATION_REQUIRED.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "422", description = "Viola una regla de negocio: titulo en blanco, periodo "
@@ -193,12 +193,11 @@ public class EventController {
 						request.onlineAccess().roomId(), request.onlineAccess().password(),
 						request.onlineAccess().instructions(), request.onlineAccess().linkVisibility(),
 						request.onlineAccess().hoursBefore());
-		boolean allowComment = request.allowComment() != null && request.allowComment();
-		boolean allowResponseChange = request.allowResponseChange() == null || request.allowResponseChange();
 		EventEdit edit = new EventEdit(request.title(), request.description(), request.startsAt(), request.endsAt(),
-				request.timeZone(), request.modality(), venue, onlineAccess, allowComment, allowResponseChange,
-				request.responseDeadline(), request.eventType(), request.fixedDates());
-		UpdateEventCommand command = new UpdateEventCommand(principal.getUserId(), id, edit);
+				request.timeZone(), request.modality(), venue, onlineAccess, request.allowComment(), request.allowResponseChange(),
+				request.deadlineValue(), request.eventType(), request.fixedDates());
+		UpdateEventCommand command = new UpdateEventCommand(principal.getUserId(), id, edit,
+				request.deadlineProvided(), request.responseResetConfirmed());
 		return EventResponse.from(updateEventUseCase.update(command));
 	}
 
@@ -299,7 +298,7 @@ public class EventController {
 	}
 
 	@Operation(summary = "Reemplaza la ubicacion de un evento presencial",
-			description = "Solo permitido mientras el evento esta en DRAFT y su modalidad es IN_PERSON.")
+			description = "Permitido en DRAFT o PUBLISHED para IN_PERSON. Conserva las respuestas.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "Ubicacion reemplazada. Devuelve el evento completo.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -307,7 +306,7 @@ public class EventController {
 			@ApiResponse(responseCode = "404", description = "No existe ningun evento con ese id.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ProblemDetail.class))),
-			@ApiResponse(responseCode = "409", description = "El evento no esta en DRAFT.",
+			@ApiResponse(responseCode = "409", description = "Evento cerrado, modalidad incompatible o conflicto concurrente.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "422", description = "Falta un campo obligatorio de la ubicacion, o el "
@@ -324,7 +323,7 @@ public class EventController {
 	}
 
 	@Operation(summary = "Reemplaza el acceso en linea de un evento online",
-			description = "Solo permitido mientras el evento esta en DRAFT y su modalidad es ONLINE.")
+			description = "Permitido en DRAFT o PUBLISHED para ONLINE. Conserva las respuestas.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "Acceso en linea reemplazado. Devuelve el evento "
 					+ "completo, sin filtrar por LinkVisibility: es la vista del anfitrion.",
@@ -333,7 +332,7 @@ public class EventController {
 			@ApiResponse(responseCode = "404", description = "No existe ningun evento con ese id.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ProblemDetail.class))),
-			@ApiResponse(responseCode = "409", description = "El evento no esta en DRAFT.",
+			@ApiResponse(responseCode = "409", description = "Evento cerrado, modalidad incompatible o conflicto concurrente.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "422", description = "Falta un campo obligatorio, la url no es http o "

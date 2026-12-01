@@ -29,6 +29,7 @@ public class Event {
 	private Instant cancelledAt;
 	private String cancellationReason;
 	private final Long version;
+	private long scheduleVersion;
 	private List<Guest> guests = List.of();
 	private PublicInvitation publicInvitation = new PublicInvitation(false, null);
 
@@ -175,9 +176,7 @@ public class Event {
 	}
 
 	public void replaceVenue(Venue venue) {
-		if (status != EventStatus.DRAFT) {
-			throw new EventNotEditableException(id);
-		}
+		requireEditable();
 		if (modality != Modality.IN_PERSON) {
 			throw new ModalityConflictException("Event %s is ONLINE and does not accept a venue".formatted(id));
 		}
@@ -185,9 +184,7 @@ public class Event {
 	}
 
 	public void replaceOnlineAccess(OnlineAccess onlineAccess) {
-		if (status != EventStatus.DRAFT) {
-			throw new EventNotEditableException(id);
-		}
+		requireEditable();
 		if (modality != Modality.ONLINE) {
 			throw new ModalityConflictException("Event %s is IN_PERSON and does not accept online access".formatted(id));
 		}
@@ -266,9 +263,11 @@ public class Event {
 	}
 
 	public void edit(EventEdit edit) {
-		if (status != EventStatus.DRAFT) {
-			throw new EventNotEditableException(id);
-		}
+		edit(edit, true, null);
+	}
+
+	public boolean edit(EventEdit edit, boolean deadlineProvided, Instant now) {
+		requireEditable();
 		if (edit.title() == null || edit.title().isBlank()) {
 			throw new BlankEventTitleException();
 		}
@@ -276,14 +275,36 @@ public class Event {
 		EventSchedule updatedSchedule;
 		if (schedule instanceof DatePollSchedule poll) {
 			if (edit.startsAt() != null || edit.endsAt() != null || edit.fixedDates() != null) { throw new IncompatibleEventScheduleException(); }
+			if (status == EventStatus.PUBLISHED && !poll.timeZone().equals(edit.timeZone())) {
+				throw new EventScheduleConflictException();
+			}
 			updatedSchedule = poll.withTimeZone(edit.timeZone());
 		} else {
 			var dates = resolveFixedDates(edit.fixedDates(), edit.startsAt(), edit.endsAt());
 			updatedSchedule = FixedDateSchedule.create(dates, edit.timeZone());
 		}
-		updatedSchedule.validateResponseDeadline(edit.responseDeadline());
+		boolean rescheduled = status == EventStatus.PUBLISHED && schedule instanceof FixedDateSchedule
+				&& !schedule.equals(updatedSchedule);
+		var updatedDeadline = status == EventStatus.PUBLISHED && !deadlineProvided ? responseDeadline : edit.responseDeadline();
+		if (status == EventStatus.PUBLISHED && schedule instanceof DatePollSchedule
+				&& (!java.util.Objects.equals(updatedDeadline, responseDeadline)
+						|| (edit.allowComment() != null && edit.allowComment() != allowComment)
+						|| (edit.allowResponseChange() != null && edit.allowResponseChange() != allowResponseChange))) {
+			throw new EventScheduleConflictException();
+		}
+		if (!rescheduled && status == EventStatus.PUBLISHED && schedule instanceof FixedDateSchedule fixed
+				&& !java.util.Objects.equals(updatedDeadline, responseDeadline) && (now == null || !fixed.isBeforeStart(now))) {
+			throw new ResponseDeadlineNotEditableException();
+		}
+		updatedSchedule.validateResponseDeadline(updatedDeadline);
 
 		Modality newModality = edit.modality();
+		if (status == EventStatus.PUBLISHED && newModality != modality) {
+			throw new ModalityConflictException("Published events cannot change modality");
+		}
+		if (status == EventStatus.PUBLISHED && newModality == Modality.IN_PERSON && edit.onlineAccess() != null) {
+			throw new ModalityConflictException("IN_PERSON events do not accept online access");
+		}
 		if (newModality == Modality.ONLINE && edit.venue() != null) { throw new ModalityConflictException("ONLINE events do not admit a venue"); }
 		if (newModality == Modality.ONLINE && updatedSchedule instanceof FixedDateSchedule fixed) {
 			fixed.validateOnlineAccess(edit.onlineAccess() != null ? edit.onlineAccess()
@@ -318,10 +339,31 @@ public class Event {
 		this.description = edit.description();
 		this.schedule = updatedSchedule;
 		this.modality = newModality;
-		this.allowComment = edit.allowComment();
-		this.allowResponseChange = edit.allowResponseChange();
-		this.responseDeadline = edit.responseDeadline();
+		if (edit.allowComment() != null || status == EventStatus.DRAFT) {
+			this.allowComment = Boolean.TRUE.equals(edit.allowComment());
+		}
+		if (edit.allowResponseChange() != null || status == EventStatus.DRAFT) {
+			this.allowResponseChange = !Boolean.FALSE.equals(edit.allowResponseChange());
+		}
+		this.responseDeadline = updatedDeadline;
+		if (rescheduled) { scheduleVersion = Math.incrementExact(scheduleVersion); }
+		return rescheduled;
 	}
+
+	private void requireEditable() {
+		if (status != EventStatus.DRAFT && status != EventStatus.PUBLISHED) {
+			throw new EventNotEditableException(id);
+		}
+	}
+
+	public void requireScheduleVersion(Long presentedVersion) {
+		if (getEventType() != EventType.FIXED_DATE) { throw new EventScheduleConflictException(); }
+		if ((presentedVersion == null ? 0L : presentedVersion) != scheduleVersion) {
+			throw new StaleScheduleException();
+		}
+	}
+
+	public long getScheduleVersion() { return scheduleVersion; }
 
 	// Vacio si el evento no tiene acceso en linea (presencial) o si la regla de LinkVisibility no deja verlo
 	// todavia: asi quien llama no puede olvidarse de comprobar un booleano antes de leer el enlace.
@@ -646,6 +688,12 @@ public class Event {
 		private Instant cancelledAt;
 		private String cancellationReason;
 		private Long version;
+		private long scheduleVersion;
+
+		public ReconstituteBuilder scheduleVersion(long value) {
+			this.scheduleVersion = value;
+			return this;
+		}
 		private List<Guest> guests = List.of();
 		private PublicInvitation publicInvitation;
 
@@ -755,6 +803,7 @@ public class Event {
 					cancelledAt, cancellationReason, version);
 			if (schedule instanceof DatePollSchedule) { validatePollFields(startsAt, endsAt, responseOptions); schedule.validateResponseDeadline(responseDeadline); }
 			event.guests = guests;
+			event.scheduleVersion = scheduleVersion;
 			event.restorePublicInvitation(publicInvitation);
 			return event;
 		}

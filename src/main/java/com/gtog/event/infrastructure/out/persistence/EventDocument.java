@@ -37,6 +37,7 @@ public class EventDocument {
 	private final String eventType;
 	private final DatePollDocument datePoll;
 	private final FixedDatesDocument fixedDates;
+	private final Long scheduleVersion;
 
 	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
 			LocalDateTime endsAt, String timeZone, String modality, String status,
@@ -91,13 +92,25 @@ public class EventDocument {
 					cancellationReason, version, guests, publicInvitation, eventType, datePoll, null);
 	}
 
-	@PersistenceCreator
 	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
 			LocalDateTime endsAt, String timeZone, String modality, String status,
 			List<ResponseOptionDocument> responseOptions, boolean allowComment, boolean allowResponseChange,
 			LocalDateTime responseDeadline, VenueDocument venue, OnlineAccessDocument onlineAccess,
 			Instant cancelledAt, String cancellationReason, Long version, List<GuestDocument> guests,
 			PublicInvitationDocument publicInvitation, String eventType, DatePollDocument datePoll, FixedDatesDocument fixedDates) {
+		this(id, hostId, title, description, startsAt, endsAt, timeZone, modality, status, responseOptions,
+				allowComment, allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt, cancellationReason,
+				version, guests, publicInvitation, eventType, datePoll, fixedDates, null);
+	}
+
+	@PersistenceCreator
+	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
+			LocalDateTime endsAt, String timeZone, String modality, String status,
+			List<ResponseOptionDocument> responseOptions, boolean allowComment, boolean allowResponseChange,
+			LocalDateTime responseDeadline, VenueDocument venue, OnlineAccessDocument onlineAccess,
+			Instant cancelledAt, String cancellationReason, Long version, List<GuestDocument> guests,
+			PublicInvitationDocument publicInvitation, String eventType, DatePollDocument datePoll, FixedDatesDocument fixedDates,
+			Long scheduleVersion) {
 		this.id = id;
 		this.hostId = hostId;
 		this.title = title;
@@ -121,6 +134,7 @@ public class EventDocument {
 		this.eventType = eventType;
 		this.datePoll = datePoll;
 		this.fixedDates = fixedDates;
+		this.scheduleVersion = scheduleVersion;
 	}
 
 	public String getId() {
@@ -199,6 +213,7 @@ public class EventDocument {
 		return version;
 	}
 	FixedDatesDocument getFixedDates() { return fixedDates; }
+	long getScheduleVersion() { return scheduleVersion == null ? 0L : scheduleVersion; }
 	public DatePollDocument getDatePoll() { return datePoll; }
 	public String getEventType() { return eventType; }
 	public PublicInvitationDocument getPublicInvitation() { return publicInvitation; }

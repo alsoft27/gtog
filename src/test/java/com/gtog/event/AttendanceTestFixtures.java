@@ -24,7 +24,7 @@ public final class AttendanceTestFixtures {
 	}
 
 	public static GuestResponse response(Event event, int guestIndex, String optionId) {
-		return new GuestResponse(event.getId(), event.getGuests().get(guestIndex).getToken(), optionId,
+		return new GuestResponse(event.getId(), event.getGuests().get(guestIndex).getToken(), java.util.List.of(optionId),
 				"Response comment " + guestIndex, "private-response-" + guestIndex + "@example.com", NOW, NOW.plusSeconds(1));
 	}
 }

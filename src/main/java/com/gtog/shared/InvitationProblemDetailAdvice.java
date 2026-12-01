@@ -24,6 +24,7 @@ public class InvitationProblemDetailAdvice implements ResponseBodyAdvice<Object>
 			"Invitation not found", "Calendar is not available for a cancelled event",
 			"Calendar is not available without a definitive date", "Unable to generate invitation calendar", "Unable to store guest response",
 			"Event is not accepting responses at this time", "Response changes are not allowed",
+			"Event schedule changed; reload the invitation before responding",
 			"Response option does not belong to this event", "Comments are not allowed for this event",
 			"Response comment must not exceed 500 characters", "Response email is invalid",
 			"Invalid request body", "Authentication required", "Access denied", "Resource not found",
@@ -62,7 +63,7 @@ public class InvitationProblemDetailAdvice implements ResponseBodyAdvice<Object>
 		var properties = original.getProperties();
 		if (properties == null) { return; }
 		// Lista blanca de valores, no solo de claves: una extensión no puede transportar datos arbitrarios.
-		if (properties.get("code") instanceof String code && Set.of("ALREADY_JOINED", "JOIN_CLOSED", "PUBLIC_LINK_FULL", "CAPACITY_EXCEEDED").contains(code)) {
+		if (properties.get("code") instanceof String code && Set.of("ALREADY_JOINED", "JOIN_CLOSED", "PUBLIC_LINK_FULL", "CAPACITY_EXCEEDED", "STALE_SCHEDULE").contains(code)) {
 			sanitized.setProperty("code", code);
 		}
 		if (properties.get("errors") instanceof java.util.List<?> errors && !errors.isEmpty()) {
