@@ -22,6 +22,10 @@ public final class InvitationMessageFormatter {
 		return singleLine(venue.placeName()) + " — " + singleLine(venue.address());
 	}
 
+	static String responseDeadline(LocalDateTime deadline) {
+		return "Plazo para responder: " + deadline.format(DATE_TIME);
+	}
+
 	public static String scheduleAndLocation(EventSchedule schedule, LocalDateTime responseDeadline, String venue, String platform) {
 		if (schedule instanceof FixedDateSchedule fixed) {
 			var dates = fixed.dates();
@@ -40,7 +44,7 @@ public final class InvitationMessageFormatter {
 			text.append(candidate.startTime() == null ? " (sin hora definida)" : " a las " + candidate.startTime().format(time)).append("\n");
 		}
 		return text.append("Zona horaria: ").append(poll.timeZone()).append("\n")
-				.append("Plazo para responder: ").append(responseDeadline.format(DATE_TIME)).append("\n")
+				.append(responseDeadline(responseDeadline)).append("\n")
 				.append(venue != null ? "Lugar: " + venue : "Plataforma: " + singleLine(platform)).append("\n").toString();
 	}
 

@@ -3,6 +3,7 @@ package com.gtog.event.infrastructure.out.mail;
 import java.io.UnsupportedEncodingException;
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
@@ -18,9 +19,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.SimpleMailMessage;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMailMessage;
+import org.springframework.mail.javamail.MimeMessageHelper;
 
 import com.gtog.event.domain.model.EmailDeliveryResult;
 import com.gtog.event.domain.model.EmailSendFailureCode;
@@ -31,6 +32,7 @@ public final class SmtpEmailSenderAdapter implements EmailSenderPort {
 	private static final Logger log = LoggerFactory.getLogger(SmtpEmailSenderAdapter.class);
 	private final JavaMailSender sender;
 	private final String from;
+	private final EmailHtmlRenderer renderer = new EmailHtmlRenderer();
 
 	public SmtpEmailSenderAdapter(JavaMailSender sender, String from, String fromName) {
 		this.sender = sender;
@@ -48,14 +50,16 @@ public final class SmtpEmailSenderAdapter implements EmailSenderPort {
 	public EmailDeliveryResult send(InvitationEmail email) {
 		try {
 			new InternetAddress(email.recipient(), true).validate();
-			SimpleMailMessage message = new SimpleMailMessage();
+			var mime = sender.createMimeMessage();
+			var message = new MimeMessageHelper(mime, MimeMessageHelper.MULTIPART_MODE_RELATED, StandardCharsets.UTF_8.name());
 			message.setFrom(from);
 			message.setTo(email.recipient());
 			message.setSubject(email.subject().replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}]", " ").strip());
-			message.setText(email.body());
-			var mime = sender.createMimeMessage();
-			message.copyTo(new MimeMailMessage(mime));
+			message.setText(email.body(), renderer.render(email.content()));
+			message.addInline(EmailHtmlRenderer.LOGO_CONTENT_ID, new ClassPathResource(EmailHtmlRenderer.LOGO_RESOURCE), "image/png");
 			mime.setHeader("Content-Language", "es");
+			mime.setHeader("X-Mailjet-TrackClick", "0");
+			mime.setHeader("X-Mailjet-TrackOpen", "0");
 			sender.send(mime);
 			return EmailDeliveryResult.success();
 		}

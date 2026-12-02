@@ -48,7 +48,7 @@ public class ForgotPasswordService implements ForgotPasswordUseCase {
 			if (!quota.reserveReset(user.getId(), now, policy)) { return; }
 			String raw = generator.generate();
 			tokens.replace(new AuthToken(user.getId(), AuthTokenPurpose.PASSWORD_RESET, AuthToken.hash(raw), now.plus(ttl)));
-			if (!sender.send(composer.compose(user.getEmail(), raw))) { throw new AuthMailDeliveryException(); }
+			if (!sender.send(composer.compose(user.getEmail(), raw, ttl))) { throw new AuthMailDeliveryException(); }
 		} catch (RuntimeException exception) {
 			// Conservar la reserva incluso si falla SMTP. Sin mensajes originales ni reintentos.
 			LOG.error("AUTH_MAIL_SEND_FAILED exceptionType={} correlationId={}", exception.getClass().getName(), UUID.randomUUID());

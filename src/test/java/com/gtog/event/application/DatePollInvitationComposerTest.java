@@ -16,7 +16,7 @@ class DatePollInvitationComposerTest {
 		var mail = new InvitationEmailComposer("https://gtog.example.com").compose(published(null), guest, "Anfitrión");
 		assertThat(mail.body()).contains("Fecha por definir", "10/05/2027 a las 20:00", "11/05/2027 (sin hora definida)",
 				"12/05/2027 a las 21:00", "Zona horaria: Europe/Madrid", "Plazo para responder: 09/05/2027 18:00",
-				"Lugar: Sala — Dirección", "Este mensaje no admite respuestas: responde desde el enlace.", "Enviado por Anfitrión a través de gtog.")
+				"Lugar: Sala — Dirección", "Este mensaje no admite respuestas: responde desde el enlace.", "Enviado por Anfitrión a través de GTog.")
 				.doesNotContain("Inicio:", "Fin:", "00:00");
 	}
 	@Test void emailForAnOnlinePollOnlyIncludesThePlatform() {

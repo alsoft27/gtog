@@ -1,6 +1,8 @@
 package com.gtog.event.application;
 
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 public final class InvitationLinkFactory {
 	private final String publicBaseUrl;
@@ -13,4 +15,8 @@ public final class InvitationLinkFactory {
 		this.publicBaseUrl = publicBaseUrl.replaceAll("/+$", "");
 	}
 	public String forGuest(String token) { return publicBaseUrl + "/r/" + token; }
+
+	public String forTracking(String eventId) {
+		return publicBaseUrl + "/events/" + URLEncoder.encode(eventId, StandardCharsets.UTF_8).replace("+", "%20") + "/tracking";
+	}
 }

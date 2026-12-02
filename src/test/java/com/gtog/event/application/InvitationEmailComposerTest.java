@@ -25,7 +25,7 @@ class InvitationEmailComposerTest {
 				"Inicio: 01/01/2027 18:00", "Fin: 01/01/2027 20:00", "Zona horaria: Europe/Madrid",
 				"Lugar: Sala — Direccion", "https://gtog.example.com/r/" + guest.getToken(),
 				"Este mensaje no admite respuestas: responde desde el enlace.",
-				"Enviado por Anfitrión a través de gtog. Si no esperabas esta invitación, ignórala.");
+				"Enviado por Anfitrión a través de GTog. Si no esperabas esta invitación, ignórala.");
 	}
 
 	@Test

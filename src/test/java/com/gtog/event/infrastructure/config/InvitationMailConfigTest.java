@@ -11,6 +11,7 @@ import org.springframework.core.io.support.ResourcePropertySource;
 
 import com.gtog.event.domain.port.out.EmailSenderPort;
 import com.gtog.event.domain.model.InvitationEmail;
+import com.gtog.shared.mail.MailContent;
 import com.gtog.event.infrastructure.out.mail.*;
 
 import static org.assertj.core.api.Assertions.*;
@@ -60,7 +61,8 @@ class InvitationMailConfigTest {
 			assertThat(context).hasNotFailed().hasSingleBean(EmailSenderPort.class);
 			var fake = context.getBean(CapturingEmailSenderAdapter.class);
 			assertThat(context.getBean(EmailSenderPort.class)).isSameAs(fake);
-			var email = new InvitationEmail("guest@example.com", "Title", "Body");
+			var email = new InvitationEmail("guest@example.com", "Title",
+					new MailContent("Cuenta", "Title", "Body", "Details", "Open", "https://gtog.example", "Footer"));
 			assertThat(fake.send(email).accepted()).isTrue(); assertThat(fake.messages()).containsExactly(email);
 		});
 	}

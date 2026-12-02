@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>%1$s</title>
+  <style>
+    @media screen and (max-width: 480px) {
+      .padding {padding:17px !important}
+      .logo {width:122px !important}
+      .title {font-size:25px !important}
+    }
+    @media (prefers-color-scheme: dark) {
+      .background {background:#101321 !important}
+      .card {background:#1b2032 !important;color:#f3f4fa !important;border-color:#35394b !important}
+      .details {background:#292541 !important}
+      .footer {color:#a8b0c3 !important;border-color:#35394b !important}
+      .fallback {color:#c6beff !important}
+    }
+  </style>
+</head>
+<body class="background" style="margin:0;padding:0;background:#f4f1ff">
+  <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" class="background" bgcolor="#f4f1ff" style="background:#f4f1ff">
+    <tr><td align="center" style="padding:20px 12px">
+      <!--[if mso]><table role="presentation" width="560" align="center"><tr><td><![endif]-->
+      <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" class="card" bgcolor="#ffffff"
+             style="max-width:560px;background:#fff;border:1px solid #e6e3f0;border-radius:18px;color:#172037;font:16px/1.5 Inter,Arial,Helvetica,sans-serif;text-align:left">
+        <tr><td class="padding" bgcolor="#ffffff" style="padding:18px 24px;background:#fff;border-bottom:1px solid #e6e3f0;border-radius:18px 18px 0 0">
+          <img src="%2$s" alt="GTog" width="155" height="49" class="logo"
+               style="display:block;width:155px;height:auto;padding:4px;background:#fff;color:#172037">
+        </td></tr>
+        <tr><td class="padding" style="padding:24px">
+          <p style="display:inline-block;margin:0 0 14px;padding:4px 10px;background:#e9e6ff;color:#373096;border-radius:6px;font-size:14px;font-weight:bold">%3$s</p>
+          <h1 class="title" style="margin:0 0 12px;font-size:28px;line-height:1.2;overflow-wrap:anywhere">%1$s</h1>
+          <p style="margin:0 0 14px;overflow-wrap:anywhere">%4$s</p>
+          <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" class="details" bgcolor="#f4f1ff" style="background:#f4f1ff;border-radius:10px">
+            <tr><td style="padding:16px;overflow-wrap:anywhere">%5$s</td></tr>
+          </table>
+          <table role="presentation" cellspacing="0" cellpadding="0" style="margin-top:20px">
+            <tr><td bgcolor="#6554e8" style="background:#6554e8;border-radius:10px;mso-padding-alt:12px 18px">
+              <a href="%6$s" style="display:inline-block;padding:12px 18px;mso-padding-alt:0;font:700 16px/22px Inter,Arial,Helvetica,sans-serif;color:#fff;text-decoration:underline">%7$s</a>
+            </td></tr>
+          </table>
+          <p style="margin:16px 0 0;font-size:14px;overflow-wrap:anywhere">Si el botón no funciona, copia este enlace en tu navegador.<br>
+            <a class="fallback" href="%6$s" style="color:#4536bf;text-decoration:underline;word-break:break-all">%6$s</a>
+          </p>
+        </td></tr>
+        <tr><td class="padding footer" style="padding:16px 24px;border-top:1px solid #e6e3f0;color:#4f5c73;font-size:14px;overflow-wrap:anywhere">%8$s</td></tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td></tr>
+  </table>
+</body>
+</html>

@@ -10,6 +10,7 @@ import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.Multipart;
 import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSenderFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
@@ -27,6 +28,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 import com.gtog.event.domain.model.*;
+import com.gtog.shared.mail.MailContent;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -34,8 +36,11 @@ import static org.mockito.Mockito.*;
 @ExtendWith(OutputCaptureExtension.class)
 class SmtpEmailSenderAdapterTest {
 	private final JavaMailSender smtp = mock(JavaMailSender.class);
-	private final SmtpEmailSenderAdapter adapter = new SmtpEmailSenderAdapter(smtp, "sender@example.com", "gtog");
-	private final InvitationEmail email = new InvitationEmail("private-recipient@example.com", "Título", "Texto privado y token-secreto");
+	private final SmtpEmailSenderAdapter adapter = new SmtpEmailSenderAdapter(smtp, "sender@example.com", "GTog");
+	private final MailContent content = new MailContent("Cuenta", "Título <script>", "Hola Ana & Luis 🎉",
+			"<img src=x onerror=alert(1)>\nLugar", "Abrir", "https://gtog.example/verify-email#token=token-secreto",
+			"Si no lo has pedido, ignóralo.");
+	private final InvitationEmail email = new InvitationEmail("private-recipient@example.com", "Título", content);
 
 	@BeforeEach
 	void prepareMimeMessageWithoutAnyTransport() {
@@ -43,7 +48,7 @@ class SmtpEmailSenderAdapterTest {
 	}
 
 	@Test
-	void sendsOnePlainTextMessageWithOneRecipientAndNoReplyToCcOrBcc() throws Exception {
+	void sendsOneMessageWithOneRecipientAndNoReplyToCcOrBcc() throws Exception {
 		assertThat(adapter.send(email).accepted()).isTrue();
 		var captured = ArgumentCaptor.forClass(MimeMessage.class);
 		verify(smtp, times(1)).send(captured.capture());
@@ -52,14 +57,14 @@ class SmtpEmailSenderAdapterTest {
 		assertThat(message.getRecipients(jakarta.mail.Message.RecipientType.CC)).isNull();
 		assertThat(message.getRecipients(jakarta.mail.Message.RecipientType.BCC)).isNull();
 		assertThat(message.getHeader("Reply-To")).isNull();
-		assertThat(((InternetAddress) message.getFrom()[0]).getPersonal()).isEqualTo("gtog");
+		assertThat(((InternetAddress) message.getFrom()[0]).getPersonal()).isEqualTo("GTog");
 		assertThat(((InternetAddress) message.getFrom()[0]).getAddress()).isEqualTo("sender@example.com");
-		assertThat(message.getSubject()).isEqualTo(email.subject()); assertThat(message.getContent()).isEqualTo(email.body());
+		assertThat(message.getSubject()).isEqualTo(email.subject());
 	}
 
 	@Test
 	void rejectsInvalidRecipientsWithoutCallingTheTransport() {
-		assertThat(adapter.send(new InvitationEmail("bad address", "Title", "Body")).code()).isEqualTo(EmailSendFailureCode.INVALID_RECIPIENT);
+		assertThat(adapter.send(new InvitationEmail("bad address", "Title", content)).code()).isEqualTo(EmailSendFailureCode.INVALID_RECIPIENT);
 		verifyNoInteractions(smtp);
 	}
 
@@ -165,14 +170,46 @@ class SmtpEmailSenderAdapterTest {
 	void theSerializedMimeDeclaresSpanishAndPreservesTheSanitizedUnicodeSubject(String subject) throws Exception {
 		var transport = new MimeCapturingSender();
 		transport.setDefaultEncoding("UTF-8");
-		var sender = new SmtpEmailSenderAdapter(transport, "sender@example.com", "gtog");
-		assertThat(sender.send(new InvitationEmail(email.recipient(), subject, "Texto plano")).accepted()).isTrue();
+		var sender = new SmtpEmailSenderAdapter(transport, "sender@example.com", "GTog");
+		assertThat(sender.send(new InvitationEmail(email.recipient(), subject, content)).accepted()).isTrue();
 		var bytes = new java.io.ByteArrayOutputStream();
 		transport.message.writeTo(bytes);
 		var decoded = new MimeMessage(Session.getInstance(new java.util.Properties()), new java.io.ByteArrayInputStream(bytes.toByteArray()));
 		assertThat(decoded.getSubject()).isEqualTo(subject.replace('\r', ' ').replace('\n', ' ')).doesNotContain("\r", "\n");
-		assertThat(decoded.isMimeType("text/plain")).isTrue();
 		assertThat(decoded.getHeader("Content-Language")).containsExactly("es");
+	}
+
+	@Test
+	void serializesPlainAndEscapedHtmlWithTheExactLinkAndTheOfficialInlinePng() throws Exception {
+		var transport = new MimeCapturingSender();
+		var sender = new SmtpEmailSenderAdapter(transport, "sender@example.com", "GTog");
+		assertThat(sender.send(email).accepted()).isTrue();
+		var bytes = new java.io.ByteArrayOutputStream();
+		transport.message.writeTo(bytes);
+		var decoded = new MimeMessage(Session.getInstance(new java.util.Properties()), new java.io.ByteArrayInputStream(bytes.toByteArray()));
+		assertThat(decoded.getHeader("X-Mailjet-TrackClick")).containsExactly("0");
+		assertThat(decoded.getHeader("X-Mailjet-TrackOpen")).containsExactly("0");
+		assertThat(decoded.isMimeType("multipart/related")).isTrue();
+		var related = (Multipart) decoded.getContent();
+		assertThat(related.getCount()).isEqualTo(2);
+		assertThat(related.getBodyPart(0).isMimeType("multipart/alternative")).isTrue();
+		var alternatives = (Multipart) related.getBodyPart(0).getContent();
+		assertThat(alternatives.getCount()).isEqualTo(2);
+		assertThat(alternatives.getBodyPart(0).isMimeType("text/plain")).isTrue();
+		assertThat((String) alternatives.getBodyPart(0).getContent()).contains(content.actionUrl(), "Hola Ana & Luis 🎉");
+		assertThat(alternatives.getBodyPart(1).isMimeType("text/html")).isTrue();
+		assertThat((String) alternatives.getBodyPart(1).getContent())
+				.contains("href=\"" + content.actionUrl() + "\"", "src=\"cid:gtog-logo\"", "alt=\"GTog\"",
+						"Título &lt;script&gt;", "Ana &amp; Luis 🎉", "&lt;img src=x onerror=alert(1)&gt;<br>")
+				.doesNotContain("<script>", "<img src=x", "localhost");
+		var logo = related.getBodyPart(1);
+		assertThat(logo.isMimeType("image/png")).isTrue();
+		assertThat(logo.getDisposition()).isEqualTo("inline");
+		assertThat(logo.getHeader("Content-ID")).containsExactly("<gtog-logo>");
+		try (var resource = getClass().getResourceAsStream("/mail/gtog-logo-oficial.png");
+				var inlineImage = logo.getInputStream()) {
+			assertThat(inlineImage.readAllBytes()).isEqualTo(resource.readAllBytes());
+		}
 	}
 
 	// Se serializa el MIME compuesto por el adaptador, sin abrir transporte alguno.

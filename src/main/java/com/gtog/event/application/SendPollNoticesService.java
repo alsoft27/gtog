@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 
 import com.gtog.event.domain.model.DatePollSchedule;
 import com.gtog.event.domain.model.Event;
-import com.gtog.event.domain.model.InvitationEmail;
 import com.gtog.event.domain.model.PollNoticeReason;
 import com.gtog.event.domain.port.in.SendPollNoticesUseCase;
 import com.gtog.event.domain.port.out.EmailSenderPort;
@@ -23,14 +22,16 @@ public class SendPollNoticesService implements SendPollNoticesUseCase {
 	private final GuestResponseRepositoryPort responses;
 	private final PollNoticeRecipientPort recipients;
 	private final EmailSenderPort sender;
+	private final PollNoticeEmailComposer composer;
 	private final Clock clock;
 
 	public SendPollNoticesService(PollNoticeRepositoryPort polls, GuestResponseRepositoryPort responses,
-			PollNoticeRecipientPort recipients, EmailSenderPort sender, Clock clock) {
+			PollNoticeRecipientPort recipients, EmailSenderPort sender, PollNoticeEmailComposer composer, Clock clock) {
 		this.polls = polls;
 		this.responses = responses;
 		this.recipients = recipients;
 		this.sender = sender;
+		this.composer = composer;
 		this.clock = clock;
 	}
 
@@ -49,7 +50,7 @@ public class SendPollNoticesService implements SendPollNoticesUseCase {
 			if (reason.isEmpty()) { return; }
 			var recipient = recipients.findVerifiedEmail(event.getHostId());
 			if (recipient.isEmpty() || !polls.claim(event.getId(), event.getVersion(), poll.pollRevision())) { return; }
-			var result = sender.send(email(recipient.get(), event.getTitle(), reason.get()));
+			var result = sender.send(composer.compose(recipient.get(), event.getId(), event.getTitle(), reason.get()));
 			if (!result.accepted()) {
 				log.warn("POLL_NOTICE_SEND_FAILED eventId={} revision={} code={}", event.getId(), poll.pollRevision(), result.code());
 			}
@@ -59,13 +60,4 @@ public class SendPollNoticesService implements SendPollNoticesUseCase {
 		}
 	}
 
-	private InvitationEmail email(String recipient, String title, PollNoticeReason reason) {
-		String safeTitle = title.replaceAll("\\p{Cc}", " ").strip();
-		String update = switch (reason) {
-			case DEADLINE_PASSED -> "Ha vencido el plazo para responder.";
-			case ALL_GUESTS_ANSWERED -> "Todos los invitados de la ronda ya han respondido.";
-		};
-		return new InvitationEmail(recipient, "Novedades de tu consulta de fechas",
-				"Consulta: " + safeTitle + "\n\n" + update + "\nPuedes consultar los resultados en el panel del evento.");
-	}
 }

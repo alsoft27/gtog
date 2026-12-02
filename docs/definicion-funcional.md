@@ -6,6 +6,8 @@ están en `plan-iteracion-1.md`; el contrato técnico de cada agregado, en `mode
 
 **Estado:** el backend del MVP (iteración 1) está implementado de R1 a R12, incluida la verificación de correo
 y la recuperación de contraseña. También está cerrada la consulta de fechas por definir.
+El alcance funcional del primer MVP quedó congelado el 2 de diciembre de 2026, tras la aprobación
+de los [correos transaccionales GTog Fresh](correos-transaccionales.md).
 El frontend Angular se desarrolla en `gtog_app`. Los bloqueadores de despliegue público siguen en el plan.
 
 ---
@@ -109,14 +111,16 @@ personal, los nombres y votos de la ronda vigente y distinguen quién marcó «n
 El anfitrión consulta el seguimiento durante la votación y decide qué hacer con el evento al cierre.
 Esta consulta termina con el resultado. Al vencer el plazo, o si todos los invitados han respondido y no hay enlace público activo,
 GTog avisa por correo únicamente al anfitrión, una vez por ronda. El aviso anticipado mantiene
-la votación abierta hasta el plazo. El desarrollo se divide en pasos en el plan. Desde el paso 2 se puede crear y consultar
+la votación abierta hasta el plazo. Ambos avisos enlazan al seguimiento del evento, que exige sesión.
+El desarrollo se divide en pasos en el plan. Desde el paso 2 se puede crear y consultar
 un borrador `DATE_POLL`, y editar sus datos generales conservando las candidatas. Admite entre dos y
 diez fechas distintas (máximo configurable), mezclando horas opcionales, y plazo obligatorio. El paso 3
 permite reemplazar candidatas: los cambios reales avanzan la revisión e invalidan la ronda anterior,
 mientras que repetir o reordenar la conserva. Invitados, tokens y estados de invitación no cambian.
 Desde el paso 4 se publica sin fecha definitiva, se muestra en los enlaces públicos y permite convocar
 por correo o WhatsApp. Los mensajes muestran candidatas, horas opcionales, zona y plazo, sin inventar
-inicio ni fin. El alta pública mantiene sus restricciones y usa el plazo como ventana. La disponibilidad
+inicio ni fin. Las invitaciones por correo incluyen la descripción cuando existe y tienen alternativas
+HTML y texto plano. El alta pública mantiene sus restricciones y usa el plazo como ventana. La disponibilidad
 se registra por invitación y revisión, con un plazo inclusivo. Las consultas no aceptan una respuesta
 de asistencia. El calendario de una consulta devuelve 409. Los eventos de fecha
 definida mantienen el flujo completo; omitir `eventType` conserva `FIXED_DATE`, también en documentos antiguos.

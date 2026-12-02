@@ -237,6 +237,8 @@ pueden llenar la cola; el límite por IP D-REGISTER-RATE-LIMIT es un bloqueador 
 
 PasswordResetEmailComposer usa texto fijo en español sin datos escritos por el usuario, con la frase
 «Si no lo has pedido, ignóralo.». AuthEmailLink comparte la construcción del fragmento con la verificación.
+Ambos correos muestran en las alternativas HTML y texto plano la vigencia configurada con la que se
+emitió el token. El reenvío reutiliza el compositor de verificación. Ver [correos transaccionales](correos-transaccionales.md).
 app.auth.reset-ttl=PT1H y app.auth.reset-password-path=/reset-password generan
 <app.public-base-url>/reset-password#token=<token>. No se envía correo real desde ningún test.
 

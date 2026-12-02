@@ -28,7 +28,7 @@ class ForgotPasswordServiceTest {
 	private ForgotPasswordService service(Executor executor) {
 		return new ForgotPasswordService(users, quota, tokens, generator, sender,
 				new PasswordResetEmailComposer("https://public.example", "/reset-password"),
-				new AuthMailPolicy(Duration.ofMinutes(5), 5), Duration.ofHours(1), Clock.fixed(NOW, ZoneOffset.UTC), executor);
+				new AuthMailPolicy(Duration.ofMinutes(5), 5), Duration.ofMinutes(37), Clock.fixed(NOW, ZoneOffset.UTC), executor);
 	}
 	@Test void accountLookupAndReservationWaitUntilTheControlledExecutorRuns() {
 		var jobs = new ArrayList<Runnable>();
@@ -41,8 +41,8 @@ class ForgotPasswordServiceTest {
 		var order = inOrder(users, quota, generator, tokens, sender);
 		order.verify(users).findByEmail("private@example.com"); order.verify(quota).reserveReset(eq("user"), eq(NOW), any());
 		order.verify(generator).generate();
-		order.verify(tokens).replace(new AuthToken("user", AuthTokenPurpose.PASSWORD_RESET, AuthToken.hash("A".repeat(43)), NOW.plusSeconds(3600)));
-		order.verify(sender).send(argThat(email -> email.body().contains("/reset-password#token=" + "A".repeat(43)) && email.body().contains("Si no lo has pedido, ignóralo.")
+		order.verify(tokens).replace(new AuthToken("user", AuthTokenPurpose.PASSWORD_RESET, AuthToken.hash("A".repeat(43)), NOW.plus(Duration.ofMinutes(37))));
+		order.verify(sender).send(argThat(email -> email.body().contains("/reset-password#token=" + "A".repeat(43)) && email.body().contains("37 minutos") && email.body().contains("Si no lo has pedido, ignóralo.")
 				&& !email.body().contains("Private Name") && !email.body().contains("private@example.com")));
 	}
 	@Test void invalidEmailIsRejectedBeforeEnqueueing() {

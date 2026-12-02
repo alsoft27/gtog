@@ -12,6 +12,6 @@ public class AuthEmailSenderAdapter implements AuthEmailSenderPort {
 	public AuthEmailSenderAdapter(EmailSenderPort transport) { this.transport = transport; }
 	@Override public boolean send(AuthEmail email) {
 		// Solo infraestructura cruza a event para reutilizar SMTP; no utiliza sus reservas ni cuotas.
-		return transport.send(new InvitationEmail(email.recipient(), email.subject(), email.body())).accepted();
+		return transport.send(new InvitationEmail(email.recipient(), email.subject(), email.content())).accepted();
 	}
 }

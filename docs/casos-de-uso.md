@@ -250,6 +250,8 @@ también en consultas publicadas. Dos editores concurrentes no se pisan: uno rec
 exigen PUBLISHED y mantienen elegibilidad, cuotas, límites y confirmación de envío. Los mensajes indican
 fecha por definir, cada candidata con hora solo si existe, zona y plazo, sin fin de relleno. Incluyen lugar
 presencial o solo plataforma online, nunca la URL de sala. No se notifican cambios automáticamente.
+El aviso de disponibilidad al anfitrión incluye «Ver resultados» y abre `/events/{id}/tracking`. Sin
+sesión, Angular pide iniciar sesión y abre el listado. Al volver a abrir el enlace se llega al seguimiento.
 
 La invitación individual y la vista previa `/api/invitations/join/{joinToken}` muestran el bloque público
 de candidatas y revisión, sin contactos, anfitrión ni datos Mongo. Solo el enlace personal muestra nombres y votos de otros invitados después del plazo. La primera apertura
@@ -442,7 +444,7 @@ anterior, recibe 409 `STALE_SCHEDULE`. Tras ver el horario actualizado puede env
 - La reprogramación real de fecha fija borra todas las respuestas en la misma transacción. Si había
   respuestas, el anfitrión debe confirmar. Se incluyen las recibidas después de la advertencia.
   Los enlaces, invitados, opciones y registros de envío permanecen. La edición no envía avisos.
-- El correo se envía desde gtog, con límite por invitado (3 envíos, 1 hora entre envíos) y por anfitrión
+- El correo se envía desde GTog, con límite por invitado (3 envíos, 1 hora entre envíos) y por anfitrión
   (100 por ventana de 24 horas desde el primer envío), y lote máximo 20. El intervalo de 1 hora es
   inclusivo; cambiar realmente el correo reinicia la cuota del invitado. No hay reintentos automáticos.
 - Un fallo SMTP compensa las reservas. Tres fallos de proveedor consecutivos cortan el lote; el rechazo
@@ -452,6 +454,8 @@ anterior, recibe 409 `STALE_SCHEDULE`. Tras ver el horario actualizado puede env
   petición (generar o confirmar). La URL completa tiene un tope conservador de 2000 caracteres;
   sobrepasarlo produce `SKIPPED` con `MESSAGE_TOO_LONG` para ese invitado.
 - Los mensajes nunca contienen la URL de la sala virtual.
+- El correo incluye descripción y plazo cuando existen. Tiene una versión HTML con logo oficial y una
+  alternativa de texto plano con el mismo destino. Ver [correos transaccionales](correos-transaccionales.md).
 
 ---
 

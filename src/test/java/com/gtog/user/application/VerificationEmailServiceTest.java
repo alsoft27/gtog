@@ -26,7 +26,7 @@ class VerificationEmailServiceTest {
 	private final AuthEmailSenderPort sender = mock(AuthEmailSenderPort.class);
 	private VerificationEmailService service(Executor executor) {
 		return new VerificationEmailService(users, quota, tokens, generator, sender, new VerificationEmailComposer("https://public.example", "/verify-email"),
-				new AuthMailPolicy(Duration.ofMinutes(5), 5), Duration.ofHours(24), Clock.fixed(NOW, ZoneOffset.UTC), executor);
+				new AuthMailPolicy(Duration.ofMinutes(5), 5), Duration.ofHours(26).plusMinutes(15), Clock.fixed(NOW, ZoneOffset.UTC), executor);
 	}
 	@Test void allLookupReservationTokenAndSendingWorkWaitsForTheExecutor() {
 		var jobs = new ArrayList<Runnable>(); var service = service(jobs::add); service.resend("user");
@@ -35,8 +35,8 @@ class VerificationEmailServiceTest {
 		when(quota.reserveVerification(eq("user"), eq(NOW), any())).thenReturn(true);
 		when(generator.generate()).thenReturn("A".repeat(43)); when(sender.send(any())).thenReturn(true);
 		jobs.getFirst().run();
-		verify(tokens).replace(new AuthToken("user", AuthTokenPurpose.EMAIL_VERIFICATION, AuthToken.hash("A".repeat(43)), NOW.plus(Duration.ofHours(24))));
-		verify(sender).send(argThat(email -> email.body().contains("#token=" + "A".repeat(43)) && !email.body().contains("Private Name") && !email.body().contains("private@example.com")));
+		verify(tokens).replace(new AuthToken("user", AuthTokenPurpose.EMAIL_VERIFICATION, AuthToken.hash("A".repeat(43)), NOW.plus(Duration.ofHours(26).plusMinutes(15))));
+		verify(sender).send(argThat(email -> email.body().contains("#token=" + "A".repeat(43)) && email.body().contains("1 día, 2 horas, 15 minutos") && !email.body().contains("Private Name") && !email.body().contains("private@example.com")));
 	}
 	@Test void saturationIsWarnedWithoutEchoingItsMessageOrDoingLookup(CapturedOutput output) {
 		String privateValue = "private@example.com";

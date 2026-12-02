@@ -57,7 +57,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(OutputCaptureExtension.class)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"app.auth.auto-verify-email=false", "app.events.max-candidate-dates=3"})
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+		"app.auth.auto-verify-email=false", "app.events.max-candidate-dates=3", "app.public-base-url=https://gtog.example/base/"})
 @ActiveProfiles("test")
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class DatePollPublicationIntegrationTest {
@@ -562,9 +563,12 @@ class DatePollPublicationIntegrationTest {
 		notices.sendDueNotices();
 		assertThat(mail.messages()).singleElement().satisfies(message -> {
 			assertThat(message.recipient()).isEqualTo("host@example.com");
-			assertThat(message.body()).contains("Cena", "Ha vencido el plazo")
-					.doesNotContain("ana@example.com", guestToken(guest), "https://");
+			assertThat(message.subject()).isEqualTo("Ha vencido el plazo de tu consulta · GTog");
+			assertThat(message.content().actionLabel()).isEqualTo("Ver resultados");
+			assertThat(message.body()).contains("Cena", "Ha vencido el plazo", "https://gtog.example/base/events/" + id + "/tracking")
+					.doesNotContain("ana@example.com", guestToken(guest));
 		});
+		assertThat(send("GET", "/api/events/" + id + "/dashboard", "", Map.of()).statusCode()).isEqualTo(401);
 		assertThat(bson(id).get("datePoll", Document.class).getLong("noticeClaimedRevision")).isZero();
 	}
 
@@ -595,8 +599,11 @@ class DatePollPublicationIntegrationTest {
 			one.get(30, java.util.concurrent.TimeUnit.SECONDS);
 			two.get(30, java.util.concurrent.TimeUnit.SECONDS);
 		}
-		assertThat(mail.messages()).singleElement().satisfies(message ->
-				assertThat(message.body()).contains("Todos los invitados"));
+		assertThat(mail.messages()).singleElement().satisfies(message -> {
+			assertThat(message.subject()).isEqualTo("Todos los invitados han respondido · GTog");
+			assertThat(message.body()).contains("Todos los invitados", "La consulta sigue abierta",
+					"https://gtog.example/base/events/" + id + "/tracking");
+		});
 		assertThat(availability(first, 0, List.of()).statusCode()).isEqualTo(200);
 		var beforeDeadline = send("GET", invitation(first), "", Map.of());
 		assertThat(beforeDeadline.body()).doesNotContain("pollResults");

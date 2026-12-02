@@ -300,15 +300,16 @@ El mensaje y el transporte están implementados en el commit 2; el corte de lote
 
 ### Transporte y mensaje (R10, commit 2)
 
-EmailSenderPort recibe InvitationEmail (destinatario, asunto y cuerpo) y devuelve EmailDeliveryResult,
+EmailSenderPort recibe InvitationEmail (destinatario, asunto y contenido) y devuelve EmailDeliveryResult,
 sin objetos de Spring ni excepciones SMTP. Su toString oculta el contenido. InvitationEmailComposer
-construye texto plano fijo en español, con nombre del anfitrión, título y fechas locales más la zona,
-lugar presencial o solo plataforma online, enlace individual y los textos fijos de respuesta y pie.
+selecciona el contenido que se muestra en HTML y texto plano. Incluye anfitrión, título, descripción y
+plazo si existen, fechas locales más la zona, lugar presencial o plataforma en línea, enlace individual
+y los textos de respuesta y pie. Ver [correos transaccionales](correos-transaccionales.md).
 Para DATE_POLL lista las candidatas, las horas que existen, la zona y el plazo; no crea inicio o fin.
 Neutraliza caracteres de control en asunto y nombres. Nunca incluye la URL, contraseña ni instrucciones
 de la sala, otros invitados ni el email dejado en GuestResponse. No hay plantilla editable.
 
-SmtpEmailSenderAdapter usa un solo destinatario, remitente gtog, sin CC/BCC ni Reply-To. TLS obligatorio
+SmtpEmailSenderAdapter usa un solo destinatario, remitente GTog por defecto, sin CC/BCC ni Reply-To. TLS obligatorio
 en 587, tiempos de espera de 5/10/10 s y sin reintentos. Traduce errores mediante tipos y datos estructurados
 de Jakarta Mail a RECIPIENT_REJECTED, INVALID_RECIPIENT o PROVIDER_UNAVAILABLE; nunca analiza sus mensajes.
 Log WARN SMTP_SEND_FAILED con clase y correlationId, sin mensaje, causa, dirección ni enlace.

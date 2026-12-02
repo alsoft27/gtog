@@ -47,7 +47,7 @@ public class VerificationEmailService implements ResendVerificationUseCase {
 			if (!quota.reserveVerification(userId, now, policy)) { return; }
 			String raw = generator.generate();
 			tokens.replace(new AuthToken(userId, AuthTokenPurpose.EMAIL_VERIFICATION, AuthToken.hash(raw), now.plus(ttl)));
-			if (!sender.send(composer.compose(user.getEmail(), raw))) { throw new AuthMailDeliveryException(); }
+			if (!sender.send(composer.compose(user.getEmail(), raw, ttl))) { throw new AuthMailDeliveryException(); }
 		} catch (RuntimeException exception) {
 			// No compensar ni reintentar: la caida del proveedor tambien consume intentos de autenticacion.
 			LOG.error("AUTH_MAIL_SEND_FAILED exceptionType={} correlationId={}", exception.getClass().getName(), UUID.randomUUID());

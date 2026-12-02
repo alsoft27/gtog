@@ -10,6 +10,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.gtog.event.domain.model.EmailSendFailureCode;
 import com.gtog.event.domain.model.InvitationEmail;
+import com.gtog.shared.mail.MailContent;
 import com.gtog.event.domain.port.out.EmailSenderPort;
 import com.gtog.event.infrastructure.out.mail.UnavailableEmailSenderAdapter;
 import com.gtog.event.infrastructure.out.persistence.EventMongoRepository;
@@ -44,7 +45,8 @@ class UnconfiguredMailApplicationTest {
 		assertThat(context.getEnvironment().getActiveProfiles()).doesNotContain("test");
 		assertThat(context.getBeansOfType(EmailSenderPort.class)).hasSize(1);
 		assertThat(sender).isExactlyInstanceOf(UnavailableEmailSenderAdapter.class);
-		var result = sender.send(new InvitationEmail("guest@example.com", "Title", "Body"));
+		var result = sender.send(new InvitationEmail("guest@example.com", "Title",
+					new MailContent("Cuenta", "Title", "Body", "Details", "Open", "https://gtog.example", "Footer")));
 		assertThat(result.accepted()).isFalse();
 		assertThat(result.code()).isEqualTo(EmailSendFailureCode.EMAIL_NOT_CONFIGURED);
 		assertThat(result.code().isProviderFailure()).isTrue();

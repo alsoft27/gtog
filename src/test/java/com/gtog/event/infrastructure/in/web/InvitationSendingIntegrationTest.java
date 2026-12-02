@@ -153,7 +153,7 @@ class InvitationSendingIntegrationTest {
 		assertThat(captured.body()).contains("Plataforma: Zoom").doesNotContain(com.gtog.event.InvitationTestFixtures.URL,
 				com.gtog.event.InvitationTestFixtures.PASSWORD, other.getEmail(), other.getToken(), other.getName());
 		assertThat(captured.body()).contains("Inicio: 01/01/2027 18:00", "Fin: 01/01/2027 20:00", "Zona horaria: Europe/Madrid",
-				"Enviado por Anfitrión a través de gtog. Si no esperabas esta invitación, ignórala.");
+				"Enviado por Anfitrión a través de GTog. Si no esperabas esta invitación, ignórala.");
 	}
 	@Test void aTitleWithLineBreaksProducesASingleLineSubject() throws Exception {
 		Event changed = Event.reconstituteBuilder().id(event.getId()).hostId("host-1").title("Mañana\r\nFiesta 🎉")

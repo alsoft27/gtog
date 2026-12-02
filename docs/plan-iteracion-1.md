@@ -1,6 +1,6 @@
 # gtog — Plan, decisiones y deuda técnica
 
-Estado a 1 de diciembre de 2026. Es el documento para retomar el proyecto: dónde estamos, qué queda, qué se
+Estado a 2 de diciembre de 2026. Es el documento para retomar el proyecto: dónde estamos, qué queda, qué se
 decidió y por qué, qué está pendiente de decidir y qué deuda hay. Qué hace la aplicación está en
 `definicion-funcional.md`; el contrato técnico de cada agregado, en `modelo-evento.md`, `modelo-invitado.md` y
 `modelo-usuario.md`. Las instrucciones para el agente están en `AGENTS.md`.
@@ -9,13 +9,17 @@ decidió y por qué, qué está pendiente de decidir y qué deuda hay. Qué hace
 
 ## 1. Dónde estamos
 
+**Alcance funcional del primer MVP cerrado y congelado** desde el 2 de diciembre de 2026, tras la
+aprobación definitiva de los correos transaccionales GTog Fresh. El trabajo pendiente de validación,
+las mejoras futuras y los bloqueadores de despliegue público conservan su estado en este plan.
+
 El backend del MVP está implementado de R1 a R12. **R12 cerrada:** sesión manual, verificación y puerta
 de creación, y recuperación de contraseña; RF-1.2 y RF-1.3 cumplidas. Siguen pendientes los bloqueadores
 de despliegue público de §7 y la deuda abierta de §6, incluida D-UNVERIFIED-SQUATTING.
 El frontend Angular se desarrolla y valida en el repositorio separado `gtog_app`.
 Los recorridos y ejemplos del API están en [casos-de-uso.md](casos-de-uso.md), con la verificación de rutas, seguridad y resultados.
 
-`mvn clean verify`: 1.317 tests, 0 fallos, 0 errores y 0 omitidos con el muro de texto.
+`mvn clean verify`: 1.319 tests, 0 fallos, 0 errores y 0 omitidos tras los correos GTog Fresh.
 La edición publicada se verificó con 1.299 tests.
 La selección múltiple en fecha fija se verificó con 1.293 tests.
 Los ajustes anteriores de fecha fija y ubicación se verificaron con 1.273 tests.
@@ -53,6 +57,7 @@ Maven por defecto, springdoc-openapi, iCal4j 4.2.0, libphonenumber 9.0.43, Mailj
 | Cookie CSRF | Se emite en el primer `GET`; las invitaciones públicas quedan excluidas |
 | Errores HTTP | 401 y 403 escritos como `ProblemDetail`, y advice MVC con detalle fijo y `instance` constante |
 | R10 | Correo: reservas atómicas, cuota diaria, transporte Mailjet, endpoint de envío y cabecera `Content-Language: es` |
+| Correos GTog Fresh | Implementación cerrada y aprobada funcional y visualmente. Pruebas manuales satisfactorias con envíos reales. [Inventario y validación](correos-transaccionales.md) |
 | `canRespond` | Disponibilidad de respuesta calculada con la misma política que el `PUT` |
 | R11 | WhatsApp asistido: generar enlaces y confirmar el envío. Telegram aplazado |
 | R12 — Sesiones (commit 1) | Login manual con rotación de id y registro compartido, sin renovar XSRF-TOKEN. SessionInvalidationPort, igualdad del principal por userId y expiración con 401 ProblemDetail directo, instance constante y no-store exacto |
@@ -137,6 +142,8 @@ Estas comprobaciones son manuales; los tests automáticos no confirman por sí s
 
 - Correo: un envío real llegó a la bandeja de entrada con el asunto (tilde, guion y emoji) y el cuerpo íntegros.
 - El enlace del correo contiene un token que la API acepta: GET de la invitación con respuesta 200.
+- Correos transaccionales GTog Fresh: validación funcional y visual aprobada tras pruebas satisfactorias
+  con envíos reales.
 - WhatsApp con el invitado ya abierto: la confirmación devolvió MARKED.
 
 **PENDIENTE DE CONFIRMAR:**
@@ -334,6 +341,9 @@ enviarlo dos veces. Los logs no incluyen correos ni tokens.
 `app.events.poll-notice-enabled` vale true por defecto y se desactiva en el perfil test.
 `app.events.poll-notice-interval=PT1M` es el retraso inicial y entre exploraciones
 terminadas. No se notifica a los invitados. Hay un recorrido SMTP manual en §1.
+El botón «Ver resultados» apunta a `<app.public-base-url>/events/{id}/tracking`.
+Sin sesión, Angular redirige a `/login` y después abre `/events`. Se puede volver a abrir el enlace
+tras iniciar sesión para llegar al seguimiento.
 
 ### Ajustes de fecha fija y ubicación para Angular
 
@@ -442,7 +452,8 @@ Decisiones implementadas:
   umbrales exactos; cuenta la emisión inicial. app.auth.mail-cooldown=PT5M y app.auth.mail-max-per-day=5.
   No utiliza ni altera emailSendsInWindow/windowStartedAt de invitaciones.
 - **Enlaces** con el token en el fragmento (`#token=...`), nunca en la query: no llega al servidor, a los logs
-  de acceso ni al `Referer`. Correos en texto plano, con texto fijo y sin datos escritos por el usuario.
+  de acceso ni al `Referer`. El texto fijo, sin datos escritos por el usuario, se ofrece en HTML y texto
+  plano. Ambos formatos muestran la vigencia configurada.
 - **Olvidé mi contraseña:** responde siempre 202 con el mismo cuerpo y cabeceras, exista o no la cuenta. El
   envío es asíncrono para que el tiempo de respuesta no delate si existe. Límite por dirección de 1 emisión
   cada 5 minutos y 5 cada 24 horas, aplicado en silencio con la misma respuesta.
@@ -794,6 +805,10 @@ salud de Mongo), D-7 (opciones en eventos publicados, R8), D-CONFIRMED-LINK (R8)
 - Dominio y remitente de Mailjet validados, con SPF, DKIM y DMARC en `PASS`, comprobados con un envío real.
 
 ## 8. Notas para el frontend
+
+- **Mejora futura, no bloqueante para el MVP.** Tras iniciar sesión, recuperar el destino original
+  al que se intentó acceder sin sesión en una ruta protegida. Hoy el inicio de sesión lleva a
+  `/events`. Un ejemplo es el enlace al seguimiento del evento en el aviso de consulta de fechas.
 
 - Compartir el componente del muro entre el detalle del anfitrión y la invitación individual. Usar
   `canPost`, `canDelete`, `nextCursor` y `Idempotency-Key`. Mostrar nombres y contenido como texto
