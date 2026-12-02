@@ -95,7 +95,7 @@ public class GuestResponseRepositoryAdapter implements GuestResponseRepositoryPo
 		Update update = new Update().setOnInsert("eventId", response.eventId()).setOnInsert("guestToken", response.guestToken())
 				.setOnInsert("answeredAt", response.answeredAt()).set("responseOptionIds", response.responseOptionIds())
 				.unset("responseOptionId")
-				.set("comment", response.comment()).set("email", response.email()).set("updatedAt", response.updatedAt());
+				.set("email", response.email()).set("updatedAt", response.updatedAt());
 		var document = mongo.findAndModify(key(response.eventId(), response.guestToken()), update,
 				FindAndModifyOptions.options().upsert(upsert).returnNew(true), Document.class, collection());
 		if (document == null) { throw new GuestResponseStorageException(); }
@@ -191,7 +191,7 @@ public class GuestResponseRepositoryAdapter implements GuestResponseRepositoryPo
 				.append("answeredAt", new Document("$cond", List.of(sameRound, "$availability.answeredAt", now)))
 				.append("updatedAt", now);
 		var update = AggregationUpdate.from(List.of(context -> new Document("$set", new Document("availability", block)),
-				context -> new Document("$unset", List.of("responseOptionId", "responseOptionIds", "comment", "email", "answeredAt", "updatedAt"))));
+				context -> new Document("$unset", List.of("responseOptionId", "responseOptionIds", "email", "answeredAt", "updatedAt"))));
 		var result = mongo.findAndModify(query, update, FindAndModifyOptions.options().upsert(upsert).returnNew(true),
 				AvailabilityResponseDocument.class);
 		return result == null ? null : result.availability();
@@ -257,13 +257,13 @@ public class GuestResponseRepositoryAdapter implements GuestResponseRepositoryPo
 	}
 
 	private GuestResponseDocument toDocument(GuestResponse r) {
-		return new GuestResponseDocument(r.eventId(), r.guestToken(), r.responseOptionIds(), r.comment(), r.email(), r.answeredAt(), r.updatedAt());
+		return new GuestResponseDocument(r.eventId(), r.guestToken(), r.responseOptionIds(), r.email(), r.answeredAt(), r.updatedAt());
 	}
 
 	private GuestResponse toDomain(Document document) {
 		try {
 			return new GuestResponse(document.getString("eventId"), document.getString("guestToken"),
-					readOptionIds(document), document.getString("comment"), document.getString("email"),
+					readOptionIds(document), document.getString("email"),
 					instant(document.getDate("answeredAt")), instant(document.getDate("updatedAt")));
 		} catch (ClassCastException | InvalidResponseOptionException invalid) {
 			throw new GuestResponseStorageException();

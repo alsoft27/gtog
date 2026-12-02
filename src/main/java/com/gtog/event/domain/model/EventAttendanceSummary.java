@@ -18,7 +18,7 @@ public record EventAttendanceSummary(Totals totals, List<OptionCount> byOption, 
 	public record Totals(int guests, int answered, int pending, int attending) {}
 	public record OptionCount(String optionId, String label, boolean countsAsAttendance, int count, BigDecimal percentage) {}
 	public record SelectedOption(String optionId, String label, boolean known) {}
-	public record Response(List<SelectedOption> selectedOptions, String comment, Instant answeredAt, Instant updatedAt) {}
+	public record Response(List<SelectedOption> selectedOptions, Instant answeredAt, Instant updatedAt) {}
 	public record GuestRow(Guest guest, boolean answered, Response response) {}
 	public record PublicInvitationSummary(boolean enabled, long joined, int limit, boolean open) {}
 
@@ -56,7 +56,7 @@ public record EventAttendanceSummary(Totals totals, List<OptionCount> byOption, 
 			totalSelections += selected.size();
 			if (response.confirmsAttendance(options.values())) { attending++; }
 			rows.add(new GuestRow(guest, true, new Response(List.copyOf(selected),
-					response.comment(), response.answeredAt(), response.updatedAt())));
+					response.answeredAt(), response.updatedAt())));
 		}
 		int respondents = answered;
 		var byOption = event.getResponseOptions().stream().map(option -> {

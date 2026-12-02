@@ -218,7 +218,7 @@ class WhatsAppSentIntegrationTest {
 		var original = com.gtog.event.InvitationTestFixtures.event(status, null, guests);
 		return events.save(Event.reconstituteBuilder().id(id).hostId(hostId).title(original.getTitle())
 				.startsAt(original.getStartsAt()).endsAt(original.getEndsAt()).timeZone(original.getTimeZone()).status(status)
-				.modality(Modality.IN_PERSON).venue(original.getVenue()).responseOptions(original.getResponseOptions()).allowComment(true).allowResponseChange(true)
+				.modality(Modality.IN_PERSON).venue(original.getVenue()).responseOptions(original.getResponseOptions()).allowResponseChange(true)
 				.guests(List.of(guests)).version(events.findById(id).map(Event::getVersion).orElse(null)).build());
 	}
 	private Event current() { return events.findById("event-id").orElseThrow(); }

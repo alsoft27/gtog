@@ -23,7 +23,6 @@ public class EventDocument {
 	private final String modality;
 	private final String status;
 	private final List<ResponseOptionDocument> responseOptions;
-	private final boolean allowComment;
 	private final boolean allowResponseChange;
 	private final LocalDateTime responseDeadline;
 	private final VenueDocument venue;
@@ -41,72 +40,72 @@ public class EventDocument {
 
 	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
 			LocalDateTime endsAt, String timeZone, String modality, String status,
-			List<ResponseOptionDocument> responseOptions, boolean allowComment, boolean allowResponseChange,
+			List<ResponseOptionDocument> responseOptions, boolean allowResponseChange,
 			LocalDateTime responseDeadline, VenueDocument venue, OnlineAccessDocument onlineAccess,
 			Instant cancelledAt, String cancellationReason, Long version) {
 		this(id, hostId, title, description, startsAt, endsAt, timeZone, modality, status, responseOptions,
-				allowComment, allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt, cancellationReason,
+				allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt, cancellationReason,
 				version, List.of());
 	}
 
 	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
 			LocalDateTime endsAt, String timeZone, String modality, String status,
-			List<ResponseOptionDocument> responseOptions, boolean allowComment, boolean allowResponseChange,
+			List<ResponseOptionDocument> responseOptions, boolean allowResponseChange,
 			LocalDateTime responseDeadline, VenueDocument venue, OnlineAccessDocument onlineAccess,
 			Instant cancelledAt, String cancellationReason, Long version, List<GuestDocument> guests) {
 		this(id, hostId, title, description, startsAt, endsAt, timeZone, modality, status, responseOptions,
-				allowComment, allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt, cancellationReason,
+				allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt, cancellationReason,
 				version, guests, null);
 	}
 
 	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
 			LocalDateTime endsAt, String timeZone, String modality, String status,
-			List<ResponseOptionDocument> responseOptions, boolean allowComment, boolean allowResponseChange,
+			List<ResponseOptionDocument> responseOptions, boolean allowResponseChange,
 			LocalDateTime responseDeadline, VenueDocument venue, OnlineAccessDocument onlineAccess,
 			Instant cancelledAt, String cancellationReason, Long version, List<GuestDocument> guests,
 			PublicInvitationDocument publicInvitation) {
 		this(id, hostId, title, description, startsAt, endsAt, timeZone, modality, status, responseOptions,
-				allowComment, allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt, cancellationReason,
+				allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt, cancellationReason,
 				version, guests, publicInvitation, null);
 	}
 
 	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
 			LocalDateTime endsAt, String timeZone, String modality, String status,
-			List<ResponseOptionDocument> responseOptions, boolean allowComment, boolean allowResponseChange,
+			List<ResponseOptionDocument> responseOptions, boolean allowResponseChange,
 			LocalDateTime responseDeadline, VenueDocument venue, OnlineAccessDocument onlineAccess,
 			Instant cancelledAt, String cancellationReason, Long version, List<GuestDocument> guests,
 			PublicInvitationDocument publicInvitation, String eventType) {
 		this(id, hostId, title, description, startsAt, endsAt, timeZone, modality, status, responseOptions,
-				allowComment, allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt, cancellationReason,
+				allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt, cancellationReason,
 				version, guests, publicInvitation, eventType, null);
 	}
 
 	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
 			LocalDateTime endsAt, String timeZone, String modality, String status,
-			List<ResponseOptionDocument> responseOptions, boolean allowComment, boolean allowResponseChange,
+			List<ResponseOptionDocument> responseOptions, boolean allowResponseChange,
 			LocalDateTime responseDeadline, VenueDocument venue, OnlineAccessDocument onlineAccess,
 			Instant cancelledAt, String cancellationReason, Long version, List<GuestDocument> guests,
 			PublicInvitationDocument publicInvitation, String eventType, DatePollDocument datePoll) {
 			this(id, hostId, title, description, startsAt, endsAt, timeZone, modality, status, responseOptions,
-					allowComment, allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt,
+					allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt,
 					cancellationReason, version, guests, publicInvitation, eventType, datePoll, null);
 	}
 
 	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
 			LocalDateTime endsAt, String timeZone, String modality, String status,
-			List<ResponseOptionDocument> responseOptions, boolean allowComment, boolean allowResponseChange,
+			List<ResponseOptionDocument> responseOptions, boolean allowResponseChange,
 			LocalDateTime responseDeadline, VenueDocument venue, OnlineAccessDocument onlineAccess,
 			Instant cancelledAt, String cancellationReason, Long version, List<GuestDocument> guests,
 			PublicInvitationDocument publicInvitation, String eventType, DatePollDocument datePoll, FixedDatesDocument fixedDates) {
 		this(id, hostId, title, description, startsAt, endsAt, timeZone, modality, status, responseOptions,
-				allowComment, allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt, cancellationReason,
+				allowResponseChange, responseDeadline, venue, onlineAccess, cancelledAt, cancellationReason,
 				version, guests, publicInvitation, eventType, datePoll, fixedDates, null);
 	}
 
 	@PersistenceCreator
 	public EventDocument(String id, String hostId, String title, String description, LocalDateTime startsAt,
 			LocalDateTime endsAt, String timeZone, String modality, String status,
-			List<ResponseOptionDocument> responseOptions, boolean allowComment, boolean allowResponseChange,
+			List<ResponseOptionDocument> responseOptions, boolean allowResponseChange,
 			LocalDateTime responseDeadline, VenueDocument venue, OnlineAccessDocument onlineAccess,
 			Instant cancelledAt, String cancellationReason, Long version, List<GuestDocument> guests,
 			PublicInvitationDocument publicInvitation, String eventType, DatePollDocument datePoll, FixedDatesDocument fixedDates,
@@ -121,7 +120,6 @@ public class EventDocument {
 		this.modality = modality;
 		this.status = status;
 		this.responseOptions = responseOptions;
-		this.allowComment = allowComment;
 		this.allowResponseChange = allowResponseChange;
 		this.responseDeadline = responseDeadline;
 		this.venue = venue;
@@ -175,10 +173,6 @@ public class EventDocument {
 
 	public List<ResponseOptionDocument> getResponseOptions() {
 		return responseOptions;
-	}
-
-	public boolean isAllowComment() {
-		return allowComment;
 	}
 
 	public boolean isAllowResponseChange() {

@@ -50,7 +50,7 @@ public record EventDashboardResponse(Totals totals, List<OptionCount> byOption, 
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	public record SelectedOption(String optionId, String label, boolean known) {}
 	@JsonInclude(JsonInclude.Include.ALWAYS)
-	public record Response(List<SelectedOption> selectedOptions, String comment, Instant answeredAt, Instant updatedAt) {}
+	public record Response(List<SelectedOption> selectedOptions, Instant answeredAt, Instant updatedAt) {}
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	public record GuestRow(String id, String name, String email, String phoneE164, DeliveryChannel deliveryChannel,
 			InvitationStatus invitationStatus, String invitationPath, com.gtog.event.domain.model.GuestSource source, boolean answered, Response response,
@@ -76,7 +76,7 @@ public record EventDashboardResponse(Totals totals, List<OptionCount> byOption, 
 							guest.invitationStatus(), guest.invitationPath(), guest.source(), row.answered(), response == null ? null :
 							new Response(response.selectedOptions().stream().map(option ->
 									new SelectedOption(option.optionId(), option.label(), option.known())).toList(),
-									response.comment(), response.answeredAt(), response.updatedAt()), datePoll);
+									response.answeredAt(), response.updatedAt()), datePoll);
 				}).toList(), new PublicInvitationInfo(summary.publicInvitation().enabled(), summary.publicInvitation().joined(),
 						summary.publicInvitation().limit(), summary.publicInvitation().open()), Availability.from(summary.availability()));
 	}

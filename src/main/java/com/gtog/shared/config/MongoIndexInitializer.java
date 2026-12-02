@@ -10,6 +10,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Component;
 
 import com.gtog.event.infrastructure.out.persistence.EventDocument;
+import com.gtog.event.infrastructure.out.persistence.EventCommentDocument;
 import com.gtog.event.infrastructure.out.persistence.GuestResponseDocument;
 import com.gtog.user.infrastructure.out.persistence.AuthTokenDocument;
 import java.time.Duration;
@@ -36,9 +37,20 @@ public class MongoIndexInitializer {
 		mongoTemplate.indexOps(GuestResponseDocument.class).createIndex(new Index().on("eventId", Sort.Direction.ASC)
 				.on("guestToken", Sort.Direction.ASC).unique().named("response_per_guest"));
 		mongoTemplate.indexOps(GuestResponseDocument.class).createIndex(new Index().on("eventId", Sort.Direction.ASC));
+		var comments = mongoTemplate.indexOps(EventCommentDocument.class);
+		comments.createIndex(new Index().on("eventId", Sort.Direction.ASC).on("createdAt", Sort.Direction.DESC)
+				.on("_id", Sort.Direction.DESC).partial(PartialIndexFilter.of(Criteria.where("visible").is(true)))
+				.named("event_comment_feed"));
+		comments.createIndex(commentAuthorIndex().on("requestId", Sort.Direction.ASC).unique().named("event_comment_request"));
+		comments.createIndex(commentAuthorIndex().on("postingBucket", Sort.Direction.ASC).unique().named("event_comment_bucket"));
 		mongoTemplate.indexOps("users").createIndex(new Index().on("email", Sort.Direction.ASC).unique());
 		mongoTemplate.indexOps(AuthTokenDocument.class).createIndex(new Index().on("hash", Sort.Direction.ASC).unique().named("auth_token_hash"));
 		mongoTemplate.indexOps(AuthTokenDocument.class).createIndex(new Index().on("userId", Sort.Direction.ASC).on("purpose", Sort.Direction.ASC).unique().named("auth_token_per_purpose"));
 		mongoTemplate.indexOps(AuthTokenDocument.class).createIndex(new Index().on("expiresAt", Sort.Direction.ASC).expire(Duration.ZERO).named("auth_token_expiry"));
+	}
+
+	private Index commentAuthorIndex() {
+		return new Index().on("eventId", Sort.Direction.ASC).on("authorType", Sort.Direction.ASC)
+				.on("authorId", Sort.Direction.ASC);
 	}
 }

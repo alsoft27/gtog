@@ -1,0 +1,62 @@
+# Recorrido manual de un muro ya publicado. Usa un evento de desarrollo y una invitación individual.
+# Configura wallEventId, wallGuestToken, wallSession, wallCsrf y wallRequestId en el entorno privado
+# del cliente HTTP. wallRequestId es un UUID nuevo por recorrido. No compartas credenciales.
+# El paso 02 publica como invitado. El último paso borra esa publicación como anfitrión.
+@baseUrl = http://localhost:8080
+
+### 01 — El anfitrión puede consultar el muro
+# @no-cookie-jar
+GET {{baseUrl}}/api/events/{{wallEventId}}/comments?limit=20
+Cookie: JSESSIONID={{wallSession}}
+
+> {%
+  client.test("Host can read the wall", function () {
+    client.assert(response.status === 200 && response.body.canPost === true, "Expected an active wall");
+    client.assert(response.headers.valueOf("Cache-Control") === "no-store", "Expected exact no-store");
+  });
+%}
+
+### 02 — El invitado publica con su token individual
+# @no-cookie-jar
+POST {{baseUrl}}/api/invitations/{{wallGuestToken}}/comments
+Content-Type: application/json
+Idempotency-Key: {{wallRequestId}}
+
+{"text":"Mensaje de la prueba del muro 🎉\nSegunda línea"}
+
+> {%
+  client.test("Guest publishes without a session", function () {
+    client.assert(response.status === 201, "Expected a new comment");
+    client.assert(response.body.authorType === "GUEST" && response.body.canDelete === true, "Expected own guest comment");
+    client.assert(response.headers.valueOf("Location") === "comments/" + response.body.id, "Expected relative Location");
+    client.global.set("gtogWallCommentId", response.body.id);
+  });
+%}
+
+### 03 — El mismo intento devuelve la publicación original
+# @no-cookie-jar
+POST {{baseUrl}}/api/invitations/{{wallGuestToken}}/comments
+Content-Type: application/json
+Idempotency-Key: {{wallRequestId}}
+
+{"text":"Mensaje de la prueba del muro 🎉\nSegunda línea"}
+
+> {%
+  client.test("Retry reuses the comment", function () {
+    client.assert(response.status === 200, "Expected an idempotent retry");
+    client.assert(response.body.id === client.global.get("gtogWallCommentId"), "Expected the original comment ID");
+  });
+%}
+
+### 04 — El anfitrión puede moderar una publicación del invitado
+# @no-cookie-jar
+DELETE {{baseUrl}}/api/events/{{wallEventId}}/comments/{{gtogWallCommentId}}
+Cookie: JSESSIONID={{wallSession}}; XSRF-TOKEN={{wallCsrf}}
+X-XSRF-TOKEN: {{wallCsrf}}
+
+> {%
+  client.test("Host moderation succeeds", function () {
+    client.assert(response.status === 204, "Expected deletion by host");
+    client.assert(response.headers.valueOf("Cache-Control") === "no-store", "Expected exact no-store");
+  });
+%}

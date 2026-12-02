@@ -39,7 +39,7 @@ public final class InvitationTestFixtures {
 				.venue(visibility == null ? new Venue("Sala", "Direccion", 40.0, -3.0, "place-id", "Entrada") : null)
 				.onlineAccess(access).responseOptions(List.of(new ResponseOption("yes-id", "Asisto", true),
 						new ResponseOption("no-id", "No asisto", false)))
-				.allowComment(true).allowResponseChange(false).responseDeadline(LocalDateTime.of(2027, 1, 1, 17, 0))
+				.allowResponseChange(false).responseDeadline(LocalDateTime.of(2027, 1, 1, 17, 0))
 				.cancelledAt(status == EventStatus.CANCELLED ? NOW.minusSeconds(60) : null)
 				.cancellationReason(status == EventStatus.CANCELLED ? "Cancelled for testing" : null)
 				.guests(List.of(guests)).build();

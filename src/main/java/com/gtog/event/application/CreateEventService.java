@@ -37,7 +37,6 @@ public class CreateEventService implements CreateEventUseCase {
 				.timeZone(command.timeZone())
 				.modality(command.modality())
 				.responseOptions(command.responseOptions())
-				.allowComment(command.allowComment())
 				.allowResponseChange(command.allowResponseChange())
 				.responseDeadline(command.responseDeadline())
 				.venue(command.venue())

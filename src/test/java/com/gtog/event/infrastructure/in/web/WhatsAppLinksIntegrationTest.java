@@ -94,7 +94,7 @@ class WhatsAppLinksIntegrationTest {
 		assertSkippedWithoutWrites("NO_PHONE");
 	}
 	@Test void answeredGuestsAreSkippedWithoutAnyWrite() throws Exception {
-		responses.insert(new com.gtog.event.domain.model.GuestResponse(event.getId(), token(101), java.util.List.of("yes-id"), null, "response-private@example.com", NOW, NOW));
+		responses.insert(new com.gtog.event.domain.model.GuestResponse(event.getId(), token(101), java.util.List.of("yes-id"), "response-private@example.com", NOW, NOW));
 		assertSkippedWithoutWrites("ALREADY_ANSWERED");
 	}
 	@Test void aPhoneCorruptedDirectlyInMongoIsSkippedAndTheBatchContinues() throws Exception {
@@ -242,7 +242,7 @@ class WhatsAppLinksIntegrationTest {
 		return events.save(Event.reconstituteBuilder().id(id).hostId(hostId).title(title).description("Descripción")
 				.startsAt(original.getStartsAt()).endsAt(original.getEndsAt()).timeZone(original.getTimeZone()).status(status)
 				.modality(access == null ? Modality.IN_PERSON : Modality.ONLINE).venue(access == null ? new Venue("Sala", "Madrid", 0.0, 0.0, "place", null) : null)
-				.onlineAccess(access).responseOptions(original.getResponseOptions()).allowComment(true).allowResponseChange(true)
+				.onlineAccess(access).responseOptions(original.getResponseOptions()).allowResponseChange(true)
 				.guests(List.of(guests)).version(current.map(Event::getVersion).orElse(null)).build());
 	}
 	private Map<String, List<Document>> snapshot() {

@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-public record GuestResponse(String eventId, String guestToken, List<String> responseOptionIds, String comment,
+public record GuestResponse(String eventId, String guestToken, List<String> responseOptionIds,
 		String email, Instant answeredAt, Instant updatedAt) {
 
 	private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
@@ -25,25 +25,18 @@ public record GuestResponse(String eventId, String guestToken, List<String> resp
 		return List.copyOf(optionIds);
 	}
 
-	public static GuestResponse create(Event event, String token, List<String> optionIds, String comment, String email, Instant now) {
+	public static GuestResponse create(Event event, String token, List<String> optionIds, String email, Instant now) {
 		if (event.getEventType() != EventType.FIXED_DATE) { throw new EventScheduleConflictException(); }
 		event.requireAcceptingResponses(now);
 		if (optionIds == null || optionIds.stream().anyMatch(id ->
 				event.getResponseOptions().stream().noneMatch(option -> option.id().equals(id)))) {
 			throw new InvalidResponseOptionException();
 		}
-		String normalizedComment = comment == null || comment.isBlank() ? null : comment;
-		if (normalizedComment != null && !event.isAllowComment()) {
-			throw new ResponseCommentNotAllowedException();
-		}
-		if (normalizedComment != null && normalizedComment.length() > 500) {
-			throw new ResponseCommentTooLongException();
-		}
 		String normalizedEmail = email == null || email.isBlank() ? null : email.strip().toLowerCase(Locale.ROOT);
 		if (normalizedEmail != null && !EMAIL_PATTERN.matcher(normalizedEmail).matches()) {
 			throw new InvalidResponseEmailException();
 		}
-		return new GuestResponse(event.getId(), token, optionIds, normalizedComment, normalizedEmail, now, now);
+		return new GuestResponse(event.getId(), token, optionIds, normalizedEmail, now, now);
 	}
 
 	public boolean confirmsAttendance(Collection<ResponseOption> currentOptions) {

@@ -447,7 +447,7 @@ no incluye contactos, identificadores de invitados, tokens ni marcas de tiempo d
   omite `myResponse`; `myAvailability` aparece solo si existe disponibilidad en la revisión vigente.
   El PUT de asistencia sigue devolviendo 409 para consultas.
 - `venue` completo si es presencial; opciones de respuesta únicamente con `id` y `label`.
-- `allowComment`, `allowResponseChange`, `responseDeadline`; datos de cancelación solo si corresponde.
+- `allowResponseChange`, `responseDeadline`; datos de cancelación solo si corresponde.
 - `onlineAccessInfo`: `platform`, `linkVisibility` y `hoursBefore`, sin secretos.
 - `onlineAccess`: `url`, `roomId`, `password` e `instructions` solo cuando `Event.visibleOnlineAccess(...)` lo permite.
   Si está oculto, se omite el bloque completo y esos valores no aparecen en ningún otro campo.
@@ -514,14 +514,14 @@ pero una opción inexistente no confirma asistencia ni abre el enlace ON_CONFIRM
 
 ## Respuesta propia (R8, commit 1)
 
-`GuestResponse`, en `event/domain/model`, contiene `eventId`, `guestToken`, `responseOptionIds`, `comment`,
+`GuestResponse`, en `event/domain/model`, contiene `eventId`, `guestToken`, `responseOptionIds`,
 `email`, `answeredAt` y `updatedAt`. Es independiente de `Guest` y se persiste en `responses`, con índices
 centrales: único `(eventId, guestToken)` llamado `response_per_guest`, y no único sobre `eventId`.
 
 `PUT /api/invitations/{token}/response` recibe:
 
 ```json
-{ "responseOptionIds": ["yes-id", "drink-id"], "comment": "Texto opcional", "email": "guest@example.com" }
+{ "responseOptionIds": ["yes-id", "drink-id"], "email": "guest@example.com" }
 ```
 
 La selección debe contener al menos un identificador distinto del evento. El campo obsoleto
@@ -536,13 +536,14 @@ campo a campo y compartido con GET. No registra una apertura ni modifica el docu
 | Token desconocido o DRAFT | `InvitationNotFoundException`, mismo detalle | 404 |
 | Solo PUBLISHED, plazo inclusive y fin exclusivo, con Clock inyectado | `ResponseNotAcceptedException` | 409 |
 | Selección ausente, vacía, repetida o con alguna opción ajena o desaparecida | `InvalidResponseOptionException` | 422 |
-| Comentario con contenido solo si allowComment | `ResponseCommentNotAllowedException` | 422 |
-| Comentario máximo 500 caracteres | `ResponseCommentTooLongException` | 422 |
+| Campo antiguo `comment` con contenido | `RESPONSE_COMMENT_REMOVED` | 422 |
 | Email opcional con formato válido | `InvalidResponseEmailException` | 422 |
 | Ya respondió y allowResponseChange es false | `ResponseChangeNotAllowedException` | 409 |
 
-Comentario null o en blanco se guarda como null, incluso con allowComment=false. El contenido no vacío se
-conserva. Email null o en blanco es ausente; el resto se normaliza sin espacios exteriores y en minúsculas.
+El campo antiguo `comment` nulo o en blanco se acepta de forma transitoria y se descarta. Los textos
+antiguos en la base no se leen ni se publican. El invitado publica explícitamente en el
+[muro](modelo-comentario-evento.md) con su token individual. Email null o en blanco es ausente; el resto
+se normaliza sin espacios exteriores y en minúsculas.
 El email se almacena únicamente en la respuesta. No se muestra al anfitrión ni a otros invitados, y R10 no lo
 usa para enviar nada. Cualquier uso futuro requiere aprobación expresa y doble confirmación de la dirección:
 el PUT público permite indicar una dirección sin conocimiento de su dueño. D-EMAIL-NOT-SENT sigue abierta para la cita.
@@ -558,7 +559,7 @@ completo y retira el campo singular en la misma operación. Los documentos antig
 como listas de un elemento. El plural presente prevalece, también en la consulta de opciones utilizadas.
 Si el plural está presente pero es nulo o inválido, la lectura da un error de almacenamiento saneado.
 
-GET y PUT añaden `myResponse { responseOptionIds, comment, answeredAt, updatedAt }`, sin email, ni token ni
+GET y PUT añaden `myResponse { responseOptionIds, answeredAt, updatedAt }`, sin email, ni token ni
 identificadores internos. Si no hay respuesta se omite el bloque. `canChangeResponse` requiere respuesta
 existente, allowResponseChange y las mismas condiciones de tiempo y estado. El plazo rige toda escritura,
 incluida la primera: se acepta exactamente en el plazo, pero nunca en el instante exacto del fin.
@@ -586,7 +587,7 @@ inyectado, comparte las reglas entre GET y PUT. La ventana se calcula únicament
 GuestResponse.create la exige mediante esa política y el caso de uso toma de ella el permiso de cambios
 para elegir insert o upsert. No se añade una consulta de existencia antes del insert: el índice único
 sigue imponiendo una respuesta por invitado. Los flags describen disponibilidad; el PUT conserva también
-las validaciones de opción, comentario y email.
+las validaciones de opción, correo y compatibilidad del campo retirado.
 
 Las pruebas con Clock fijo comparan GET y PUT con cuerpo válido: primera respuesta, respuestas
 existentes con/sin cambios, plazo vencido/exacto, fin anterior/exacto/posterior, CANCELLED y FINISHED.

@@ -27,7 +27,7 @@ class RecordGuestResponseServiceTest {
 	@Mock private EventRepositoryPort events;
 	@Mock private GuestResponseRepositoryPort responses;
 	private RecordGuestResponseService service;
-	private final RecordGuestResponseCommand command = new RecordGuestResponseCommand("secret-token", List.of("yes-id"), null, null, null);
+	private final RecordGuestResponseCommand command = new RecordGuestResponseCommand("secret-token", List.of("yes-id"), null, null, false);
 
 	@BeforeEach
 	void setUp() { service = new RecordGuestResponseService(events, responses, Clock.fixed(NOW, ZoneOffset.UTC), DirectEventConsistency.INSTANCE); }
@@ -40,14 +40,14 @@ class RecordGuestResponseServiceTest {
 
 	@Test
 	void draftIsIndistinguishableFromUnknownAndDoesNotWrite() {
-		when(events.findByGuestToken(command.token())).thenReturn(Optional.of(responseEvent(EventStatus.DRAFT, true, false, null)));
+		when(events.findByGuestToken(command.token())).thenReturn(Optional.of(responseEvent(EventStatus.DRAFT, false, null)));
 		assertThatThrownBy(() -> service.recordResponse(command)).isInstanceOf(InvitationNotFoundException.class).hasMessage("Invitation not found");
 		verifyNoInteractions(responses);
 	}
 
 	@Test
 	void insertsWithoutCheckingExistenceWhenChangesAreDisabled() {
-		Event event = responseEvent(EventStatus.PUBLISHED, true, false, null);
+		Event event = responseEvent(EventStatus.PUBLISHED, false, null);
 		var cmd = commandFor(event);
 		when(events.findByGuestToken(cmd.token())).thenReturn(Optional.of(event));
 		when(events.fenceGuestResponse(event)).thenReturn(true);
@@ -63,7 +63,7 @@ class RecordGuestResponseServiceTest {
 
 	@Test
 	void upsertsWithoutCheckingExistenceWhenChangesAreEnabled() {
-		Event event = responseEvent(EventStatus.PUBLISHED, true, true, null);
+		Event event = responseEvent(EventStatus.PUBLISHED, true, null);
 		var cmd = commandFor(event);
 		when(events.findByGuestToken(cmd.token())).thenReturn(Optional.of(event));
 		when(events.fenceGuestResponse(event)).thenReturn(true);
@@ -77,6 +77,6 @@ class RecordGuestResponseServiceTest {
 	}
 
 	private RecordGuestResponseCommand commandFor(Event event) {
-		return new RecordGuestResponseCommand(event.getGuests().getFirst().getToken(), List.of("yes-id", "no-id"), null, null, null);
+		return new RecordGuestResponseCommand(event.getGuests().getFirst().getToken(), List.of("yes-id", "no-id"), null, null, false);
 	}
 }

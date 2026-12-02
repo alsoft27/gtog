@@ -13,18 +13,18 @@ class ResponseAcceptancePolicyTest {
 	private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
 	@Test void permitsTheFirstResponseEvenWhenChangesAreDisabled() {
-		var policy = responseEvent(EventStatus.PUBLISHED, true, false, null).responseAcceptancePolicy(clock.instant());
+		var policy = responseEvent(EventStatus.PUBLISHED, false, null).responseAcceptancePolicy(clock.instant());
 		assertThat(policy.canRespond(false)).isTrue();
 	}
 
 	@ParameterizedTest @ValueSource(booleans = { false, true })
 	void anExistingResponseRequiresChangesToBeEnabled(boolean allowChanges) {
-		var policy = responseEvent(EventStatus.PUBLISHED, true, allowChanges, null).responseAcceptancePolicy(clock.instant());
+		var policy = responseEvent(EventStatus.PUBLISHED, allowChanges, null).responseAcceptancePolicy(clock.instant());
 		assertThat(policy.canRespond(true)).isEqualTo(allowChanges);
 	}
 
 	@Test void aClosedWindowPreventsBothFirstResponsesAndChanges() {
-		var event = responseEvent(EventStatus.PUBLISHED, true, true, null);
+		var event = responseEvent(EventStatus.PUBLISHED, true, null);
 		var atEnd = Clock.fixed(event.endsAtInstant(), ZoneOffset.UTC);
 		var policy = event.responseAcceptancePolicy(atEnd.instant());
 		assertThat(policy.canRespond(false)).isFalse();

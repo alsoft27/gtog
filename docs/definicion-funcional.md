@@ -22,8 +22,8 @@ Dos rasgos lo distinguen de las herramientas existentes:
 
 - **Convocatoria sin fricción.** El anfitrión invita con los contactos que ya tiene y el invitado entra por
   un enlace único.
-- **El evento no termina cuando termina.** A medio plazo, cada evento tendrá un muro privado donde los
-  asistentes comparten fotos y comentarios. El modelo de datos ya está preparado para recibirlo.
+- **El evento no termina cuando termina.** Cada evento tiene un muro de texto para sus participantes,
+  accesible después de la fecha de fin. Los participantes pueden interactuar sin confirmar asistencia.
 
 ## 2. Actores
 
@@ -77,8 +77,8 @@ No reciben correo de gtog, aunque se edite después su contacto; sí pueden reci
 Los canales disponibles dependen de los datos del invitado: sin teléfono, WhatsApp no está disponible.
 
 **Responder.** El invitado abre su enlace, normalmente desde el móvil. Ve el evento con las fechas en su
-zona horaria, el lugar o la información de conexión, y las opciones del anfitrión. Elige una, deja un
-comentario si está permitido y puede descargar un archivo de calendario. Puede indicar un correo opcional,
+zona horaria, el lugar o la información de conexión, y las opciones del anfitrión. Elige una o varias
+opciones, puede participar en el muro y descargar un calendario. Puede indicar un correo opcional,
 que se guarda sin uso: no se muestra al anfitrión ni se le escribe. Cualquier uso futuro exige aprobación
 expresa y doble confirmación de la dirección.
 
@@ -96,7 +96,7 @@ o alta por enlace público con contacto opcional; invitación por
 correo o WhatsApp; opciones de respuesta configurables; página pública del invitado sin registro; panel de
 seguimiento.
 
-**No entra:** muro social, modalidad híbrida, importación desde agenda, carga CSV,
+**No entra:** multimedia, reacciones ni conversaciones en el muro, modalidad híbrida, importación desde agenda, carga CSV,
 acompañantes, campos adicionales, check-in, cuentas de empresa, recordatorios automáticos, Telegram, plantilla
 de mensaje editable, aplicación móvil.
 
@@ -194,7 +194,7 @@ al abrir la invitación. La notificación automática de RF-3.9 queda fuera de e
 | RF-4.3 | Opciones propias: etiqueta y si cuenta como asistencia | ✓ R2 |
 | RF-4.4 | Entre dos y cinco; al menos una cuenta como asistencia | ✓ R2 |
 | RF-4.5 | Orden definido por el anfitrión | ✓ R2 |
-| RF-4.6 | Interruptor de comentario del invitado | ✓ R2, R8 |
+| RF-4.6 | Interruptor de comentario en la respuesta | Retirado. Los comentarios se publican en el muro |
 | RF-4.7 | Interruptor de cambio de respuesta y plazo | ✓ R8 |
 | RF-4.8 | Edición de opciones en DRAFT y, con límites, en PUBLISHED | ✓ R8 |
 | RF-4.9 | Panel con el conteo por opción y los invitados sin responder | ✓ R9 |
@@ -265,7 +265,7 @@ la disponibilidad con su propia operación por invitación y revisión.
    eligió al menos una opción vigente que cuenta como asistencia.
 4. Un evento cancelado o finalizado devuelve 200 con su estado, para que los enlaces ya repartidos sigan
    siendo útiles, sin acceso en línea.
-5. Responde con una o varias opciones del evento y, si está permitido, un comentario de hasta 500 caracteres y un correo
+5. Responde con una o varias opciones del evento y un correo
    opcional. Puede cambiar su respuesta si el anfitrión lo permite y el plazo está abierto.
 6. La respuesta indica `canRespond` y `canChangeResponse`, calculados en el servidor con la misma política que
    el envío, para que el frontend no reimplemente las reglas.
@@ -279,6 +279,12 @@ En una consulta de fechas, el panel presenta el total de personas por candidata,
 quién sigue pendiente y quién contestó que no tiene disponibilidad. Una persona
 puede contar en varias candidatas. El listado refleja respondidos y pendientes de
 la ronda vigente. La consulta no suma asistentes confirmados.
+
+**Muro de texto (RF-5.1).** Está disponible por defecto. El anfitrión y los invitados con enlace individual
+publican, consultan por páginas y borran sus propias publicaciones. El anfitrión puede moderar cualquiera
+de su evento. En borrador solo accede el anfitrión. En finalizado sigue activo. Al cancelar, el muro se
+mantiene visible en solo lectura para los participantes. Responder, reprogramar o cambiar candidatas
+son acciones independientes del muro.
 
 ---
 
@@ -296,9 +302,8 @@ la ronda vigente. La consulta no suma asistentes confirmados.
 
 Capacidades previstas y no construidas, sin numeración de requisitos porque no están comprometidas.
 
-- **Muro social.** Espacio privado por evento con fotos, comentarios y reacciones; moderación y límites de
-  almacenamiento. El acceso depende de estar invitado (el token), no de haber respondido ni confirmado. La
-  confirmación gobierna la visibilidad de la sala en fecha fija. En consultas se registra disponibilidad.
+- **Ampliación del muro.** Fotos, conversaciones y reacciones, así como moderación avanzada y límites de
+  almacenamiento.
 - **Aplicación móvil.** Importación desde la agenda del teléfono, cámara directa al muro, notificaciones push,
   check-in por código QR y consulta sin conexión.
 - **Más modalidades y datos del evento.** Modalidad híbrida (exige que la respuesta indique el canal de

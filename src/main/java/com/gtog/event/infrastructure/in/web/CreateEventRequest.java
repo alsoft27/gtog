@@ -46,11 +46,6 @@ public record CreateEventRequest(
 				+ "por defecto: \"Asisto\" (cuenta como asistencia) y \"No asisto\" (no cuenta).")
 		List<@Valid CreateResponseOptionRequest> responseOptions,
 
-		@Schema(description = "Si se permite a los invitados dejar un comentario junto a su respuesta. Por defecto "
-				+ "false: es un dato personal del invitado que el anfitrion debe activar de forma consciente.",
-				example = "false")
-		Boolean allowComment,
-
 		@Schema(description = "Si un invitado puede cambiar su respuesta una vez enviada. Por defecto true.",
 				example = "true")
 		Boolean allowResponseChange,

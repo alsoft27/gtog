@@ -84,6 +84,10 @@ El anfitrión puede editar un evento publicado. Si cambia un horario de fecha fi
 el API requiere confirmación para borrarlas. El invitado envía la versión de planificación vista
 en su enlace. Los ejemplos y errores están en [casos-de-uso.md](docs/casos-de-uso.md#después-de-publicar).
 
+El muro de texto se consulta desde el detalle del anfitrión o la invitación individual. Publicar
+requiere una `Idempotency-Key` y es independiente de responder al evento. Consulta
+[el modelo y contrato del muro](docs/modelo-comentario-evento.md) y el recorrido manual `rest-api-wall.http`.
+
 El [contrato OpenAPI versionado](docs/openapi.json) se puede importar en un cliente OpenAPI.
 Usa `http://localhost:8080` como URL base en local. Si cambia el API, parte de `/v3/api-docs` y
 contrasta la exportación con `SecurityConfig`, los DTOs y los tests. Springdoc omite el logout
@@ -134,5 +138,6 @@ distintas del modelo de dominio, traducidas por mappers.
 | [`docs/casos-de-uso.md`](docs/casos-de-uso.md) | Recorridos del API, ejemplos y contraste de métodos, seguridad y respuestas |
 | [`docs/modelo-evento.md`](docs/modelo-evento.md) | Modelo de datos del evento: campos, reglas de negocio, excepciones, endpoints |
 | [`docs/modelo-invitado.md`](docs/modelo-invitado.md) | Invitados, respuestas, consulta pública y envío de invitaciones |
+| [`docs/modelo-comentario-evento.md`](docs/modelo-comentario-evento.md) | Muro, permisos, persistencia y contrato HTTP |
 | [`docs/modelo-usuario.md`](docs/modelo-usuario.md) | Cuenta del anfitrión, autenticación y cuota de correo |
 | [`AGENTS.md`](AGENTS.md) | Convenciones de arquitectura, código y flujo de trabajo del proyecto |

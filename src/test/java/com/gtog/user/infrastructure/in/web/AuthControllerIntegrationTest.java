@@ -265,7 +265,7 @@ class AuthControllerIntegrationTest {
 				"event-a-id", "hosta-id", "Evento de A", null,
 				LocalDateTime.of(2026, 10, 1, 18, 0), LocalDateTime.of(2026, 10, 1, 23, 0),
 				"Europe/Madrid", "IN_PERSON", "DRAFT",
-				List.of(), false, true, null, null, null, null, null, null);
+				List.of(), true, null, null, null, null, null, null);
 		eventMongoRepository.save(eventA);
 
 		// Host B intenta acceder al evento de Host A → 404 (nunca 403)
@@ -278,14 +278,14 @@ class AuthControllerIntegrationTest {
 				"event-of-a", "hosta-id", "Evento de A", null,
 				LocalDateTime.of(2027, 1, 1, 20, 0), LocalDateTime.of(2027, 1, 1, 23, 0),
 				"Europe/Madrid", "IN_PERSON", "PUBLISHED",
-				List.of(), false, true, null, null, null, null, null, null);
+				List.of(), true, null, null, null, null, null, null);
 		eventMongoRepository.save(inPerson);
 
 		EventDocument online = new EventDocument(
 				"event-online-of-a", "hosta-id", "Evento online de A", null,
 				LocalDateTime.of(2027, 1, 1, 20, 0), LocalDateTime.of(2027, 1, 1, 23, 0),
 				"Europe/Madrid", "ONLINE", "PUBLISHED",
-				List.of(), false, true, null, null, null, null, null, null);
+				List.of(), true, null, null, null, null, null, null);
 		eventMongoRepository.save(online);
 	}
 
@@ -372,17 +372,17 @@ class AuthControllerIntegrationTest {
 				"event-a1", "hosta-id", "Evento A1", null,
 				LocalDateTime.of(2026, 10, 1, 18, 0), LocalDateTime.of(2026, 10, 1, 23, 0),
 				"Europe/Madrid", "IN_PERSON", "DRAFT",
-				List.of(), false, true, null, null, null, null, null, null);
+				List.of(), true, null, null, null, null, null, null);
 		EventDocument eventA2 = new EventDocument(
 				"event-a2", "hosta-id", "Evento A2", null,
 				LocalDateTime.of(2026, 11, 1, 18, 0), LocalDateTime.of(2026, 11, 1, 23, 0),
 				"Europe/Madrid", "IN_PERSON", "DRAFT",
-				List.of(), false, true, null, null, null, null, null, null);
+				List.of(), true, null, null, null, null, null, null);
 		EventDocument eventB1 = new EventDocument(
 				"event-b1", "hostb-id", "Evento B1", null,
 				LocalDateTime.of(2026, 12, 1, 18, 0), LocalDateTime.of(2026, 12, 1, 23, 0),
 				"Europe/Madrid", "IN_PERSON", "DRAFT",
-				List.of(), false, true, null, null, null, null, null, null);
+				List.of(), true, null, null, null, null, null, null);
 		eventMongoRepository.save(eventA1);
 		eventMongoRepository.save(eventA2);
 		eventMongoRepository.save(eventB1);

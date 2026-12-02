@@ -16,7 +16,7 @@ class GuestResponseTest {
 	@Test
 	void acceptsDistinctOptionsAndCopiesTheSelection() {
 		var selected = new java.util.ArrayList<>(List.of("no-id", "yes-id"));
-		var response = GuestResponse.create(event(true), "secret", selected, null, null, NOW);
+		var response = GuestResponse.create(event(), "secret", selected, null, NOW);
 		selected.clear();
 		assertThat(response.responseOptionIds()).containsExactly("no-id", "yes-id");
 	}
@@ -24,57 +24,34 @@ class GuestResponseTest {
 	@Test
 	void rejectsAnEmptySelectionAndDuplicates() {
 		for (List<String> selection : List.of(List.<String>of(), List.of("yes-id", "yes-id"))) {
-			assertThatThrownBy(() -> GuestResponse.create(event(true), "secret", selection, null, null, NOW))
+			assertThatThrownBy(() -> GuestResponse.create(event(), "secret", selection, null, NOW))
 					.isInstanceOf(InvalidResponseOptionException.class);
 		}
 	}
 
 	@Test
 	void rejectsAnOptionThatDoesNotBelongToTheEvent() {
-		assertThatThrownBy(() -> GuestResponse.create(event(true), "secret", List.of("foreign-option"), null, null, NOW))
+		assertThatThrownBy(() -> GuestResponse.create(event(), "secret", List.of("foreign-option"), null, NOW))
 				.isInstanceOf(InvalidResponseOptionException.class);
 	}
 
 	@Test
 	void rejectsAMissingOption() {
-		assertThatThrownBy(() -> GuestResponse.create(event(true), "secret", null, null, null, NOW))
+		assertThatThrownBy(() -> GuestResponse.create(event(), "secret", null, null, NOW))
 				.isInstanceOf(InvalidResponseOptionException.class);
 	}
 
-	@Test
-	void rejectsContentWhenCommentsAreDisabled() {
-		assertThatThrownBy(() -> GuestResponse.create(event(false), "secret", List.of("yes-id"), "comment", null, NOW))
-				.isInstanceOf(ResponseCommentNotAllowedException.class);
-	}
-
-	@ParameterizedTest
-	@NullAndEmptySource
-	@ValueSource(strings = {" ", "\t\n"})
-	void blankCommentsAreAbsentEvenWhenCommentsAreDisabled(String comment) {
-		assertThat(GuestResponse.create(event(false), "secret", List.of("yes-id"), comment, null, NOW).comment()).isNull();
-	}
-
-	@Test
-	void acceptsACommentOfExactly500Characters() {
-		assertThat(GuestResponse.create(event(true), "secret", List.of("yes-id"), "a".repeat(500), null, NOW).comment()).hasSize(500);
-	}
-
-	@Test
-	void rejectsACommentOver500Characters() {
-		assertThatThrownBy(() -> GuestResponse.create(event(true), "secret", List.of("yes-id"), "a".repeat(501), null, NOW))
-				.isInstanceOf(ResponseCommentTooLongException.class);
-	}
 
 	@ParameterizedTest
 	@ValueSource(strings = {"invalid", "a@b", "a b@example.com", "a\t@example.com"})
 	void rejectsInvalidEmail(String email) {
-		assertThatThrownBy(() -> GuestResponse.create(event(true), "secret", List.of("yes-id"), null, email, NOW))
+		assertThatThrownBy(() -> GuestResponse.create(event(), "secret", List.of("yes-id"), email, NOW))
 				.isInstanceOf(InvalidResponseEmailException.class);
 	}
 
 	@Test
 	void normalizesValidEmailAndUsesTheSuppliedInstant() {
-		var response = GuestResponse.create(event(true), "secret", List.of("yes-id"), "comment", " Guest@Example.com ", NOW);
+		var response = GuestResponse.create(event(), "secret", List.of("yes-id"), " Guest@Example.com ", NOW);
 		assertThat(response.email()).isEqualTo("guest@example.com");
 		assertThat(response.answeredAt()).isEqualTo(NOW);
 		assertThat(response.updatedAt()).isEqualTo(NOW);
@@ -84,13 +61,13 @@ class GuestResponseTest {
 	@ParameterizedTest
 	@EnumSource(value = EventStatus.class, names = {"DRAFT", "CANCELLED", "FINISHED"})
 	void rejectsStatesOtherThanPublished(EventStatus status) {
-		assertThatThrownBy(() -> GuestResponse.create(responseEvent(status, true, true, null), "secret", List.of("yes-id"), null, null, NOW))
+		assertThatThrownBy(() -> GuestResponse.create(responseEvent(status, true, null), "secret", List.of("yes-id"), null, NOW))
 				.isInstanceOf(ResponseNotAcceptedException.class);
 	}
 
 	@Test
 	void theDeadlineIsInclusiveAndUsesTheEventsTimeZone() {
-		Event event = responseEvent(EventStatus.PUBLISHED, true, true, LocalDateTime.of(2027, 1, 1, 17, 0));
+		Event event = responseEvent(EventStatus.PUBLISHED, true, LocalDateTime.of(2027, 1, 1, 17, 0));
 		var deadline = java.time.Instant.parse("2027-01-01T16:00:00Z");
 		assertThat(event.acceptsResponses(deadline.minusNanos(1))).isTrue();
 		assertThat(event.acceptsResponses(deadline)).isTrue();
@@ -100,11 +77,11 @@ class GuestResponseTest {
 
 	@Test
 	void theEndIsExclusiveWithoutADeadline() {
-		Event event = event(true);
+		Event event = event();
 		assertThat(event.acceptsResponses(event.endsAtInstant().minusNanos(1))).isTrue();
 		assertThatThrownBy(() -> event.requireAcceptingResponses(event.endsAtInstant())).isInstanceOf(ResponseNotAcceptedException.class);
 		assertThat(event.acceptsResponses(event.endsAtInstant().plusNanos(1))).isFalse();
 	}
 
-	private Event event(boolean comments) { return responseEvent(EventStatus.PUBLISHED, comments, true, null); }
+	private Event event() { return responseEvent(EventStatus.PUBLISHED, true, null); }
 }

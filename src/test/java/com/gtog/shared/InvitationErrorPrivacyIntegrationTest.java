@@ -81,8 +81,8 @@ class InvitationErrorPrivacyIntegrationTest {
 		cases.add(new ErrorCase("response deadline", "PUT", "/response", VALID, "application/json", "*/*", "deadline", 409));
 		cases.add(new ErrorCase("response already answered", "PUT", "/response", VALID, "application/json", "*/*", "answered", 409));
 		cases.add(new ErrorCase("response unknown option", "PUT", "/response", "{\"responseOptionId\":\"absent-option\"}", "application/json", "*/*", "none", 422));
-		cases.add(new ErrorCase("response disabled comment", "PUT", "/response", "{\"responseOptionId\":\"yes-id\",\"comment\":\"" + TOKEN + "\"}", "application/json", "*/*", "noComments", 422));
-		cases.add(new ErrorCase("response long comment", "PUT", "/response", "{\"responseOptionId\":\"yes-id\",\"comment\":\"" + "x".repeat(501) + "\"}", "application/json", "*/*", "none", 422));
+		cases.add(new ErrorCase("legacy response comment", "PUT", "/response", "{\"responseOptionId\":\"yes-id\",\"comment\":\"" + TOKEN + "\"}", "application/json", "*/*", "none", 422));
+		cases.add(new ErrorCase("legacy long response comment", "PUT", "/response", "{\"responseOptionId\":\"yes-id\",\"comment\":\"" + "x".repeat(501) + "\"}", "application/json", "*/*", "none", 422));
 		cases.add(new ErrorCase("response invalid email", "PUT", "/response", "{\"responseOptionId\":\"yes-id\",\"email\":\"" + TOKEN + "@@\"}", "application/json", "*/*", "none", 422));
 		cases.add(new ErrorCase("calendar cancelled", "GET", "/calendar", "", "application/json", "*/*", "cancelled", 409));
 		cases.add(new ErrorCase("calendar rendering", "GET", "/calendar", "", "application/json", "*/*", "rendering", 500));
@@ -98,9 +98,8 @@ class InvitationErrorPrivacyIntegrationTest {
 			case "cancelled" -> mongo.updateFirst(query, new Update().set("status", "CANCELLED"), EventDocument.class);
 			case "finished" -> mongo.updateFirst(query, new Update().set("status", "FINISHED"), EventDocument.class);
 			case "invalidVenue" -> mongo.updateFirst(query, new Update().set("venue.placeName", ""), EventDocument.class);
-			case "noComments" -> mongo.updateFirst(query, new Update().set("allowComment", false), EventDocument.class);
 			case "deadline" -> mongo.updateFirst(query, new Update().set("responseDeadline", java.time.LocalDateTime.of(2027, 1, 1, 15, 0)), EventDocument.class);
-			case "answered" -> mongo.insert(new GuestResponseDocument("event-id", TOKEN, List.of("yes-id"), null, null, NOW, NOW));
+			case "answered" -> mongo.insert(new GuestResponseDocument("event-id", TOKEN, List.of("yes-id"), null, NOW, NOW));
 			case "unexpected" -> doThrow(new RuntimeException("Private " + TOKEN)).when(events).findByGuestToken(TOKEN);
 			case "domain" -> doThrow(new ModalityConflictException("Private " + TOKEN)).when(events).findByGuestToken(TOKEN);
 			case "rendering" -> doThrow(new InvitationCalendarGenerationException()).when(calendar).render(any());

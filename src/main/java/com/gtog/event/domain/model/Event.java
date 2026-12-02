@@ -21,7 +21,6 @@ public class Event {
 	private Modality modality;
 	private EventStatus status;
 	private List<ResponseOption> responseOptions;
-	private boolean allowComment;
 	private boolean allowResponseChange;
 	private LocalDateTime responseDeadline;
 	private Venue venue;
@@ -35,7 +34,7 @@ public class Event {
 
 	private Event(String id, String hostId, String title, String description, EventSchedule schedule,
 			Modality modality, EventStatus status,
-			List<ResponseOption> responseOptions, boolean allowComment, boolean allowResponseChange,
+			List<ResponseOption> responseOptions, boolean allowResponseChange,
 			LocalDateTime responseDeadline, Venue venue, OnlineAccess onlineAccess, Instant cancelledAt,
 			String cancellationReason, Long version) {
 		this.id = id;
@@ -46,7 +45,6 @@ public class Event {
 		this.modality = modality;
 		this.status = status;
 		this.responseOptions = responseOptions;
-		this.allowComment = allowComment;
 		this.allowResponseChange = allowResponseChange;
 		this.responseDeadline = responseDeadline;
 		this.venue = venue;
@@ -288,7 +286,6 @@ public class Event {
 		var updatedDeadline = status == EventStatus.PUBLISHED && !deadlineProvided ? responseDeadline : edit.responseDeadline();
 		if (status == EventStatus.PUBLISHED && schedule instanceof DatePollSchedule
 				&& (!java.util.Objects.equals(updatedDeadline, responseDeadline)
-						|| (edit.allowComment() != null && edit.allowComment() != allowComment)
 						|| (edit.allowResponseChange() != null && edit.allowResponseChange() != allowResponseChange))) {
 			throw new EventScheduleConflictException();
 		}
@@ -339,9 +336,6 @@ public class Event {
 		this.description = edit.description();
 		this.schedule = updatedSchedule;
 		this.modality = newModality;
-		if (edit.allowComment() != null || status == EventStatus.DRAFT) {
-			this.allowComment = Boolean.TRUE.equals(edit.allowComment());
-		}
 		if (edit.allowResponseChange() != null || status == EventStatus.DRAFT) {
 			this.allowResponseChange = !Boolean.FALSE.equals(edit.allowResponseChange());
 		}
@@ -435,10 +429,6 @@ public class Event {
 		}
 	}
 
-	private static boolean resolveAllowComment(Boolean allowComment) {
-		return allowComment != null && allowComment;
-	}
-
 	private static boolean resolveAllowResponseChange(Boolean allowResponseChange) {
 		return allowResponseChange == null || allowResponseChange;
 	}
@@ -507,10 +497,6 @@ public class Event {
 		return List.copyOf(responseOptions);
 	}
 
-	public boolean isAllowComment() {
-		return allowComment;
-	}
-
 	public boolean isAllowResponseChange() {
 		return allowResponseChange;
 	}
@@ -549,7 +535,6 @@ public class Event {
 		private String timeZone;
 		private Modality modality;
 		private List<ResponseOptionDraft> responseOptions;
-		private Boolean allowComment;
 		private Boolean allowResponseChange;
 		private LocalDateTime responseDeadline;
 		private Venue venue;
@@ -613,11 +598,6 @@ public class Event {
 			return this;
 		}
 
-		public Builder allowComment(Boolean allowComment) {
-			this.allowComment = allowComment;
-			return this;
-		}
-
 		public Builder allowResponseChange(Boolean allowResponseChange) {
 			this.allowResponseChange = allowResponseChange;
 			return this;
@@ -658,7 +638,7 @@ public class Event {
 			List<ResponseOption> resolvedResponseOptions = schedule.type() == EventType.DATE_POLL ? List.of() : buildInitialResponseOptions(responseOptions);
 			if (schedule.type() == EventType.FIXED_DATE) { validateResponseOptions(resolvedResponseOptions); }
 			Event event = new Event(UUID.randomUUID().toString(), hostId, title, description, schedule,
-					modality, EventStatus.DRAFT, resolvedResponseOptions, resolveAllowComment(allowComment),
+					modality, EventStatus.DRAFT, resolvedResponseOptions,
 					resolveAllowResponseChange(allowResponseChange), responseDeadline, venue, onlineAccess, null, null,
 					null);
 			event.restorePublicInvitation(publicInvitation);
@@ -680,7 +660,6 @@ public class Event {
 		private Modality modality;
 		private EventStatus status;
 		private List<ResponseOption> responseOptions;
-		private boolean allowComment;
 		private boolean allowResponseChange;
 		private LocalDateTime responseDeadline;
 		private Venue venue;
@@ -752,11 +731,6 @@ public class Event {
 			return this;
 		}
 
-		public ReconstituteBuilder allowComment(boolean allowComment) {
-			this.allowComment = allowComment;
-			return this;
-		}
-
 		public ReconstituteBuilder allowResponseChange(boolean allowResponseChange) {
 			this.allowResponseChange = allowResponseChange;
 			return this;
@@ -799,7 +773,7 @@ public class Event {
 
 		public Event build() {
 			Event event = new Event(id, hostId, title, description, schedule == null ? FixedDateSchedule.reconstitute(startsAt, endsAt, timeZone) : schedule, modality, status,
-					responseOptions, allowComment, allowResponseChange, responseDeadline, venue, onlineAccess,
+					responseOptions, allowResponseChange, responseDeadline, venue, onlineAccess,
 					cancelledAt, cancellationReason, version);
 			if (schedule instanceof DatePollSchedule) { validatePollFields(startsAt, endsAt, responseOptions); schedule.validateResponseDeadline(responseDeadline); }
 			event.guests = guests;

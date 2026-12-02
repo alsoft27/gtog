@@ -19,6 +19,7 @@ Si algo de este archivo contradice la especificación, gana la especificación y
     - `docs/casos-de-uso.md`: recorridos del API, ejemplos y verificación de métodos, seguridad y resultados.
     - `docs/modelo-evento.md`: contrato técnico del agregado de evento.
     - `docs/modelo-invitado.md`: contrato técnico del invitado dentro de event.
+    - `docs/modelo-comentario-evento.md`: contrato, autorización y persistencia del muro.
     - `docs/modelo-usuario.md`: contrato técnico del agregado de usuario.
 - Las decisiones y sus razones están en `docs/plan-iteracion-1.md`, sección Decisiones tomadas. Si propones contradecir alguna, léela primero y explica por qué hay que revisarla. No la cambies sin avisar.
 - Si estas instrucciones, los documentos y el código divergen, avísame; no decidas por tu cuenta cuál gana. Las decisiones aprobadas se reflejan en estas instrucciones y en los documentos del proyecto.
@@ -62,13 +63,13 @@ Usa estas equivalencias entre la especificación en español y el código en ing
 | Estado de invitación | `InvitationStatus` |
 | Modalidad | `Modality` |
 | Canal de envío | `DeliveryChannel` |
-| Muro social | `WallPost` |
+| Publicación del muro | `EventComment` |
 
 ---
 
 ## Lo que no debes hacer
 
-- **No añadas funcionalidad de iteraciones futuras.** Muro social, acompañantes, check-in y modalidad híbrida están fuera de alcance a propósito. Si crees que algo lo necesita, pregunta antes. La consulta de disponibilidad entre fechas está aprobada y se desarrolla por los pasos de docs/plan-iteracion-1.md, §2.
+- **No añadas funcionalidad de iteraciones futuras.** Multimedia y respuestas en el muro, acompañantes, check-in y modalidad híbrida quedan fuera. El muro de texto y la consulta de disponibilidad están aprobados.
 - **No añadas dependencias sin preguntar.** MapStruct, Lombok, ModelMapper y similares son decisiones de arquitectura, no detalles.
 - **No pongas anotaciones de framework en `domain/`.** Es la forma más fácil de destruir la arquitectura sin darse cuenta.
 - **No generes todas las colecciones y casos de uso de golpe.** Trabajamos por rebanada vertical: dominio, puerto, adaptador, controlador y test, funcionando de punta a punta antes de pasar a la siguiente.
@@ -167,7 +168,7 @@ Los campos, documentos e índices se detallan en [modelo-evento.md](docs/modelo-
 
 - `events` embebe `responseOptions[]` y `guests[]`; la respuesta va en `responses`, nunca en el invitado.
 - Una respuesta por `(eventId, guestToken)`, con índice único; cambiarla es un upsert, no otro documento.
-- `wall_posts` (iteración 2) referencia `eventId`: nunca embebido en el evento. Los comentarios pueden embeberse en la publicación; los contadores usan `$inc`, nunca leer y reescribir.
+- `event_comments` referencia `eventId`. El muro es texto plano de participantes y es independiente de las respuestas. No embeber en el evento ni publicar textos históricos. Ver [modelo-comentario-evento.md](docs/modelo-comentario-evento.md).
 
 R12: `auth_tokens` guarda solo hash SHA-256; índices únicos hash/(userId,purpose) y TTL expiresAt. Emitir por upsert y consumir por find-and-delete con propósito y expiresAt > Clock. Cuota auth propia, nunca la de invitaciones. verify-email es público con CSRF; /me y resend-verification exigen sesión. La puerta POST /api/events lee HostEmailVerificationPort, nunca la sesión. Forgot-password: formato antes de encolar; búsqueda, reserva, emisión y envío dentro del ejecutor acotado; 202 uniforme, sin reintentos. Reset: Password.validateRaw antes de consumir; después hash, escritura parcial de passwordHash/emailVerified, borrado de otros tokens e invalidación de sesiones, sin login automático; un fallo posterior gasta el token. Conserva CSRF y no-store exacto; nunca abras /api/auth/** en bloque. Ver [modelo-usuario.md](docs/modelo-usuario.md).
 
@@ -207,7 +208,7 @@ En DATE_POLL, `pollRevision` identifica la ronda, no la versión del documento. 
 - Enums persistidos como cadenas, nunca como ordinal.
 - Marcas de tiempo en UTC. La zona horaria del evento es un campo aparte.
 - Teléfonos en formato **E.164**, normalizados al escribir.
-- **Sin integridad referencial nativa.** MongoDB no impone restricciones de clave foránea entre colecciones. Quien elimina un elemento de `events` es responsable de borrar en cascada lo que depende de él en `responses` y, cuando existan, en `wall_posts`. La cascada se orquesta en aplicación: para el invitado, exige confirmación si ya respondió, retíralo primero de `events` y solo después limpia su respuesta. Si falla la retirada, no borres la respuesta. Nunca delegues la cascada al dominio ni confíes en que la base de datos la gestione.
+- **Sin integridad referencial nativa.** Para borrar un invitado, exige confirmación si ya respondió, retíralo primero y después limpia su respuesta en aplicación. Si falla la retirada, no borres la respuesta. Conserva sus publicaciones. Un futuro borrado del evento debe limpiar también `event_comments`. Nunca delegues la cascada al dominio ni a MongoDB.
 - Transacciones multidocumento: solo al reprogramar y responder en FIXED_DATE y para sus lecturas coherentes. Pide aprobación para otros usos. Ver [modelo-evento.md](docs/modelo-evento.md#edición-de-eventos-publicados).
 
 ---

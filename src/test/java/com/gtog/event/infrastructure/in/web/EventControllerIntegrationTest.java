@@ -272,7 +272,7 @@ class EventControllerIntegrationTest {
 				.andExpect(jsonPath("$.responseOptions[0].countsAsAttendance").value(true))
 				.andExpect(jsonPath("$.responseOptions[1].label").value("No asisto"))
 				.andExpect(jsonPath("$.responseOptions[1].countsAsAttendance").value(false))
-				.andExpect(jsonPath("$.allowComment").value(false))
+				.andExpect(jsonPath("$.allowComment").doesNotHaveJsonPath())
 				.andExpect(jsonPath("$.allowResponseChange").value(true));
 	}
 
@@ -300,7 +300,7 @@ class EventControllerIntegrationTest {
 				.perform(post("/api/events").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(requestBody))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.responseOptions.length()").value(3))
-				.andExpect(jsonPath("$.allowComment").value(true))
+				.andExpect(jsonPath("$.allowComment").doesNotHaveJsonPath())
 				.andReturn().getResponse().getHeader("Location");
 
 		mockMvc.perform(get(location))
@@ -592,7 +592,7 @@ class EventControllerIntegrationTest {
 				.with(csrf()).contentType(MediaType.APPLICATION_JSON).content(requestBody))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.title").value("Boda"))
-				.andExpect(jsonPath("$.allowComment").value(true))
+				.andExpect(jsonPath("$.allowComment").doesNotHaveJsonPath())
 				.andExpect(jsonPath("$.allowResponseChange").value(false))
 				.andExpect(jsonPath("$.status").value("DRAFT"));
 	}

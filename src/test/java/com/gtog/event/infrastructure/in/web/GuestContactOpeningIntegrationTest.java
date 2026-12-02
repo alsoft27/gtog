@@ -231,7 +231,7 @@ class GuestContactOpeningIntegrationTest {
 
 	private void insertResponse(com.gtog.event.domain.model.Event event, Guest guest) {
 		mongo.insert(new com.gtog.event.infrastructure.out.persistence.GuestResponseDocument(event.getId(), guest.getToken(),
-				java.util.List.of(event.getResponseOptions().getFirst().id()), null, null, java.time.Instant.EPOCH, java.time.Instant.EPOCH));
+				java.util.List.of(event.getResponseOptions().getFirst().id()), null, java.time.Instant.EPOCH, java.time.Instant.EPOCH));
 	}
 
 	private org.mockito.stubbing.Answer<Object> openingBeforeWrite(long version, String token) {

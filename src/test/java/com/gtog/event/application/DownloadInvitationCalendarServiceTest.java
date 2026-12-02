@@ -43,7 +43,7 @@ class DownloadInvitationCalendarServiceTest {
 
 	@Test
 	void draftReturnsNotFoundBeforeLookingUpResponsesOrRendering() {
-		when(events.findByGuestToken("private-token")).thenReturn(Optional.of(responseEvent(EventStatus.DRAFT, true, true, null)));
+		when(events.findByGuestToken("private-token")).thenReturn(Optional.of(responseEvent(EventStatus.DRAFT, true, null)));
 		assertThatThrownBy(() -> service.downloadCalendar("private-token")).isInstanceOf(InvitationNotFoundException.class)
 				.hasMessage("Invitation not found");
 		verifyNoInteractions(responses, renderer);
@@ -51,7 +51,7 @@ class DownloadInvitationCalendarServiceTest {
 
 	@Test
 	void cancelledCannotBeDownloadedEvenThoughItsPublicPageExists() {
-		var event = responseEvent(EventStatus.CANCELLED, true, true, null);
+		var event = responseEvent(EventStatus.CANCELLED, true, null);
 		String token = event.getGuests().getFirst().getToken();
 		when(events.findByGuestToken(token)).thenReturn(Optional.of(event));
 		assertThatThrownBy(() -> service.downloadCalendar(token)).isInstanceOf(InvitationCalendarNotAvailableException.class)
@@ -61,7 +61,7 @@ class DownloadInvitationCalendarServiceTest {
 
 	@Test
 	void finishedStillDownloadsWithoutGivingTheRendererAnyOnlineSecret() {
-		var event = responseEvent(EventStatus.FINISHED, true, true, null, LinkVisibility.ALWAYS);
+		var event = responseEvent(EventStatus.FINISHED, true, null, LinkVisibility.ALWAYS);
 		String token = event.getGuests().getFirst().getToken();
 		when(events.findByGuestToken(token)).thenReturn(Optional.of(event));
 		when(renderer.render(any())).thenReturn(new byte[]{1});
@@ -73,7 +73,7 @@ class DownloadInvitationCalendarServiceTest {
 
 	@Test
 	void passesTheEventIdAndInjectedTimeAndOnlyTheFilteredUrlWithoutSavingTheEvent() {
-		var event = responseEvent(EventStatus.PUBLISHED, true, true, null, LinkVisibility.ALWAYS);
+		var event = responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ALWAYS);
 		String token = event.getGuests().getFirst().getToken();
 		when(events.findByGuestToken(token)).thenReturn(Optional.of(event));
 		when(renderer.render(any())).thenReturn(new byte[]{1});

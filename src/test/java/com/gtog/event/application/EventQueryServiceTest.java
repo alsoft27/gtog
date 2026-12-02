@@ -89,7 +89,7 @@ class EventQueryServiceTest {
 				com.gtog.event.GuestTestFixtures.guest(10), com.gtog.event.GuestTestFixtures.guest(11));
 		var replies = List.of(response(first, 1, "yes-id"), response(first, 2, "no-id"),
 				response(second, 0, second.getResponseOptions().getFirst().id()),
-				new GuestResponse(first.getId(), "orphan-token", List.of("yes-id"), null, null, NOW, NOW));
+				new GuestResponse(first.getId(), "orphan-token", List.of("yes-id"), null, NOW, NOW));
 		when(eventRepositoryPort.findByHostId("host-1")).thenReturn(List.of(first, second));
 		when(responses.findByEventIds(Set.of(first.getId(), second.getId()))).thenReturn(replies);
 
@@ -128,7 +128,7 @@ class EventQueryServiceTest {
 				.modality(Modality.IN_PERSON)
 				.status(EventStatus.DRAFT)
 				.responseOptions(responseOptions)
-				.allowComment(false)
+
 				.allowResponseChange(true)
 				.version(0L)
 				.build();

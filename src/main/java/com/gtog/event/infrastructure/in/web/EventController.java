@@ -126,7 +126,6 @@ public class EventController {
 				request.timeZone(),
 				request.modality(),
 				responseOptionDrafts,
-				request.allowComment(),
 				request.allowResponseChange(),
 				request.responseDeadline(),
 				venue,
@@ -194,7 +193,7 @@ public class EventController {
 						request.onlineAccess().instructions(), request.onlineAccess().linkVisibility(),
 						request.onlineAccess().hoursBefore());
 		EventEdit edit = new EventEdit(request.title(), request.description(), request.startsAt(), request.endsAt(),
-				request.timeZone(), request.modality(), venue, onlineAccess, request.allowComment(), request.allowResponseChange(),
+				request.timeZone(), request.modality(), venue, onlineAccess, request.allowResponseChange(),
 				request.deadlineValue(), request.eventType(), request.fixedDates());
 		UpdateEventCommand command = new UpdateEventCommand(principal.getUserId(), id, edit,
 				request.deadlineProvided(), request.responseResetConfirmed());
@@ -268,7 +267,7 @@ public class EventController {
 	@Operation(summary = "Reemplaza las opciones de respuesta de un evento",
 			description = "Sustituye la lista completa en DRAFT o PUBLISHED. En PUBLISHED no se puede eliminar una opcion "
 					+ "con respuestas ni cambiar su countsAsAttendance. Para conservar el id, envialo de vuelta; una opcion "
-					+ "sin id se crea como nueva. allowComment, allowResponseChange y responseDeadline se gestionan "
+					+ "sin id se crea como nueva. allowResponseChange y responseDeadline se gestionan "
 					+ "a traves de PUT /api/events/{id}.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "Opciones reemplazadas. Devuelve el evento completo.",

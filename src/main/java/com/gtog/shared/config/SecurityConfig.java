@@ -118,6 +118,10 @@ public class SecurityConfig {
 		config.setAllowedHeaders(List.of("*"));
 		config.setAllowCredentials(true);
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+		CorsConfiguration wall = new CorsConfiguration(config);
+		wall.setExposedHeaders(List.of("Retry-After", "Location"));
+		source.registerCorsConfiguration("/api/events/*/comments/**", wall);
+		source.registerCorsConfiguration("/api/invitations/*/comments/**", wall);
 		source.registerCorsConfiguration("/**", config);
 		return source;
 	}

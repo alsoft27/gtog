@@ -280,7 +280,7 @@ class ResponseOptionsAndCascadeIntegrationTest {
 
 	private void seed(EventStatus state) {
 		eventDocuments.deleteAll();
-		var event = events.save(responseEvent(state, true, true, null, LinkVisibility.ON_CONFIRMATION));
+		var event = events.save(responseEvent(state, true, null, LinkVisibility.ON_CONFIRMATION));
 		token = event.getGuests().getFirst().getToken();
 		otherToken = event.getGuests().get(1).getToken();
 	}
@@ -289,7 +289,7 @@ class ResponseOptionsAndCascadeIntegrationTest {
 				.content("{\"responseOptionId\":\"yes-id\"}")).andExpect(status().isOk());
 	}
 	private void insertResponse(String eventId, String guestToken, String optionId) {
-		responses.insert(new com.gtog.event.domain.model.GuestResponse(eventId, guestToken, java.util.List.of(optionId), null, null, NOW, NOW));
+		responses.insert(new com.gtog.event.domain.model.GuestResponse(eventId, guestToken, java.util.List.of(optionId), null, NOW, NOW));
 	}
 	private String invitation() { return "/api/invitations/" + token; }
 }

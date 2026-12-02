@@ -55,7 +55,7 @@ class ReplaceResponseOptionsServiceTest {
 
 	@Test
 	void passesTheAnsweredOptionIdsToTheDomainBeforeSavingAPublishedEvent() {
-		Event event = com.gtog.event.ResponseTestFixtures.responseEvent(EventStatus.PUBLISHED, true, true, null);
+		Event event = com.gtog.event.ResponseTestFixtures.responseEvent(EventStatus.PUBLISHED, true, null);
 		when(eventRepositoryPort.findById("event-id")).thenReturn(Optional.of(event));
 		when(responses.findAnsweredOptionIds("event-id")).thenReturn(java.util.Set.of("yes-id"));
 		var command = new ReplaceResponseOptionsCommand("host-1", "event-id", List.of(
@@ -104,7 +104,7 @@ class ReplaceResponseOptionsServiceTest {
 				.modality(Modality.IN_PERSON)
 				.status(EventStatus.DRAFT)
 				.responseOptions(responseOptions)
-				.allowComment(false)
+
 				.allowResponseChange(true)
 				.version(0L)
 				.build();

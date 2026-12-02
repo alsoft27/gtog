@@ -48,7 +48,7 @@ class DatePollPublicationTest {
 		assertThat(event.getSchedule()).isEqualTo(before);
 	}
 	@Test void aPollCannotStoreAnAttendanceOptionResponse() {
-		assertThatThrownBy(() -> GuestResponse.create(published(null), "guest", List.of("option"), null, null,
+		assertThatThrownBy(() -> GuestResponse.create(published(null), "guest", List.of("option"), null,
 				Instant.parse("2027-03-01T10:00:00Z"))).isInstanceOf(EventScheduleConflictException.class);
 	}
 }

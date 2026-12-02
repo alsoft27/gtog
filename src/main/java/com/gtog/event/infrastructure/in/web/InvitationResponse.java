@@ -20,7 +20,7 @@ import com.gtog.event.domain.model.Modality;
 public record InvitationResponse(GuestName guest, String title, String description, EventStatus status,
 		Modality modality, LocalDateTime startsAt, LocalDateTime endsAt, String timeZone,
 		Instant startsAtInstant, Instant endsAtInstant, VenueDetails venue, List<Option> responseOptions,
-		boolean allowComment, boolean allowResponseChange, LocalDateTime responseDeadline,
+		boolean allowResponseChange, LocalDateTime responseDeadline,
 		Instant cancelledAt, String cancellationReason, OnlineAccessInfo onlineAccessInfo,
 		@Schema(description = "Bloque omitido completamente mientras el acceso no sea visible") OnlineAccessDetails onlineAccess, MyResponse myResponse,
 		@Schema(description = "Permite modificar una respuesta existente; false si todavía no ha respondido.") boolean canChangeResponse,
@@ -39,7 +39,7 @@ public record InvitationResponse(GuestName guest, String title, String descripti
 	public record MyResponse(
 			@io.swagger.v3.oas.annotations.media.ArraySchema(minItems = 1, uniqueItems = true,
 					arraySchema = @Schema(requiredMode = Schema.RequiredMode.REQUIRED)) List<String> responseOptionIds,
-			String comment, Instant answeredAt, Instant updatedAt) {}
+			Instant answeredAt, Instant updatedAt) {}
 
 	public record GuestName(String name) {}
 	public record Option(String id, String label) {}
@@ -58,10 +58,10 @@ public record InvitationResponse(GuestName guest, String title, String descripti
 				view.modality(), view.startsAt(), view.endsAt(), view.timeZone(), view.startsAtInstant(), view.endsAtInstant(),
 				venue == null ? null : new VenueDetails(venue.placeName(), venue.address(), venue.latitude(), venue.longitude(), venue.placeId(), venue.directions()),
 				view.responseOptions().stream().map(option -> new Option(option.id(), option.label())).toList(),
-				view.allowComment(), view.allowResponseChange(), view.responseDeadline(), view.cancelledAt(), view.cancellationReason(),
+				view.allowResponseChange(), view.responseDeadline(), view.cancelledAt(), view.cancellationReason(),
 				info == null ? null : new OnlineAccessInfo(info.platform(), info.linkVisibility(), info.hoursBefore()),
 				access == null ? null : new OnlineAccessDetails(access.url(), access.roomId(), access.password(), access.instructions()),
-				view.myResponse() == null ? null : new MyResponse(view.myResponse().responseOptionIds(), view.myResponse().comment(), view.myResponse().answeredAt(), view.myResponse().updatedAt()),
+				view.myResponse() == null ? null : new MyResponse(view.myResponse().responseOptionIds(), view.myResponse().answeredAt(), view.myResponse().updatedAt()),
 				view.canChangeResponse(), view.canRespond(), view.eventType(), PublicDatePollResponse.from(view.datePoll()),
 				availability == null ? null : new MyAvailability(availability.pollRevision(), availability.candidateDateIds(),
 						availability.answeredAt(), availability.updatedAt()),

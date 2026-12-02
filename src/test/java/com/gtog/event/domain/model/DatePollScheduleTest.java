@@ -76,16 +76,14 @@ class DatePollScheduleTest {
 	}
 	@Test void generalDraftEditingPreservesCandidateIdentitiesAndOptionalTimes() {
 		Event event = builder().build(); var before = ((DatePollSchedule) event.getSchedule()).candidateDates();
-		event.edit(new EventEdit("Editado", "Descripción", null, null, "America/Bogota", Modality.IN_PERSON, null, null,
-				true, false, DEADLINE, EventType.DATE_POLL));
+		event.edit(new EventEdit("Editado", "Descripción", null, null, "America/Bogota", Modality.IN_PERSON, null, null, false, DEADLINE, EventType.DATE_POLL));
 		assertThat(event.getTitle()).isEqualTo("Editado");
 		assertThat(event.getTimeZone()).isEqualTo("America/Bogota");
 		assertThat(((DatePollSchedule) event.getSchedule()).candidateDates()).isEqualTo(before);
 		assertThat(event.getStartsAt()).isNull(); assertThat(event.getEndsAt()).isNull();
 	}
 	@Test void generalEditingCannotConvertTheEventType() {
-		assertThatThrownBy(() -> builder().build().edit(new EventEdit("Cena", null, DEADLINE, DEADLINE.plusHours(1), "UTC", Modality.IN_PERSON, null, null,
-				false, true, DEADLINE, EventType.FIXED_DATE))).isInstanceOf(IncompatibleEventScheduleException.class);
+		assertThatThrownBy(() -> builder().build().edit(new EventEdit("Cena", null, DEADLINE, DEADLINE.plusHours(1), "UTC", Modality.IN_PERSON, null, null, true, DEADLINE, EventType.FIXED_DATE))).isInstanceOf(IncompatibleEventScheduleException.class);
 	}
 	@Test void responseOptionsCannotBeInstalledInsteadOfCandidates() {
 		assertThatThrownBy(() -> builder().build().replaceResponseOptions(List.of(), Set.of())).isInstanceOf(EventScheduleConflictException.class);

@@ -39,6 +39,8 @@ import com.gtog.event.domain.model.EventGuestsNotEditableException;
 import com.gtog.event.domain.model.EventConcurrentModificationException;
 import com.gtog.event.domain.model.ResponseResetConfirmationRequiredException;
 import com.gtog.event.domain.model.StaleScheduleException;
+import com.gtog.event.domain.model.EventCommentException;
+import com.gtog.event.domain.model.ResponseCommentRemovedException;
 import com.gtog.event.domain.model.GuestNotFoundException;
 import com.gtog.event.domain.model.GuestResponseDeletionConfirmationRequiredException;
 import com.gtog.event.domain.model.EventNotCancellableException;
@@ -122,7 +124,11 @@ public class GlobalExceptionHandler {
 	public ResponseEntity<ProblemDetail> handleGuestResponse(GuestResponseException exception) {
 		HttpStatus status = exception instanceof ResponseNotAcceptedException || exception instanceof ResponseChangeNotAllowedException
 				? HttpStatus.CONFLICT : HttpStatus.UNPROCESSABLE_ENTITY;
-		return invitationProblem(status, exception.getMessage());
+		var response = invitationProblem(status, exception.getMessage());
+		if (exception instanceof ResponseCommentRemovedException) {
+			java.util.Objects.requireNonNull(response.getBody()).setProperty("code", "RESPONSE_COMMENT_REMOVED");
+		}
+		return response;
 	}
 
 	@ExceptionHandler(GuestResponseStorageException.class)
@@ -135,6 +141,32 @@ public class GlobalExceptionHandler {
 		problem.setInstance(URI.create("/api/invitations"));
 		return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON)
 				.cacheControl(CacheControl.noStore()).body(problem);
+	}
+
+	@ExceptionHandler(EventCommentException.class)
+	public ResponseEntity<ProblemDetail> handleEventComment(EventCommentException exception) {
+		var status = switch (exception.reason()) {
+			case NOT_FOUND -> HttpStatus.NOT_FOUND;
+			case INVALID_TEXT -> HttpStatus.UNPROCESSABLE_ENTITY;
+			case COMMENT_RATE_LIMIT -> HttpStatus.TOO_MANY_REQUESTS;
+			default -> HttpStatus.CONFLICT;
+		};
+		var detail = switch (exception.reason()) {
+			case NOT_FOUND -> "Event comment not found";
+			case INVALID_TEXT -> "Comment must contain 1 to 500 valid Unicode code points";
+			case COMMENT_RATE_LIMIT -> "Comment posting limit reached";
+			case WALL_READ_ONLY -> "Event wall is read-only";
+			case COMMENT_DELETED -> "The original comment was deleted";
+			case COMMENT_IDEMPOTENCY_CONFLICT -> "The publication key already belongs to another comment";
+		};
+		var problem = ProblemDetail.forStatusAndDetail(status, detail);
+		if (exception.reason() != EventCommentException.Reason.NOT_FOUND) {
+			problem.setProperty("code", exception.reason().name());
+		}
+		var response = ResponseEntity.status(status).cacheControl(CacheControl.noStore())
+				.contentType(MediaType.APPLICATION_PROBLEM_JSON);
+		if (exception.retryAfter() > 0) { response.header("Retry-After", Long.toString(exception.retryAfter())); }
+		return response.body(problem);
 	}
 
 	@ExceptionHandler(StaleScheduleException.class)

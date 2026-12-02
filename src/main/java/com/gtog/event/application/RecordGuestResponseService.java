@@ -9,6 +9,7 @@ import com.gtog.event.domain.model.Guest;
 import com.gtog.event.domain.model.GuestResponse;
 import com.gtog.event.domain.model.InvitationNotFoundException;
 import com.gtog.event.domain.model.InvitationView;
+import com.gtog.event.domain.model.ResponseCommentRemovedException;
 import com.gtog.event.domain.port.in.RecordGuestResponseCommand;
 import com.gtog.event.domain.port.in.RecordGuestResponseUseCase;
 import com.gtog.event.domain.port.out.EventRepositoryPort;
@@ -42,7 +43,8 @@ public class RecordGuestResponseService implements RecordGuestResponseUseCase {
 				.orElseThrow(InvitationNotFoundException::new);
 		var now = clock.instant();
 		event.requireScheduleVersion(command.scheduleVersion());
-		GuestResponse response = GuestResponse.create(event, command.token(), command.responseOptionIds(), command.comment(), command.email(), now);
+		GuestResponse response = GuestResponse.create(event, command.token(), command.responseOptionIds(), command.email(), now);
+		if (command.legacyCommentProvided()) { throw new ResponseCommentRemovedException(); }
 		if (!events.fenceGuestResponse(event)) { throw new EventConcurrentModificationException(); }
 		// Nunca consultar existencia antes de insertar: el indice unico decide quien gana la carrera.
 		GuestResponse stored = event.responseAcceptancePolicy(now).allowResponseChange() ? responses.upsert(response) : responses.insert(response);

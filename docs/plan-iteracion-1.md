@@ -15,7 +15,8 @@ de despliegue público de §7 y la deuda abierta de §6, incluida D-UNVERIFIED-S
 El frontend Angular se desarrolla y valida en el repositorio separado `gtog_app`.
 Los recorridos y ejemplos del API están en [casos-de-uso.md](casos-de-uso.md), con la verificación de rutas, seguridad y resultados.
 
-`mvn clean verify`: 1.299 tests, 0 fallos, 0 errores y 0 omitidos tras habilitar la edición publicada.
+`mvn clean verify`: 1.317 tests, 0 fallos, 0 errores y 0 omitidos con el muro de texto.
+La edición publicada se verificó con 1.299 tests.
 La selección múltiple en fecha fija se verificó con 1.293 tests.
 Los ajustes anteriores de fecha fija y ubicación se verificaron con 1.273 tests.
 El paso 8 verificó 1.261 tests y añadió seis casos. El paso 7 añadió un caso de integración, el paso 6 añadió cuatro casos y el paso 5, doce. El paso 4 añadió 35 casos: 10 de dominio, 5 de compositores
@@ -48,6 +49,7 @@ Maven por defecto, springdoc-openapi, iCal4j 4.2.0, libphonenumber 9.0.43, Mailj
 | R9 | Panel de un evento y contadores en el listado |
 | Fecha fija — selección múltiple | Una respuesta por invitado con sustitución atómica de las opciones, lectura de BSON antiguo y nuevos recuentos en el panel |
 | Edición publicada | El cambio efectivo de un horario fijo borra respuestas con confirmación y exige la versión vigente al responder |
+| Muro de texto | Validado funcionalmente y aprobado. Consulta paginada, publicación y moderación por sesión o invitación individual. Independiente de respuestas y planificación |
 | Cookie CSRF | Se emite en el primer `GET`; las invitaciones públicas quedan excluidas |
 | Errores HTTP | 401 y 403 escritos como `ProblemDetail`, y advice MVC con detalle fijo y `instance` constante |
 | R10 | Correo: reservas atómicas, cuota diaria, transporte Mailjet, endpoint de envío y cabecera `Content-Language: es` |
@@ -564,7 +566,8 @@ regla de negocio y debe poder probarse sin Spring. Un evento ajeno da 404, no 40
 **MongoDB con colecciones separadas por patrón de escritura**, no por entidad: `users`; `events`, con
 opciones e invitados embebidos; `responses`, un documento por respuesta de invitado, que es la escritura
 concurrente que justificó separarlas; las escrituras concurrentes sobre `events` (aperturas, reservas de
-envío, confirmaciones) son parciales y atómicas. `wall_posts` en el futuro, nunca embebido porque crece sin límite.
+envío, confirmaciones) son parciales y atómicas. `event_comments` es independiente para permitir paginar el
+muro sin cargar el agregado. El muro no usa transacciones multidocumento.
 
 **Las respuestas van fuera del evento.** Embebidas, veinte invitados contestando a la vez se pisarían.
 
@@ -791,6 +794,11 @@ salud de Mongo), D-7 (opciones en eventos publicados, R8), D-CONFIRMED-LINK (R8)
 - Dominio y remitente de Mailjet validados, con SPF, DKIM y DMARC en `PASS`, comprobados con un envío real.
 
 ## 8. Notas para el frontend
+
+- Compartir el componente del muro entre el detalle del anfitrión y la invitación individual. Usar
+  `canPost`, `canDelete`, `nextCursor` y `Idempotency-Key`. Mostrar nombres y contenido como texto
+  e indicar su visibilidad al participante. Quitar `allowComment` del editor y `comment` de la respuesta.
+  Ver el [contrato del muro](modelo-comentario-evento.md#contrato-http).
 
 - Habilitar la edición en `DRAFT` y `PUBLISHED`, aunque el inicio haya pasado. En publicado, dejar
   modalidad y tipo en solo lectura. En `DATE_POLL`, conservar zona, candidatas y configuración del PUT

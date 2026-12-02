@@ -38,7 +38,7 @@ class DatePollInvitationComposerTest {
 	@Test void publicViewsDoNotTreatAttendanceDocumentsAsPollAvailability() {
 		Event event = published(null); event.addGuest(guest);
 		var view = InvitationViewFactory.create(event, guest, Instant.parse("2027-03-01T10:00:00Z"),
-				new GuestResponse(event.getId(), guest.getToken(), java.util.List.of("old-option"), "private-comment", "private-email@example.com", Instant.EPOCH, Instant.EPOCH));
+				new GuestResponse(event.getId(), guest.getToken(), java.util.List.of("old-option"), "private-email@example.com", Instant.EPOCH, Instant.EPOCH));
 		assertThat(view.datePoll().candidateDates()).hasSize(3);
 		assertThat(view.myResponse()).isNull(); assertThat(view.myAvailability()).isNull(); assertThat(view.canRespond()).isTrue(); assertThat(view.canChangeResponse()).isFalse();
 	}

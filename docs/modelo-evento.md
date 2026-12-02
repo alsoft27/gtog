@@ -7,7 +7,7 @@ cascada y calendario (R8), panel y contadores en el listado (R9), reservas atóm
 y generación de enlaces y confirmación manual de WhatsApp (R11), además del enlace público de alta (RF-2.19) y la consulta de fechas por definir.
 La vista pública incluye `canRespond`,
 calculado con la misma política que el PUT de respuesta. Las respuestas viven en `responses`, nunca
-embebidas en el evento. El muro social y Telegram siguen pendientes.
+embebidas en el evento. El [muro de texto](modelo-comentario-evento.md) se guarda por separado. Telegram sigue pendiente.
 
 ---
 
@@ -204,7 +204,6 @@ persistido sin generar identidad ni aplicar defaults nuevos; valida la integrida
 | `cancelledAt` | `Instant` (nullable) | Instante de cancelación. `null` si el evento no está cancelado. |
 | `cancellationReason` | `String` (nullable) | Motivo de cancelación, opcional. |
 | `responseOptions` | `List<ResponseOption>` | En `FIXED_DATE`, entre 2 y 5 embebidas; vacío en `DATE_POLL`. |
-| `allowComment` | `boolean` | Si el invitado puede añadir un comentario a su respuesta. Default `false`: es un dato personal que el anfitrión debe activar de forma consciente. |
 | `allowResponseChange` | `boolean` | Si el invitado puede cambiar su respuesta tras enviarla. Default `true`. |
 | `responseDeadline` | `LocalDateTime` | En `FIXED_DATE` es opcional. Como máximo el instante local de inicio si hay hora o el día de inicio si no la hay; obligatorio en `DATE_POLL`. Sin valor por defecto. |
 | `venue` | `Venue` (nullable) | Ver más abajo. Obligatorio si `modality` es `IN_PERSON`, prohibido si es `ONLINE`. |
@@ -494,10 +493,11 @@ dentro del mismo `guests[]`. Ver `docs/modelo-invitado.md`.
 | `GetEventByIdUseCase` | `EventQueryService` | Devuelve el evento completo o lanza `EventNotFoundException`. |
 | `GetEventDashboardUseCase` | `GetEventDashboardService` | Comprueba propiedad, lee respuestas por un puerto en una consulta y calcula EventAttendanceSummary sin escrituras. |
 | `ListEventsByHostUseCase` | `EventQueryService` | Lista proyecciones EventSummary (evento y totales), sin paginación. Lee una sola vez las respuestas de todos los eventos del anfitrión y reutiliza el cálculo del panel. |
-| `ReplaceResponseOptionsUseCase` | `ReplaceResponseOptionsService` | Comprueba propiedad; en PUBLISHED consulta los ids con respuestas mediante un puerto, los pasa al dominio junto con la lista y guarda con bloqueo optimista. No cambia allowComment/allowResponseChange/responseDeadline. |
+| `ReplaceResponseOptionsUseCase` | `ReplaceResponseOptionsService` | Comprueba propiedad; en PUBLISHED consulta los ids con respuestas mediante un puerto, los pasa al dominio junto con la lista y guarda con bloqueo optimista. Conserva allowResponseChange y responseDeadline. |
 | `ReplaceVenueUseCase` | `EventLocationService` | Busca el evento, delega en `event.replaceVenue(...)` y lo guarda. |
 | `ReplaceOnlineAccessUseCase` | `EventLocationService` | Busca el evento, delega en `event.replaceOnlineAccess(...)` y lo guarda. |
-| `UpdateEventUseCase` | `UpdateEventService` | Busca el evento, delega en `event.edit(EventEdit)` y lo guarda. `allowComment`/`allowResponseChange`/`responseDeadline` se editan aquí, no en `replaceResponseOptions`. |
+| `UpdateEventUseCase` | `UpdateEventService` | Busca el evento, delega en `event.edit(EventEdit)` y lo guarda. Gestiona `allowResponseChange` y `responseDeadline`. |
+| `EventWallUseCase` | `EventWallService` | Comprueba propietario o token individual y delega en la política del muro. Almacena publicaciones en `event_comments` sin alterar el evento ni las respuestas. |
 | `ChangeResponseDeadlineUseCase` | `ChangeResponseDeadlineService` | Comprueba propiedad, valida plazo y estado con Clock, y actualiza solo el plazo mediante el puerto de escritura parcial. |
 | `RecordGuestResponseUseCase` | `RecordGuestResponseService` | Resuelve la invitación por token, valida la respuesta y la inserta o actualiza atómicamente en `responses`, sin guardar el evento. Devuelve la vista pública con la respuesta propia. |
 | `DownloadInvitationCalendarUseCase` | `DownloadInvitationCalendarService` | Resuelve la invitación, oculta DRAFT, rechaza CANCELLED, filtra la URL como en JSON y delega la generación en un puerto; sin escrituras de evento. |
@@ -530,7 +530,6 @@ public record CreateEventRequest(
     @NotBlank String timeZone,
     @NotNull Modality modality,
     List<@Valid CreateResponseOptionRequest> responseOptions,
-    Boolean allowComment,
     Boolean allowResponseChange,
     LocalDateTime responseDeadline,
     VenueRequest venue,
@@ -635,7 +634,7 @@ cálculo en memoria sobre todos los eventos y sus respuestas se documentan como 
 `EventDashboardResponse` se construye campo a campo en web. Sus filas exponen id, name, email y phoneE164 del
 contacto, source, deliveryChannel, invitationStatus e invitationPath como GET /guests, más answered y response.
 El token aparece solo dentro de invitationPath. El email guardado en GuestResponse nunca se incorpora al DTO.
-En FIXED_DATE, `response` lleva `selectedOptions: [{optionId, label, known}]`, `comment`, `answeredAt` y
+En FIXED_DATE, `response` lleva `selectedOptions: [{optionId, label, known}]`, `answeredAt` y
 `updatedAt`. Se retiran `responseOptionId`, `label` singular y `optionKnown` de la fila. El contrato de
 DATE_POLL conserva su clave `optionKnown: null`.
 
@@ -708,4 +707,4 @@ Ver [modelo-invitado.md](modelo-invitado.md#alta-por-enlace-público) para admis
 - Telegram sigue pendiente, fuera de R11. `SENT` por correo está implementado desde R10 y por confirmación manual de WhatsApp desde R11; OPENED desde R7. WhatsApp completa canal/fecha en OPENED sin rebajarlo, mediante escrituras posicionales con incremento de version.
 - `FINISHED`: no implementado (D-FINISHED).
 - Borrar un borrador: no implementado (D-DELETE-DRAFT).
-- Muro social, acompañantes, check-in: iteración 2 o posteriores.
+- Multimedia y conversaciones del muro, acompañantes y check-in quedan fuera.

@@ -93,7 +93,7 @@ class EventTest {
 				.modality(Modality.IN_PERSON)
 				.status(EventStatus.PUBLISHED)
 				.responseOptions(responseOptions)
-				.allowComment(true)
+
 				.allowResponseChange(false)
 				.version(3L)
 				.build();
@@ -102,7 +102,7 @@ class EventTest {
 		assertThat(event.getStatus()).isEqualTo(EventStatus.PUBLISHED);
 		assertThat(event.getVersion()).isEqualTo(3L);
 		assertThat(event.getResponseOptions()).isEqualTo(responseOptions);
-		assertThat(event.isAllowComment()).isTrue();
+
 		assertThat(event.isAllowResponseChange()).isFalse();
 	}
 
@@ -180,15 +180,13 @@ class EventTest {
 	void createDefaultsAllowCommentToFalseAndAllowResponseChangeToTrue() {
 		Event event = createEvent();
 
-		assertThat(event.isAllowComment()).isFalse();
 		assertThat(event.isAllowResponseChange()).isTrue();
 	}
 
 	@Test
 	void createHonoursExplicitAllowCommentAndAllowResponseChange() {
-		Event event = baseBuilder().allowComment(true).allowResponseChange(false).build();
+		Event event = baseBuilder().allowResponseChange(false).build();
 
-		assertThat(event.isAllowComment()).isTrue();
 		assertThat(event.isAllowResponseChange()).isFalse();
 	}
 
@@ -258,7 +256,6 @@ class EventTest {
 				new ResponseOptionEdit(null, "Asisto", true),
 				new ResponseOptionEdit(null, "No asisto", false)), Set.of());
 
-		assertThat(event.isAllowComment()).isFalse();
 		assertThat(event.isAllowResponseChange()).isTrue();
 		assertThat(event.getResponseDeadline()).isNull();
 	}
@@ -278,7 +275,7 @@ class EventTest {
 				.modality(Modality.IN_PERSON)
 				.status(EventStatus.FINISHED)
 				.responseOptions(responseOptions)
-				.allowComment(false)
+
 				.allowResponseChange(true)
 				.version(0L)
 				.build();
@@ -343,7 +340,7 @@ class EventTest {
 				.modality(Modality.IN_PERSON)
 				.status(EventStatus.FINISHED)
 				.responseOptions(List.of(ResponseOption.create("Asisto", true)))
-				.allowComment(false)
+
 				.allowResponseChange(true)
 				.venue(aVenue())
 				.version(0L)
@@ -464,7 +461,7 @@ class EventTest {
 				.id("e-1").hostId("h-1").title("T").startsAt(STARTS_AT).endsAt(ENDS_AT)
 				.timeZone(TIME_ZONE).modality(Modality.IN_PERSON).status(EventStatus.DRAFT)
 				.responseOptions(List.of(ResponseOption.create("Asisto", true), ResponseOption.create("No", false)))
-				.allowComment(false).allowResponseChange(true).version(0L).build();
+				.allowResponseChange(true).version(0L).build();
 
 		assertThatThrownBy(event::publish).isInstanceOf(IncompleteEventForPublishException.class);
 	}
@@ -475,7 +472,7 @@ class EventTest {
 				.id("e-1").hostId("h-1").title("T").startsAt(STARTS_AT).endsAt(ENDS_AT)
 				.timeZone(TIME_ZONE).modality(Modality.ONLINE).status(EventStatus.DRAFT)
 				.responseOptions(List.of(ResponseOption.create("Asisto", true), ResponseOption.create("No", false)))
-				.allowComment(false).allowResponseChange(true).version(0L).build();
+				.allowResponseChange(true).version(0L).build();
 
 		assertThatThrownBy(event::publish).isInstanceOf(IncompleteEventForPublishException.class);
 	}
@@ -486,7 +483,7 @@ class EventTest {
 				.id("e-1").hostId("h-1").title("T").startsAt(STARTS_AT).endsAt(ENDS_AT)
 				.timeZone(TIME_ZONE).modality(Modality.IN_PERSON).status(EventStatus.DRAFT)
 				.responseOptions(List.of(ResponseOption.create("Asisto", true)))
-				.allowComment(false).allowResponseChange(true).venue(aVenue()).version(0L).build();
+				.allowResponseChange(true).venue(aVenue()).version(0L).build();
 
 		assertThatThrownBy(event::publish).isInstanceOf(IncompleteEventForPublishException.class);
 	}
@@ -542,11 +539,11 @@ class EventTest {
 		Event event = createEvent();
 
 		event.edit(new EventEdit("Boda", "Nueva desc", STARTS_AT, ENDS_AT, TIME_ZONE, Modality.IN_PERSON,
-				null, null, true, false, null));
+				null, null, false, null));
 
 		assertThat(event.getTitle()).isEqualTo("Boda");
 		assertThat(event.getDescription()).isEqualTo("Nueva desc");
-		assertThat(event.isAllowComment()).isTrue();
+
 		assertThat(event.isAllowResponseChange()).isFalse();
 	}
 
@@ -557,7 +554,7 @@ class EventTest {
 		event.cancel(null, Instant.EPOCH);
 
 		assertThatThrownBy(() -> event.edit(new EventEdit("Boda", null, STARTS_AT, ENDS_AT, TIME_ZONE,
-				Modality.IN_PERSON, aVenue(), null, false, true, null)))
+				Modality.IN_PERSON, aVenue(), null, true, null)))
 				.isInstanceOf(EventNotEditableException.class);
 	}
 
@@ -566,7 +563,7 @@ class EventTest {
 		Event event = createEvent();
 
 		assertThatThrownBy(() -> event.edit(new EventEdit("  ", null, STARTS_AT, ENDS_AT, TIME_ZONE,
-				Modality.IN_PERSON, null, null, false, true, null)))
+				Modality.IN_PERSON, null, null, true, null)))
 				.isInstanceOf(BlankEventTitleException.class);
 	}
 
@@ -576,7 +573,7 @@ class EventTest {
 		Venue newVenue = new Venue("Sala B", "Calle nueva", 0.0, 0.0, "place-b", null);
 
 		event.edit(new EventEdit("T", null, STARTS_AT, ENDS_AT, TIME_ZONE, Modality.IN_PERSON,
-				newVenue, null, false, true, null));
+				newVenue, null, true, null));
 
 		assertThat(event.getVenue()).isEqualTo(newVenue);
 	}
@@ -586,7 +583,7 @@ class EventTest {
 		Event event = createEvent();
 
 		event.edit(new EventEdit("T", null, STARTS_AT, ENDS_AT, TIME_ZONE, Modality.ONLINE,
-				null, anOnlineAccess(), false, true, null));
+				null, anOnlineAccess(), true, null));
 
 		assertThat(event.getModality()).isEqualTo(Modality.ONLINE);
 		assertThat(event.getOnlineAccess()).isEqualTo(anOnlineAccess());
@@ -598,7 +595,7 @@ class EventTest {
 		Event event = createEvent();
 
 		assertThatThrownBy(() -> event.edit(new EventEdit("T", null, STARTS_AT, ENDS_AT, TIME_ZONE,
-				Modality.ONLINE, null, null, false, true, null)))
+				Modality.ONLINE, null, null, true, null)))
 				.isInstanceOf(ModalityChangedWithoutLocationException.class);
 	}
 
@@ -607,7 +604,7 @@ class EventTest {
 		Event event = baseBuilder().modality(Modality.ONLINE).venue(null).onlineAccess(anOnlineAccess()).build();
 
 		assertThatThrownBy(() -> event.edit(new EventEdit("T", null, STARTS_AT, ENDS_AT, TIME_ZONE,
-				Modality.IN_PERSON, null, null, false, true, null)))
+				Modality.IN_PERSON, null, null, true, null)))
 				.isInstanceOf(ModalityChangedWithoutLocationException.class);
 	}
 
@@ -616,7 +613,7 @@ class EventTest {
 		Event event = baseBuilder().modality(Modality.ONLINE).venue(null).onlineAccess(anOnlineAccess()).build();
 
 		event.edit(new EventEdit("T", null, STARTS_AT, ENDS_AT, TIME_ZONE, Modality.IN_PERSON,
-				aVenue(), null, false, true, null));
+				aVenue(), null, true, null));
 
 		assertThat(event.getModality()).isEqualTo(Modality.IN_PERSON);
 		assertThat(event.getVenue()).isEqualTo(aVenue());
@@ -629,7 +626,7 @@ class EventTest {
 		LocalDateTime deadline = STARTS_AT.plusMinutes(1);
 
 		assertThatThrownBy(() -> event.edit(new EventEdit("T", null, STARTS_AT, ENDS_AT, TIME_ZONE,
-				Modality.IN_PERSON, null, null, false, true, deadline)))
+				Modality.IN_PERSON, null, null, true, deadline)))
 				.isInstanceOf(InvalidResponseDeadlineException.class);
 	}
 

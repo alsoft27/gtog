@@ -102,7 +102,7 @@ class EventLocationServiceTest {
 				.modality(Modality.IN_PERSON)
 				.status(EventStatus.DRAFT)
 				.responseOptions(List.of(ResponseOption.create("Asisto", true), ResponseOption.create("No asisto", false)))
-				.allowComment(false)
+
 				.allowResponseChange(true)
 				.venue(venue)
 				.version(0L)
@@ -123,7 +123,7 @@ class EventLocationServiceTest {
 				.modality(Modality.ONLINE)
 				.status(EventStatus.DRAFT)
 				.responseOptions(List.of(ResponseOption.create("Asisto", true), ResponseOption.create("No asisto", false)))
-				.allowComment(false)
+
 				.allowResponseChange(true)
 				.onlineAccess(onlineAccess)
 				.version(0L)

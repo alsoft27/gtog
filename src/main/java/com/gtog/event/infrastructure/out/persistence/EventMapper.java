@@ -44,7 +44,6 @@ public class EventMapper {
 				event.getModality().name(),
 				event.getStatus().name(),
 				event.getResponseOptions().stream().map(this::toDocument).toList(),
-				event.isAllowComment(),
 				event.isAllowResponseChange(),
 				event.getResponseDeadline(),
 				toDocument(event.getVenue()),
@@ -86,7 +85,6 @@ public class EventMapper {
 				.modality(Modality.valueOf(document.getModality()))
 				.status(EventStatus.valueOf(document.getStatus()))
 				.responseOptions(document.getResponseOptions().stream().map(this::toDomain).toList())
-				.allowComment(document.isAllowComment())
 				.allowResponseChange(document.isAllowResponseChange())
 				.responseDeadline(document.getResponseDeadline())
 				.venue(toDomain(document.getVenue()))

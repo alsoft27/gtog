@@ -48,7 +48,6 @@ class CreateEventServiceTest {
 				null,
 				null,
 				null,
-				null,
 				venue,
 				null);
 		List<ResponseOption> responseOptions = List.of(ResponseOption.create("Asisto", true),
@@ -64,7 +63,7 @@ class CreateEventServiceTest {
 				.modality(command.modality())
 				.status(EventStatus.DRAFT)
 				.responseOptions(responseOptions)
-				.allowComment(false)
+
 				.allowResponseChange(true)
 				.version(0L)
 				.build();

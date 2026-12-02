@@ -113,7 +113,7 @@ class FixedDateScheduleTest {
 		assertThat(event.getSchedule()).isInstanceOf(FixedDateSchedule.class);
 		var replacement = START.plusDays(10);
 		event.edit(new EventEdit("Cena editada", null, replacement, replacement.plusHours(2), "America/Bogota",
-				Modality.IN_PERSON, null, null, false, true, replacement.minusDays(1)));
+				Modality.IN_PERSON, null, null, true, replacement.minusDays(1)));
 		var schedule = (FixedDateSchedule) event.getSchedule();
 		assertThat(event.getEventType()).isEqualTo(EventType.FIXED_DATE);
 		assertThat(event.getStartsAt()).isEqualTo(schedule.startsAt()).isEqualTo(replacement);

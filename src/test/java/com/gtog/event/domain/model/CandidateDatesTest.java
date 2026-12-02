@@ -115,8 +115,7 @@ class CandidateDatesTest {
 	}
 	@Test void generalEditingPreservesRevisionAndSelection() {
 		var event = event(EventStatus.DRAFT);
-		event.edit(new EventEdit("Cena editada", null, null, null, "America/Bogota", Modality.IN_PERSON, null, null,
-				false, true, DATE.minusDays(1).atTime(18, 0), EventType.DATE_POLL));
+		event.edit(new EventEdit("Cena editada", null, null, null, "America/Bogota", Modality.IN_PERSON, null, null, true, DATE.minusDays(1).atTime(18, 0), EventType.DATE_POLL));
 		var schedule = (DatePollSchedule) event.getSchedule();
 		assertThat(schedule.pollRevision()).isEqualTo(4); assertThat(schedule.selectedCandidateDateId()).isEqualTo("b");
 		assertThat(schedule.candidateDates()).isEqualTo(poll().candidateDates());

@@ -125,7 +125,7 @@ class InvitationControllerIntegrationTest {
 				.andExpect(jsonPath("$.venue.directions").value("Entrada"))
 				.andExpect(jsonPath("$.responseOptions[0].id").value("yes-id"))
 				.andExpect(jsonPath("$.responseOptions[0].label").value("Asisto"))
-				.andExpect(jsonPath("$.allowComment").value(true))
+				.andExpect(jsonPath("$.allowComment").doesNotHaveJsonPath())
 				.andExpect(jsonPath("$.allowResponseChange").value(false))
 				.andExpect(jsonPath("$.responseDeadline").value("2027-01-01T17:00:00"))
 				.andReturn().getResponse().getContentAsString();

@@ -63,7 +63,7 @@ class ResponseDeadlineTest {
 		assertThatThrownBy(() -> event.changeResponseDeadline(invalid, NOW))
 				.isInstanceOf(InvalidResponseDeadlineException.class);
 		assertThatThrownBy(() -> event.edit(new EventEdit(event.getTitle(), event.getDescription(), event.getStartsAt(),
-				event.getEndsAt(), event.getTimeZone(), event.getModality(), event.getVenue(), null, true, false, invalid)))
+				event.getEndsAt(), event.getTimeZone(), event.getModality(), event.getVenue(), null, false, invalid)))
 				.isInstanceOf(InvalidResponseDeadlineException.class);
 	}
 }

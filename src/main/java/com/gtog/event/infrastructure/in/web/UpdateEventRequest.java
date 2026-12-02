@@ -52,10 +52,6 @@ public record UpdateEventRequest(
 				+ "Si modality no cambia y es ONLINE, actualiza el bloque existente.")
 		@Valid OnlineAccessRequest onlineAccess,
 
-		@Schema(description = "Si se permite a los invitados dejar un comentario junto a su respuesta. "
-				+ "Por defecto false si se omite.", example = "false")
-		Boolean allowComment,
-
 		@Schema(description = "Si un invitado puede cambiar su respuesta una vez enviada. "
 				+ "Por defecto true si se omite.", example = "true")
 		Boolean allowResponseChange,

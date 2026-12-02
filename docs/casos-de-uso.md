@@ -141,7 +141,7 @@ de tiempo de pared idéntico bajo cualquier carga. El formato inválido sigue de
 
 **Cuerpo de la creación con fecha definida:** título, descripción, `startDate` y `timeZone`. `startTime`, `endDate` y `endTime` son opcionales; `modality` (`IN_PERSON` u
 `ONLINE`); `venue` si es presencial u `onlineAccess` si es en línea; y, opcionales, `responseOptions`,
-`allowComment`, `allowResponseChange`, `responseDeadline` y `publicInvitationEnabled` (false por defecto).
+`allowResponseChange`, `responseDeadline` y `publicInvitationEnabled` (false por defecto).
 Este último expresa intención en DRAFT: el enlace nace al publicar. PUT del evento no lo modifica;
 GET/PUT `/api/events/{id}/public-invitation` consultan/cambian el interruptor (ver UC-5).
 `venue` admite solo `placeName` y `address`. Las coordenadas son opcionales y van juntas.
@@ -170,7 +170,7 @@ y las respuestas usan el mismo cierre exclusivo. Una hora de fin lo fija al inst
 Sin ella se usa el comienzo del día siguiente al fin o, si no hay fecha de fin, al inicio.
 Un plazo anterior puede cerrar antes.
 
-**Por defecto en fecha definida:** opciones "Asisto" (cuenta como asistencia) y "No asisto"; `allowComment=false`;
+**Por defecto en fecha definida:** opciones "Asisto" (cuenta como asistencia) y "No asisto";
 `allowResponseChange=true`.
 
 ### Evento con fecha por definir
@@ -485,7 +485,7 @@ previa del enlace público omite el resultado.
 |---|---|---|
 | 1 | El invitado recibe `<base>/r/{token}` por correo, WhatsApp o copiado | La aplicación extrae el token |
 | 2 | `GET /api/invitations/{token}` | 200 con la vista pública del evento. Solo en `PUBLISHED`, la primera visita pasa `NOT_SENT` o `SENT` a `OPENED`; no cambia un `OPENED` ni su fecha |
-| 3 | `PUT /api/invitations/{token}/response` `{responseOptionIds, comment?, email?}` | 200 con la vista actualizada, ya con `myResponse.responseOptionIds` |
+| 3 | `PUT /api/invitations/{token}/response` `{responseOptionIds, scheduleVersion?, email?}` | 200 con la vista actualizada, ya con `myResponse.responseOptionIds` |
 | 4 | `GET /api/invitations/{token}/calendar` | 200, `text/calendar`, descarga `.ics` |
 | 5 | Cambiar de opinión: el mismo `PUT` | 200 si el anfitrión lo permite y el plazo sigue abierto |
 
@@ -494,7 +494,7 @@ previa del enlace público omite el resultado.
 - El propio invitado figura solo por su nombre. En consultas, `pollResults` añade nombres y votos de la
   ronda vigente después del plazo. La vista nunca expone anfitrión, contactos, tokens ni qué opciones cuentan como asistencia.
 - Título, estado, modalidad, fechas locales, zona horaria e instantes UTC, y el lugar si es presencial.
-- Opciones de respuesta (id y etiqueta), `allowComment`, `allowResponseChange` y el plazo.
+- Opciones de respuesta (id y etiqueta), `allowResponseChange` y el plazo.
 - `canRespond`, calculado en el servidor, que dice si el formulario debe mostrarse; `canChangeResponse`, que
   dice si ya respondió y puede cambiarla; y `myResponse` si ya respondió.
 - En un evento en línea, `onlineAccessInfo` (plataforma y regla de visibilidad) siempre; `onlineAccess` (URL,
@@ -513,7 +513,7 @@ previa del enlace público omite el resultado.
 | Plazo vencido o evento terminado | PUT | 409 |
 | Ya respondió y el anfitrión no permite cambiar | PUT | 409 |
 | Selección ausente, vacía, repetida o con alguna opción ajena o desaparecida | PUT | 422 |
-| Comentario con contenido cuando están deshabilitados, o de más de 500 caracteres | PUT | 422 |
+| Campo antiguo `comment` con contenido | PUT | 422 `RESPONSE_COMMENT_REMOVED` |
 | Correo opcional mal formado | PUT | 422 |
 | JSON ilegible o ambos campos de selección presentes | PUT | 400 |
 
@@ -526,8 +526,8 @@ previa del enlace público omite el resultado.
 - Copia `scheduleVersion` desde el GET de fecha fija. En caso de 409 `STALE_SCHEDULE`, recarga la
   invitación y enseña el nuevo horario antes de que el invitado vuelva a enviar.
 - **El correo opcional de la respuesta** se guarda sin uso: no se muestra al anfitrión ni se le escribe.
-- Un comentario en blanco se trata como ausente y se guarda como null; solo su contenido se rechaza si
-  `allowComment=false`.
+- `comment` ausente, nulo o en blanco se descarta. El contenido nuevo se publica explícitamente en
+  el muro del evento (UC-6).
 - El calendario de fecha fija no incluye contactos ni token y respeta el filtro de sala. `FINISHED` devuelve 200 sin
   enlace de sala; `CANCELLED`, 409. Hoy no hay transición automática ni endpoint que produzca FINISHED.
 - `CANCELLED` y `FINISHED` no marcan OPENED, aunque el GET de la vista devuelva 200.
@@ -539,13 +539,13 @@ previa del enlace público omite el resultado.
 ### Ejemplo UC-3
 
 Fuente: `GuestResponseControllerIntegrationTest` e `InvitationResponse`. Con evento PUBLISHED, opción
-yes-id y drink-id del evento, comentarios y cambios habilitados; sin sesión ni CSRF:
+yes-id y drink-id del evento, cambios habilitados y versión inicial; sin sesión ni CSRF:
 
 ```http
 PUT /api/invitations/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/response
 Content-Type: application/json
 
-{"responseOptionIds":["yes-id","drink-id"],"comment":"Allí estaré","email":"ana.respuesta@example.com"}
+{"responseOptionIds":["yes-id","drink-id"],"scheduleVersion":0,"email":"ana.respuesta@example.com"}
 ```
 
 ```http
@@ -563,11 +563,10 @@ Cache-Control: no-store
   "timeZone":"Europe/Madrid",
   "venue":{"placeName":"Centro cultural","address":"Calle Mayor 10","latitude":40.4,"longitude":-3.7,"placeId":"place-demo","directions":"Entrada principal"},
   "responseOptions":[{"id":"yes-id","label":"Asisto"},{"id":"drink-id","label":"Llevaré bebida"}],
-  "allowComment":true,
   "allowResponseChange":true,
+  "scheduleVersion":0,
   "myResponse":{
     "responseOptionIds":["yes-id","drink-id"],
-    "comment":"Allí estaré",
     "answeredAt":"2027-06-01T10:00:00Z",
     "updatedAt":"2027-06-01T10:00:00Z"
   },
@@ -583,7 +582,7 @@ Para modificar el ejemplo y conservar solo una opción:
 PUT /api/invitations/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/response
 Content-Type: application/json
 
-{"responseOptionIds":["yes-id"],"comment":"Allí estaré","email":"ana.respuesta@example.com"}
+{"responseOptionIds":["yes-id"],"scheduleVersion":0,"email":"ana.respuesta@example.com"}
 ```
 
 El 200 conserva la misma vista y devuelve este bloque:
@@ -591,7 +590,6 @@ El 200 conserva la misma vista y devuelve este bloque:
 ```json
 {
   "responseOptionIds":["yes-id"],
-  "comment":"Allí estaré",
   "answeredAt":"2027-06-01T10:00:00Z",
   "updatedAt":"2027-06-01T10:05:00Z"
 }
@@ -625,7 +623,7 @@ El correo recibido queda privado. FINISHED sigue permitiendo descargar el calend
 - **`byOption`:** por opción, `optionId`, `label`, `countsAsAttendance`, `count` y `percentage`,
   incluidas las que tienen cero. El denominador es `answered`, con resultado cero sin respuestas.
 - **`guests`:** por invitado, `id`, `name`, contacto, `deliveryChannel`, `invitationStatus`, `answered`, la
-  respuesta con `selectedOptions: [{optionId, label, known}]`, comentario y fechas, y `source` (HOST/PUBLIC_LINK).
+  respuesta con `selectedOptions: [{optionId, label, known}]` y fechas, y `source` (HOST/PUBLIC_LINK).
 - **`publicInvitation`:** enabled, joined, limit y open; los invitados por enlace cuentan igual en totals.
 
 ### Cómo leer los estados
@@ -697,7 +695,6 @@ Cache-Control: no-store
         {"optionId":"yes-id","label":"Asisto","known":true},
         {"optionId":"drink-id","label":"Llevaré bebida","known":true}
       ],
-      "comment":"Allí estaré",
       "answeredAt":"2027-06-01T10:00:00Z",
       "updatedAt":"2027-06-01T10:00:00Z"
     }
@@ -784,6 +781,25 @@ Cache-Control: no-store
 Se emite además la cookie descrita, sin sesión ni CSRF. El recorrido manual completo está en
 `rest-api-join.http`, con jar real para el navegador A y otro cliente sin jar como navegador B.
 
+## UC-6 · Muro de texto
+
+El anfitrión entra desde el detalle y el invitado desde su enlace individual. Consultan comentarios
+recientes con un cursor, publican texto y borran los propios. El anfitrión también puede moderar
+las publicaciones de sus invitados. En borrador solo accede el anfitrión, el muro sigue activo
+al finalizar y es de solo lectura al cancelar. No se exige haber respondido ni confirmado.
+
+| Acción | Anfitrión con sesión | Invitado con token individual | Resultado |
+|---|---|---|---|
+| Consultar | `GET /api/events/{id}/comments` | `GET /api/invitations/{token}/comments` | 200, `items`, `nextCursor`, `canPost` |
+| Publicar | `POST /api/events/{id}/comments` | `POST /api/invitations/{token}/comments` | `{text}` e `Idempotency-Key`. 201 al crear, 200 al repetir |
+| Borrar | `DELETE /api/events/{id}/comments/{commentId}` | `DELETE /api/invitations/{token}/comments/{commentId}` | 204 |
+
+El anfitrión necesita CSRF al publicar o borrar. Las respuestas de invitación mantienen `no-store`.
+Un visitante de `/j/:joinToken` usa el muro desde la invitación individual tras el alta. El texto se
+muestra a los participantes como texto plano. El límite es una publicación por intervalo fijo de
+diez segundos por autor y evento, con 429 y `Retry-After` al superarlo. Los ejemplos completos, los
+permisos y los errores de las seis operaciones están en el [modelo del muro](modelo-comentario-evento.md#contrato-http).
+
 ## Resumen: método y caso de uso
 
 | Método y ruta | UC |
@@ -803,6 +819,8 @@ Se emite además la cookie descrita, sin sesión ni CSRF. El recorrido manual co
 | `GET /api/events`, `GET /api/events/{id}`, `GET /api/events/{id}/dashboard` | 4 |
 | `GET` y `PUT /api/events/{id}/public-invitation` | 5 (anfitrión) |
 | `GET` y `POST /api/invitations/join/{joinToken}` | 5 (público) |
+| `GET`, `POST /api/events/{id}/comments` y `DELETE …/comments/{commentId}` | 6 (anfitrión) |
+| `GET`, `POST /api/invitations/{token}/comments` y `DELETE …/comments/{commentId}` | 6 (invitado) |
 
 Fuera de estos casos: `/actuator/health`, `/v3/api-docs` y `/swagger-ui.html`.
 
@@ -872,7 +890,7 @@ DownloadInvitationCalendarService, ResponseAcceptancePolicy y sus tests de integ
 | Método y ruta completos | Sesión | CSRF | Éxito | Errores |
 |---|---|---|---|---|
 | GET /api/invitations/{token} | No | No | 200 + InvitationResponse, también CANCELLED/FINISHED; pollResults en DATE_POLL tras el plazo, no-store exacto | 404 mismo detalle para DRAFT y token desconocido; 500 datos almacenados inválidos |
-| PUT /api/invitations/{token}/response | No | No | Fecha fija: 200 + InvitationResponse actualizada, no-store exacto | 400 cuerpo, 404, 409 tipo/estado/plazo/fin/cambio bloqueado, 422 opción/comentario/correo, 500 datos almacenados inválidos |
+| PUT /api/invitations/{token}/response | No | No | Fecha fija: 200 + InvitationResponse actualizada, no-store exacto | 400 cuerpo, 404, 409 tipo/estado/plazo/fin/cambio bloqueado, 422 opción/correo/campo antiguo comment, 500 datos almacenados inválidos |
 | PUT /api/invitations/{token}/availability | No | No | Consulta: 200 + InvitationResponse con myAvailability, no-store exacto | 400 cuerpo, 404, 409 tipo/estado/plazo/revisión/cambio bloqueado, 422 revisión o candidatas inválidas, 500 almacenamiento |
 | GET /api/invitations/{token}/calendar | No | No | Fecha fija: 200 text/calendar, attachment, no-store exacto; también FINISHED | 404 DRAFT/token desconocido, 409 CANCELLED o DATE_POLL, 500 generación o datos almacenados inválidos |
 
@@ -898,3 +916,17 @@ PreviewPublicInvitationService, PublicInvitationRepositoryAdapter y sus tests co
 | PUT /api/events/{id}/public-invitation | Sí | Sí | 200 `{enabled,path}`, DRAFT/PUBLISHED, no-store exacto | 400, 401 con CSRF válido sin sesión, 403 CSRF, 404, 409 estado/carrera |
 | GET /api/invitations/join/{joinToken} | No | No | 200 vista previa; CANCELLED/FINISHED con canJoin=false; no-store exacto | 404; 405, 406, 500 saneados |
 | POST /api/invitations/join/{joinToken} | No | No | 201 `{invitationPath}` y cookie, no-store exacto | 400, 404, 409 ALREADY_JOINED/JOIN_CLOSED/PUBLIC_LINK_FULL/CAPACITY_EXCEEDED, 422 errors por campo; 405, 406, 415, 500 saneados |
+
+### UC-6: muro de texto
+
+Fuentes: `EventWallController`, `EventWallService`, `EventCommentRepositoryAdapter` y
+`EventWallIntegrationTest`. Las respuestas del muro llevan `Cache-Control: no-store`.
+
+| Método y ruta completos | Sesión | CSRF | Éxito | Errores |
+|---|---|---|---|---|
+| GET /api/events/{id}/comments | Sí | No | 200 con página | 400, 401, 404 |
+| POST /api/events/{id}/comments | Sí | Sí | 201 con comentario y Location, 200 al repetir | 400, 401, 403, 404, 409, 422, 429 |
+| DELETE /api/events/{id}/comments/{commentId} | Sí | Sí | 204 | 401, 403, 404, 409 |
+| GET /api/invitations/{token}/comments | No | No | 200 con página | 400, 404 |
+| POST /api/invitations/{token}/comments | No | No | 201 con comentario y Location relativa, 200 al repetir | 400, 404, 409, 422, 429 |
+| DELETE /api/invitations/{token}/comments/{commentId} | No | No | 204 | 404, 409 |

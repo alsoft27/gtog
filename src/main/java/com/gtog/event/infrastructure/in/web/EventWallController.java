@@ -1,0 +1,129 @@
+package com.gtog.event.infrastructure.in.web;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.UUID;
+
+import com.gtog.event.domain.port.in.EventWallUseCase;
+import com.gtog.event.domain.port.out.EventCommentRepositoryPort.Position;
+import com.gtog.user.infrastructure.out.security.AuthenticatedUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+class EventWallController {
+	private final EventWallUseCase wall;
+
+	EventWallController(EventWallUseCase wall) { this.wall = wall; }
+
+	@Operation(summary = "Consulta el muro como anfitrión")
+	@GetMapping("/api/events/{id}/comments")
+	ResponseEntity<EventCommentPageResponse> listHost(@PathVariable String id,
+			@AuthenticationPrincipal AuthenticatedUser principal,
+			@RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) String cursor) {
+		return list(host(id, principal), cursor, limit);
+	}
+
+	@Operation(summary = "Consulta el muro con el token individual")
+	@GetMapping("/api/invitations/{token}/comments")
+	ResponseEntity<EventCommentPageResponse> listGuest(@PathVariable String token,
+			@RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) String cursor) {
+		return list(new EventWallUseCase.Invitation(token), cursor, limit);
+	}
+
+	@Operation(summary = "Publica en el muro como anfitrión")
+	@ApiResponse(responseCode = "201", description = "Comentario publicado")
+	@ApiResponse(responseCode = "200", description = "Reintento de la misma publicación")
+	@PostMapping("/api/events/{id}/comments")
+	ResponseEntity<EventCommentResponse> postHost(@PathVariable String id,
+			@AuthenticationPrincipal AuthenticatedUser principal, @RequestHeader("Idempotency-Key") String key,
+			@RequestBody EventCommentRequest request) {
+		return publish(host(id, principal), key, request, "/api/events/" + id + "/comments/");
+	}
+
+	@Operation(summary = "Publica en el muro con el token individual")
+	@ApiResponse(responseCode = "201", description = "Comentario publicado")
+	@ApiResponse(responseCode = "200", description = "Reintento de la misma publicación")
+	@PostMapping("/api/invitations/{token}/comments")
+	ResponseEntity<EventCommentResponse> postGuest(@PathVariable String token, @RequestHeader("Idempotency-Key") String key,
+			@RequestBody EventCommentRequest request) {
+		return publish(new EventWallUseCase.Invitation(token), key, request, "comments/");
+	}
+
+	@Operation(summary = "El anfitrión puede moderar cualquier comentario de su evento")
+	@ApiResponse(responseCode = "204", description = "Comentario eliminado")
+	@DeleteMapping("/api/events/{id}/comments/{commentId}")
+	ResponseEntity<Void> deleteHost(@PathVariable String id, @PathVariable String commentId,
+			@AuthenticationPrincipal AuthenticatedUser principal) {
+		return delete(host(id, principal), commentId);
+	}
+
+	@Operation(summary = "El invitado puede eliminar un comentario propio")
+	@ApiResponse(responseCode = "204", description = "Comentario eliminado")
+	@DeleteMapping("/api/invitations/{token}/comments/{commentId}")
+	ResponseEntity<Void> deleteGuest(@PathVariable String token, @PathVariable String commentId) {
+		return delete(new EventWallUseCase.Invitation(token), commentId);
+	}
+
+	private EventWallUseCase.Host host(String id, AuthenticatedUser principal) {
+		return new EventWallUseCase.Host(id, principal.getUserId(), principal.getName());
+	}
+
+	private ResponseEntity<EventCommentPageResponse> list(EventWallUseCase.Access access, String cursor, int limit) {
+		if (limit < 1 || limit > 50) { throw badRequest(); }
+		var page = wall.list(access, decode(cursor), limit);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new EventCommentPageResponse(
+				page.items().stream().map(EventCommentResponse::from).toList(), encode(page.nextCursor()), page.canPost()));
+	}
+
+	private ResponseEntity<EventCommentResponse> publish(EventWallUseCase.Access access, String key, EventCommentRequest request,
+			String locationPrefix) {
+		var result = wall.publish(access, uuid(key), request.text());
+		var response = EventCommentResponse.from(result.view());
+		var builder = result.created() ? ResponseEntity.created(URI.create(locationPrefix + response.id())) : ResponseEntity.ok();
+		return builder.cacheControl(CacheControl.noStore()).body(response);
+	}
+
+	private ResponseEntity<Void> delete(EventWallUseCase.Access access, String commentId) {
+		wall.delete(access, commentId);
+		return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+	}
+
+	private static String encode(Position before) {
+		if (before == null) { return null; }
+		String value = before.createdAt().toEpochMilli() + ":" + before.id();
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(StandardCharsets.US_ASCII));
+	}
+
+	private static Position decode(String encoded) {
+		if (encoded == null) { return null; }
+		if (encoded.length() > 80) { throw badRequest(); }
+		try {
+			var parts = new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.US_ASCII).split(":", -1);
+			if (parts.length != 2) { throw badRequest(); }
+			return new Position(Instant.ofEpochMilli(Long.parseLong(parts[0])), uuid(parts[1]).toString());
+		} catch (IllegalArgumentException invalid) {
+			throw badRequest();
+		}
+	}
+
+	private static UUID uuid(String key) {
+		try {
+			UUID value = UUID.fromString(key);
+			if (!value.toString().equalsIgnoreCase(key)) { throw badRequest(); }
+			return value;
+		} catch (IllegalArgumentException invalid) {
+			throw badRequest();
+		}
+	}
+
+	private static ResponseStatusException badRequest() { return new ResponseStatusException(HttpStatus.BAD_REQUEST); }
+}

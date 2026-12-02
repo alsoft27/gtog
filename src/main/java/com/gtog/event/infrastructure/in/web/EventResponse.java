@@ -48,10 +48,6 @@ public record EventResponse(
 		@Schema(description = "Opciones de respuesta del evento, en el orden en que se muestran al invitado")
 		List<ResponseOptionResponse> responseOptions,
 
-		@Schema(description = "Si se permite a los invitados dejar un comentario junto a su respuesta",
-				example = "false")
-		boolean allowComment,
-
 		@Schema(description = "Si un invitado puede cambiar su respuesta una vez enviada", example = "true")
 		boolean allowResponseChange,
 
@@ -89,7 +85,6 @@ public record EventResponse(
 				event.getModality(),
 				event.getStatus(),
 				event.getResponseOptions().stream().map(ResponseOptionResponse::from).toList(),
-				event.isAllowComment(),
 				event.isAllowResponseChange(),
 				event.getResponseDeadline(),
 				event.getVenue() == null ? null : VenueResponse.from(event.getVenue()),

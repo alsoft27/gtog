@@ -34,11 +34,11 @@ public final class InvitationViewFactory {
 				event.getModality(), event.getStartsAt(), event.getEndsAt(), event.getTimeZone(), event.startsAtInstant(),
 				event.endsAtInstant(), event.getVenue(), event.getResponseOptions().stream()
 						.map(option -> new InvitationView.Option(option.id(), option.label())).toList(),
-				event.isAllowComment(), event.isAllowResponseChange(), event.getResponseDeadline(),
+				event.isAllowResponseChange(), event.getResponseDeadline(),
 				cancelled ? event.getCancelledAt() : null, cancelled ? event.getCancellationReason() : null,
 				access == null ? null : new InvitationView.OnlineAccessInfo(access.platform(), access.linkVisibility(), access.hoursBefore()),
 				event.visibleOnlineAccess(response != null && response.confirmsAttendance(event.getResponseOptions()), now).orElse(null),
-				response == null ? null : new InvitationView.MyResponse(response.responseOptionIds(), response.comment(), response.answeredAt(), response.updatedAt()),
+				response == null ? null : new InvitationView.MyResponse(response.responseOptionIds(), response.answeredAt(), response.updatedAt()),
 				hasResponse && canRespond, canRespond, event.getEventType(), DatePollView.from(event.getSchedule()),
 				availability == null ? null : new InvitationView.MyAvailability(availability.pollRevision(),
 						availability.candidateDateIds(), availability.answeredAt(), availability.updatedAt()), pollResults,

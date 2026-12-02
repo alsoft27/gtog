@@ -72,7 +72,7 @@ class PublishedResponseOptionsTest {
 
 	@Test
 	void draftDoesNotRestrictAnsweredOptions() {
-		Event event = responseEvent(EventStatus.DRAFT, true, true, null);
+		Event event = responseEvent(EventStatus.DRAFT, true, null);
 		event.replaceResponseOptions(List.of(edit("yes-id", "Ahora no", false), edit(null, "Ahora si", true)), Set.of("yes-id", "no-id"));
 		assertThat(event.getResponseOptions()).extracting(ResponseOption::id).doesNotContain("no-id");
 		assertThat(event.getResponseOptions().getFirst().countsAsAttendance()).isFalse();
@@ -81,7 +81,7 @@ class PublishedResponseOptionsTest {
 	@ParameterizedTest
 	@EnumSource(value = EventStatus.class, names = {"CANCELLED", "FINISHED"})
 	void closedStatesRejectResponseOptionChanges(EventStatus state) {
-		Event event = responseEvent(state, true, true, null);
+		Event event = responseEvent(state, true, null);
 		assertThatThrownBy(() -> event.replaceResponseOptions(List.of(edit("yes-id", "Si", true), edit("no-id", "No", false)), Set.of()))
 				.isInstanceOf(EventNotEditableException.class);
 	}
@@ -117,6 +117,6 @@ class PublishedResponseOptionsTest {
 				.isInstanceOf(DuplicateResponseOptionLabelException.class);
 	}
 
-	private Event published() { return responseEvent(EventStatus.PUBLISHED, true, true, null); }
+	private Event published() { return responseEvent(EventStatus.PUBLISHED, true, null); }
 	private ResponseOptionEdit edit(String id, String label, boolean attendance) { return new ResponseOptionEdit(id, label, attendance); }
 }

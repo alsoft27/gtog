@@ -68,12 +68,12 @@ public class InvitationController {
 		@ApiResponse(responseCode = "400", description = "JSON inválido o ambos formatos de selección presentes", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 		@ApiResponse(responseCode = "404", description = "Invitacion no disponible", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 		@ApiResponse(responseCode = "409", description = "Estado, tipo, plazo, fin, cambios no permitidos o STALE_SCHEDULE", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
-		@ApiResponse(responseCode = "422", description = "Selección vacía, repetida, ajena al evento o comentario o correo inválidos", content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
+		@ApiResponse(responseCode = "422", description = "Selección inválida, correo inválido o campo comment retirado", content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
 	@PutMapping("/{token}/response")
 	public ResponseEntity<InvitationResponse> respond(@PathVariable String token, @RequestBody RecordGuestResponseRequest request) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(InvitationResponse.from(
 				recordResponse.recordResponse(new RecordGuestResponseCommand(token, request.selectedOptionIds(),
-						request.comment(), request.email(), request.scheduleVersion()))));
+						request.email(), request.scheduleVersion(), request.legacyCommentProvided()))));
 	}
 
 	@Operation(summary = "Registra disponibilidad para la ronda actual", description = "Público, sin sesión ni CSRF. Solo DATE_POLL publicado dentro del plazo. Una lista vacía indica ninguna candidata.")
