@@ -119,7 +119,9 @@ La base de datos es **MongoDB Atlas**, no local. Hace falta la variable de entor
 - `src/test/resources/application-test.properties` usa `${MONGODB_URI}` con la base `gtog_test`, distinta de la de desarrollo.
 - En Spring Boot 4 el prefijo de propiedad es `spring.mongodb`, no `spring.data.mongodb` (ese era el de la rama 3.x). Las propiedades son `spring.mongodb.uri` y `spring.mongodb.database`.
 
-Bypass local: `APP_AUTH_AUTOVERIFYEMAIL=true` equivale a `app.auth.auto-verify-email=true` (false por defecto); verifica al registrar y omite el correo. Solo con `app.public-base-url` en localhost o 127.0.0.1; nunca en producción ni en JUnit o su plantilla del IDE. Sin él, los recorridos @example.com reciben 403/EMAIL_NOT_VERIFIED al crear. `rest-api-verify.http` exige arrancar sin la variable y no se ejecuta automáticamente. Ver [modelo-usuario.md](docs/modelo-usuario.md#verificación-de-correo-r12-commit-2).
+En desarrollo, el perfil `local` habilita Swagger UI y OpenAPI generado. Los recorridos `.http`
+de eventos usan cuentas de desarrollo ya activadas. `rest-api-verify.http` requiere un buzón
+controlado y SMTP autorizado. Ver [modelo-usuario.md](docs/modelo-usuario.md#verificación-de-correo-y-activación).
 
 ---
 
@@ -164,13 +166,22 @@ Las cinco reglas que hacen que esto sea hexagonal de verdad y no tres carpetas c
 
 Los campos, documentos e índices se detallan en [modelo-evento.md](docs/modelo-evento.md#persistencia-events),
 [modelo-invitado.md](docs/modelo-invitado.md#persistencia-y-concurrencia) y
-[modelo-usuario.md](docs/modelo-usuario.md#persistencia-users).
+[modelo-usuario.md](docs/modelo-usuario.md#agregado-y-persistencia).
 
 - `events` embebe `responseOptions[]` y `guests[]`; la respuesta va en `responses`, nunca en el invitado.
 - Una respuesta por `(eventId, guestToken)`, con índice único; cambiarla es un upsert, no otro documento.
 - `event_comments` referencia `eventId`. El muro es texto plano de participantes y es independiente de las respuestas. No embeber en el evento ni publicar textos históricos. Ver [modelo-comentario-evento.md](docs/modelo-comentario-evento.md).
 
-R12: `auth_tokens` guarda solo hash SHA-256; índices únicos hash/(userId,purpose) y TTL expiresAt. Emitir por upsert y consumir por find-and-delete con propósito y expiresAt > Clock. Cuota auth propia, nunca la de invitaciones. verify-email es público con CSRF; /me y resend-verification exigen sesión. La puerta POST /api/events lee HostEmailVerificationPort, nunca la sesión. Forgot-password: formato antes de encolar; búsqueda, reserva, emisión y envío dentro del ejecutor acotado; 202 uniforme, sin reintentos. Reset: Password.validateRaw antes de consumir; después hash, escritura parcial de passwordHash/emailVerified, borrado de otros tokens e invalidación de sesiones, sin login automático; un fallo posterior gasta el token. Conserva CSRF y no-store exacto; nunca abras /api/auth/** en bloque. Ver [modelo-usuario.md](docs/modelo-usuario.md).
+Autenticación (bloque 8.2): registro 202 uniforme con nombre y correo. Solo las cuentas
+activadas pueden iniciar sesión. La verificación establece la contraseña y zona y consume el hash en una
+escritura condicional sobre `users`. Se aceptan enlaces legados vigentes en cuentas pendientes sin hash
+nuevo. `auth_tokens` conserva la recuperación con hash SHA-256, propósito, índices únicos y TTL.
+El reenvío por correo y la recuperación son públicos con CSRF y respuesta uniforme. Mantén la cuota
+de autenticación independiente y el trabajo de correo en el ejecutor acotado. Valida la contraseña antes
+de usar un token, con máximo 72 bytes UTF-8. La recuperación cambia el hash y expira las sesiones antes
+de limpiar tokens. El login comprueba el hash actual bajo el mismo bloqueo por usuario antes de registrar
+la sesión. No hay login automático. La puerta POST /api/events sigue leyendo HostEmailVerificationPort.
+Conserva CSRF y no-store exacto. Ver [modelo-usuario.md](docs/modelo-usuario.md).
 
 ### Consistencia: derivar en lugar de duplicar
 
@@ -198,7 +209,7 @@ En DATE_POLL, `pollRevision` identifica la ronda, no la versión del documento. 
 
 ### Otras reglas de persistencia
 
-- **Actualizaciones de users siempre parciales.** El documento no tiene @Version: leerlo y hacer save() puede pisar los contadores de cuota concurrentes. Para modificar usuarios existentes usa $set/$inc solo de los campos afectados; la inserción del registro inicial es distinta. R12 debe aplicar esta regla al escribir emailVerified o restablecer la contraseña.
+- **Actualizaciones de users siempre parciales.** El documento no tiene @Version: leerlo y hacer save() puede pisar los contadores de cuota concurrentes. Para modificar usuarios existentes usa $set/$inc solo de los campos afectados; la inserción del registro inicial es distinta. Aplica esta regla al activar la cuenta o restablecer la contraseña.
 - **R10, reservas de correo:** cuotas del invitado mediante $elemMatch e incremento de version; cuota del anfitrión en users con pipeline atómico. HostSendQuotaPort pertenece al dominio de event y su adaptador a infraestructura de user. Compensar primero anfitrión y después invitado, una sola vez y sin reintentos; una compensación fallida conserva el bloqueo y al alcanzar el máximo requiere intervención manual. Diagnóstico: ERROR EMAIL_SEND_COMPENSATION_FAILED, clase y correlación, nunca correo, token ni mensaje original. Reservas, SMTP y endpoint implementados. Si SMTP aceptó pero falla registrar SENT, conserva reservas y devuelve SENT/recorded=false; ERROR EMAIL_SENT_RECORDING_FAILED. Nunca reenvíes automáticamente. Ver modelos de invitado y usuario.
 - **Correo:** EmailSenderPort en event, SMTP Mailjet en infraestructura con el starter existente. TLS obligatorio y sin reintentos; management.health.mail.enabled=false, comprobado en Boot 4.1. Sin credenciales/remitente arranca con EMAIL_NOT_CONFIGURED: fallo de proveedor, compensa y cuenta para el corte tras tres; nunca un envío ficticio. En tests solo el capturador de src/test con perfil test o JavaMailSender simulado, nunca correo real. HTML y alternativa de texto plano, logo oficial CID, un destinatario, sin CC/BCC ni Reply-To; el formateador recibe solo plataforma; el renderizador, texto público sin secretos de sala. Errores SMTP: código y log WARN SMTP_SEND_FAILED con clase/correlación, sin mensaje ni causa. rest-api-mail.http es manual y envía correo real; no lo ejecutes como test automático. Ver [correos transaccionales](docs/correos-transaccionales.md).
 - **R11 solo WhatsApp; Telegram aplazado.** Generar whatsapp-links es lectura: no escribe ni usa reservas/cuotas de R10. Máximo propio 100; mensaje sin secretos de sala. InvitationMessageFormatter comparte formato con correo; nombres, título y lugar WhatsApp se limpian y recortan a 100 grafemas con BreakIterator (incluidos '...'), nunca por puntos de código. UTF-8 con %20/%0A; URL final hasta 2000 caracteres, cota conservadora no verificada. La respuesta contiene credenciales: no-store y ningún log. whatsapp-sent exige lista explícita y PUBLISHED: dos actualizaciones con $elemMatch y teléfono en el filtro; NOT_SENT pasa a SENT y OPENED sin sentAt completa WHATSAPP/fecha sin rebajar estado. Cada cambio incrementa version; repetición conserva primer canal/fecha. Un cierre a mitad de lote devuelve 409 y puede conservar marcas previas: idempotente, sin rollback. SENT es declarativo. rest-api-whatsapp.http es manual; solo un paso imprime la URL, no lo ejecutes automáticamente. Ver docs/modelo-invitado.md.
@@ -275,7 +286,7 @@ LinkVisibility    { ON_CONFIRMATION, HOURS_BEFORE, ALWAYS }
 
 ## Documentación de API
 
-OpenAPI (springdoc 3.1.0) y Swagger: `/v3/api-docs` y `/swagger-ui.html`; configuración `shared/config/OpenApiConfig`. Ver [plan](docs/plan-iteracion-1.md).
+OpenAPI generado por springdoc y Swagger UI solo se habilitan con el perfil `local`. Conserva `docs/openapi.json` como contrato versionado. Actuator solo expone públicamente `GET /actuator/health`, sin detalles de componentes. Ver [plan](docs/plan-iteracion-1.md).
 
 **Las anotaciones de Swagger van únicamente en `infrastructure/in/web`**, sobre controladores y DTOs de request y response (`@Operation`, `@ApiResponse`, `@Schema`, etc.). Ni una sola en `domain/`.
 
@@ -288,7 +299,7 @@ OpenAPI (springdoc 3.1.0) y Swagger: `/v3/api-docs` y `/swagger-ui.html`; config
 - Dominio y casos de uso: tests unitarios planos, sin contexto de Spring. Deben ser rápidos, y la arquitectura hexagonal es justamente lo que lo permite: si un test de caso de uso necesita Spring, las dependencias están mal.
 - Adaptadores y flujos completos: tests de integración con `@SpringBootTest @ActiveProfiles("test")` contra MongoDB Atlas (base `gtog_test`). La conexión está en `src/test/resources/application-test.properties`. Hace falta `MONGODB_URI` en el entorno antes de lanzar los tests (ver sección Comandos). Nada de Mongo embebido.
 - También en los tests de integración, inyecta los beans por constructor en campos `final`, con `@TestConstructor(autowireMode = ALL)`, sin `@Autowired` en campos. `@MockitoBean` y `@MockitoSpyBean` se mantienen para declarar los dobles del contexto.
-- Los tests fijan explícitamente el bypass con propiedades de SpringBootTest o con @AuthBypassDisabled. Nunca configures APP_AUTH_AUTOVERIFYEMAIL en JUnit; el ejecutor de correo de autenticación es síncrono y el transporte es falso en tests.
+- El ejecutor de correo de autenticación es síncrono y el transporte es falso en tests. Si un test necesita un anfitrión activo, siembra una cuenta verificada o completa la activación con el correo capturado.
 - Los tests de integración limpian las colecciones que usan antes de cada test (`@BeforeEach`) para no depender del orden de ejecución.
 - Nombres descriptivos en inglés: `doesNotAllowDeletingOptionWithAttachedResponses()`.
 - Cada regla de la sección anterior necesita al menos un test que la cubra. La de concurrencia necesita un test con escrituras en paralelo.

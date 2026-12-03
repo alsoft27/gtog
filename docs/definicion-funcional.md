@@ -8,7 +8,9 @@ están en `plan-iteracion-1.md`; el contrato técnico de cada agregado, en `mode
 y la recuperación de contraseña. También está cerrada la consulta de fechas por definir.
 El alcance funcional del primer MVP quedó congelado el 2 de diciembre de 2026, tras la aprobación
 de los [correos transaccionales GTog Fresh](correos-transaccionales.md).
-El frontend Angular se desarrolla en `gtog_app`. Los bloqueadores de despliegue público siguen en el plan.
+El bloque 8.2 de seguridad de autenticación está aprobado y cerrado tras la validación funcional con
+el frontend Angular actualizado en `gtog_app`. Los requisitos de publicación siguen pendientes en el
+[bloque 8.3 del plan](plan-iteracion-1.md#bloque-83--requisitos-previos-a-publicar).
 
 ---
 
@@ -140,8 +142,8 @@ está en los modelos.
 
 | ID | Requisito | Estado |
 |---|---|---|
-| RF-1.1 | Registro e inicio de sesión con correo y contraseña | ✓ R5 |
-| RF-1.2 | Verificación de correo antes de crear eventos, comprobada desde la base de datos en cada creación | ✓ R12 |
+| RF-1.1 | Registro con nombre y correo, activación con contraseña e inicio de sesión | ✓ R5 |
+| RF-1.2 | Activación previa al inicio de sesión y verificación desde la base de datos al crear eventos | ✓ R12 |
 | RF-1.3 | Recuperación de contraseña | ✓ R12 |
 | RF-1.4 | Perfil mínimo: nombre, correo y zona horaria IANA | ✓ |
 | RF-1.5 | Listado de eventos con estado y contadores (`totalGuests`, `answered`, `pending`, `attending`) | ✓ R9 |
@@ -243,19 +245,20 @@ La persona abre la vista previa, se une mientras el evento acepta una primera re
 no es una barrera contra nuevas altas desde otro cliente. Cancelar o finalizar conserva la vista con
 canJoin=false y bloquea el alta; desactivar o revocar el enlace da el mismo 404 que uno inventado.
 
-Antes de crear, el anfitrión verifica su correo mediante el enlace enviado al registrarse. El token viaja
-en el fragmento del enlace y se consume una sola vez al enviarlo a POST /api/auth/verify-email, con CSRF.
-El registro sigue devolviendo 201 aunque falle el correo; se puede reenviar con sesión y límites propios.
-Sin verificar se puede iniciar sesión, listar y consultar, pero crear devuelve 403 y EMAIL_NOT_VERIFIED.
-Verificar permite crear en la misma sesión; /api/auth/me refleja el estado vigente de la base de datos.
+**Activar una cuenta.** El anfitrión indica nombre y correo. El registro responde 202 y solicita
+el envío del correo de activación en segundo plano. El titular abre el enlace y establece su
+contraseña. La aplicación envía el token del fragmento, la contraseña y la zona horaria con CSRF.
+La cuenta queda habilitada al guardar estos datos y consumir el token. Después, el anfitrión inicia
+sesión. Mientras la cuenta está pendiente, el login devuelve 401 y se puede solicitar un reenvío por
+correo, con respuesta uniforme y cuota propia.
 
-**Recuperar el acceso (RF-1.3).** forgot-password recibe el correo y responde siempre 202, exista o no la
-cuenta y aunque esté limitada. El flujo de búsqueda y envío es asíncrono. El correo fijo lleva un enlace
-con el token en el fragmento, válido durante una hora y de un solo uso. reset-password valida primero la
-contraseña; si es demasiado corta, devuelve 422 y conserva el token. Si es válida, consume el token antes
-de calcular y guardar el hash. El éxito verifica también el correo, borra los demás tokens de autenticación
-del usuario e invalida sus sesiones abiertas, sin iniciar sesión. Un fallo posterior al consumo obliga a
-pedir otro enlace. Ambas operaciones son públicas y requieren CSRF.
+**Recuperar el acceso (RF-1.3).** La solicitud responde 202 exista o no la cuenta. El correo se envía
+en segundo plano a cuentas activas, con un token de un solo uso y una hora de vigencia. El servidor
+comprueba la contraseña nueva antes de consumir el token. Una contraseña fuera de los límites
+devuelve 422 y permite corregirla. Tras cambiar la contraseña se revocan las sesiones anteriores,
+aunque falle la limpieza posterior de tokens. El anfitrión vuelve a iniciar sesión con la nueva
+contraseña. Las operaciones de recuperación son públicas y requieren CSRF.
+
 
 **Responder una invitación con fecha definida.** Las consultas muestran sus candidatas y registran
 la disponibilidad con su propia operación por invitación y revisión.

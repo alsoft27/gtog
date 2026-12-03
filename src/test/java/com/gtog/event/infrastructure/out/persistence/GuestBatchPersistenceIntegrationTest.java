@@ -15,7 +15,7 @@ import com.gtog.event.domain.port.out.*;
 import static com.gtog.event.GuestTestFixtures.*;
 import static org.assertj.core.api.Assertions.*;
 
-@SpringBootTest(properties = { "app.auth.auto-verify-email=false", "app.guests.max-per-event=3" })
+@SpringBootTest(properties = { "app.guests.max-per-event=3" })
 @ActiveProfiles("test")
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class GuestBatchPersistenceIntegrationTest {

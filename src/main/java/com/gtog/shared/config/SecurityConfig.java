@@ -11,6 +11,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -48,7 +50,7 @@ public class SecurityConfig {
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http, ProblemDetailAccessDeniedHandler accessDeniedHandler,
 			ProblemDetailAuthenticationEntryPoint authenticationEntryPoint, SessionAuthenticationStrategy sessionAuthenticationStrategy,
-			SessionRegistry sessionRegistry, ProblemDetailSessionExpiredStrategy expiredStrategy) throws Exception {
+			SessionRegistry sessionRegistry, ProblemDetailSessionExpiredStrategy expiredStrategy, Environment environment) throws Exception {
 		http
 			.cors(cors -> cors.configurationSource(corsConfigurationSource()))
 			.csrf(csrf -> csrf
@@ -61,14 +63,17 @@ public class SecurityConfig {
 			.sessionManagement(session -> session.sessionAuthenticationStrategy(sessionAuthenticationStrategy))
 			.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
 			.addFilterAt(new ConcurrentSessionFilter(sessionRegistry, expiredStrategy), ConcurrentSessionFilter.class)
-			.authorizeHttpRequests(auth -> auth
-				.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/auth/verify-email").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/auth/forgot-password").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/auth/reset-password").permitAll()
-				.requestMatchers("/actuator/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-				.requestMatchers("/api/invitations/**").permitAll()
-				.anyRequest().authenticated())
+			.authorizeHttpRequests(auth -> {
+				auth.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
+						"/api/auth/verify-email", "/api/auth/resend-verification",
+						"/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
+					.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+					.requestMatchers("/api/invitations/**").permitAll();
+				if (environment.acceptsProfiles(Profiles.of("local"))) {
+					auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
+				}
+				auth.anyRequest().authenticated();
+			})
 			.exceptionHandling(ex -> ex
 				.accessDeniedHandler(accessDeniedHandler)
 				.authenticationEntryPoint(authenticationEntryPoint))

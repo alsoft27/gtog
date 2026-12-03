@@ -58,7 +58,7 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-		"app.auth.auto-verify-email=false", "app.events.max-candidate-dates=3", "app.public-base-url=https://gtog.example/base/"})
+		"app.events.max-candidate-dates=3", "app.public-base-url=https://gtog.example/base/"})
 @ActiveProfiles("test")
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class DatePollPublicationIntegrationTest {

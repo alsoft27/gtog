@@ -36,7 +36,6 @@ import static com.gtog.event.InvitationTestFixtures.NOW;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@com.gtog.AuthBypassDisabled
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)

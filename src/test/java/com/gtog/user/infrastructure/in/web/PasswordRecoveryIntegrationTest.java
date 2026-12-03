@@ -37,8 +37,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "app.auth.auto-verify-email=false", "app.public-base-url=http://localhost:4200" })
-@ActiveProfiles("test")
+		properties = { "app.public-base-url=http://localhost:4200" })
+@ActiveProfiles({"test", "local"})
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @ExtendWith(OutputCaptureExtension.class)
 class PasswordRecoveryIntegrationTest {
@@ -48,22 +48,23 @@ class PasswordRecoveryIntegrationTest {
 	private final MongoTemplate mongo;
 	private final UserMongoRepository users;
 	private final CapturingEmailSenderAdapter mail;
-	private final AuthTokenRepositoryPort tokens;
+	@MockitoSpyBean private AuthTokenRepositoryPort tokens;
 	private final PasswordEncoder encoder;
 	private final SessionRegistry registry;
 	private final HttpClient client = HttpClient.newHttpClient();
 	@MockitoBean private Clock clock;
 	@MockitoSpyBean private PasswordHasherPort hasher;
 	@MockitoSpyBean private UserRepositoryPort userPort;
+	@MockitoSpyBean private com.gtog.user.infrastructure.out.security.SessionInvalidationAdapter sessionCoordinator;
 	private String csrf;
 	PasswordRecoveryIntegrationTest(@Value("${local.server.port}") int port, MongoTemplate mongo, UserMongoRepository users,
-			CapturingEmailSenderAdapter mail, AuthTokenRepositoryPort tokens, PasswordEncoder encoder, SessionRegistry registry) {
-		this.port = port; this.mongo = mongo; this.users = users; this.mail = mail; this.tokens = tokens; this.encoder = encoder; this.registry = registry;
+			CapturingEmailSenderAdapter mail, PasswordEncoder encoder, SessionRegistry registry) {
+		this.port = port; this.mongo = mongo; this.users = users; this.mail = mail; this.encoder = encoder; this.registry = registry;
 	}
 	@BeforeEach void setUp() throws Exception {
 		registry.getAllPrincipals().forEach(principal -> registry.getAllSessions(principal, true).forEach(session -> registry.removeSessionInformation(session.getSessionId())));
 		mongo.remove(new Query(), UserDocument.class); mongo.remove(new Query(), AuthTokenDocument.class); mail.reset(); when(clock.instant()).thenReturn(NOW);
-		mongo.insert(new UserDocument("reset-user", "Private Name", EMAIL, encoder.encode(OLD), "UTC"));
+		mongo.insert(com.gtog.UserTestFixtures.verified("reset-user", "Private Name", EMAIL, encoder.encode(OLD), "UTC"));
 		csrf = cookie(send("GET", "/actuator/health", "", Map.of()), "XSRF-TOKEN");
 	}
 	@Test void firstAnonymousMeBootstrapsCsrfForForgotPassword() throws Exception {
@@ -102,6 +103,55 @@ class PasswordRecoveryIntegrationTest {
 		assertThat(result.statusCode()).isEqualTo(422); noStore(result); assertThat(result.body()).doesNotContain(raw, EMAIL);
 		assertThat(tokenExists(raw)).isTrue(); assertThat(reset(raw, NEW).statusCode()).isEqualTo(200);
 	}
+	@Test void oversizedPasswordsDoNotConsumeTheResetToken() throws Exception {
+		forgot(EMAIL);
+		String raw = token();
+		for (String password : List.of("a".repeat(73), "é".repeat(37))) {
+			var result = reset(raw, password);
+			assertThat(result.statusCode()).isEqualTo(422);
+			noStore(result);
+			assertThat(tokenExists(raw)).isTrue();
+		}
+		assertThat(reset(raw, "a".repeat(72)).statusCode()).isEqualTo(200);
+	}
+
+	@Test void cleanupFailureAfterChangingThePasswordStillRevokesExistingSessions(CapturedOutput output) throws Exception {
+		var auth = login(EMAIL, OLD);
+		forgot(EMAIL);
+		String raw = token();
+		doThrow(new IllegalStateException(raw + " " + EMAIL)).when(tokens).deleteByUserId("reset-user");
+		assertSanitizedFailure(reset(raw, NEW), raw, output);
+		assertThat(send("GET", "/api/auth/me", "", auth).statusCode()).isEqualTo(401);
+		assertThat(send("POST", "/api/auth/login", loginBody(EMAIL, OLD), headers(csrf)).statusCode()).isEqualTo(401);
+		assertThat(send("GET", "/api/auth/me", "", login(EMAIL, NEW)).statusCode()).isEqualTo(200);
+	}
+
+	@Test void anAlreadyAuthenticatedLoginCannotRegisterAfterThePasswordChanges() throws Exception {
+		var authenticated = new CountDownLatch(1);
+		var resume = new CountDownLatch(1);
+		doAnswer(invocation -> {
+			authenticated.countDown();
+			if (!resume.await(10, TimeUnit.SECONDS)) { throw new IllegalStateException("Login did not resume"); }
+			return invocation.callRealMethod();
+		}).when(sessionCoordinator).registerWithCurrentCredentials(any(), any());
+		forgot(EMAIL);
+		String raw = token();
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			var login = executor.submit(() -> send("POST", "/api/auth/login", loginBody(EMAIL, OLD), headers(csrf)));
+			try {
+				assertThat(authenticated.await(5, TimeUnit.SECONDS)).isTrue();
+				assertThat(reset(raw, NEW).statusCode()).isEqualTo(200);
+			} finally {
+				resume.countDown();
+			}
+			var stale = login.get(10, TimeUnit.SECONDS);
+			assertThat(stale.statusCode()).isEqualTo(401);
+			assertThat(stale.headers().allValues("Set-Cookie")).noneMatch(value -> value.startsWith("JSESSIONID="));
+			assertThat(registry.getAllPrincipals()).isEmpty();
+		}
+		assertThat(send("GET", "/api/auth/me", "", login(EMAIL, NEW)).statusCode()).isEqualTo(200);
+	}
+
 	@Test void hashingFailureAfterConsumptionSpendsTheTokenAndSanitizesErrors(CapturedOutput output) throws Exception {
 		forgot(EMAIL); String raw = token();
 		doThrow(new IllegalStateException(raw + " " + EMAIL)).when(hasher).hash(NEW);
@@ -111,20 +161,20 @@ class PasswordRecoveryIntegrationTest {
 	}
 	@Test void persistenceFailureAfterConsumptionSpendsTheTokenAndSanitizesErrors(CapturedOutput output) throws Exception {
 		forgot(EMAIL); String raw = token();
-		doThrow(new IllegalStateException(raw + " " + EMAIL)).when(userPort).updatePasswordAndVerify(eq("reset-user"), anyString());
+		doThrow(new IllegalStateException(raw + " " + EMAIL)).when(userPort).updatePassword(eq("reset-user"), anyString(), eq(NOW));
 		assertSanitizedFailure(reset(raw, NEW), raw, output);
 		assertThat(tokenExists(raw)).isFalse(); assertThat(reset(raw, NEW).statusCode()).isEqualTo(400);
 		assertThat(encoder.matches(OLD, users.findById("reset-user").orElseThrow().getPasswordHash())).isTrue();
 	}
-	@Test void resetChangesPasswordVerifiesEmailInvalidatesOnlyItsSessionsAndDeletesAllItsTokens() throws Exception {
-		mongo.insert(new UserDocument("other-user", "Other", OTHER_EMAIL, encoder.encode(OLD), "UTC"));
+	@Test void resetChangesPasswordInvalidatesOnlyItsSessionsAndDeletesAllItsTokens() throws Exception {
+		mongo.insert(com.gtog.UserTestFixtures.verified("other-user", "Other", OTHER_EMAIL, encoder.encode(OLD), "UTC"));
 		var first = login(EMAIL, OLD); var second = login(EMAIL, OLD); var other = login(OTHER_EMAIL, OLD);
 		String verification = "V".repeat(43), otherToken = "O".repeat(43);
 		tokens.replace(new AuthToken("reset-user", AuthTokenPurpose.EMAIL_VERIFICATION, AuthToken.hash(verification), NOW.plusSeconds(86400)));
 		tokens.replace(new AuthToken("other-user", AuthTokenPurpose.EMAIL_VERIFICATION, AuthToken.hash(otherToken), NOW.plusSeconds(86400)));
 		mongo.updateFirst(Query.query(Criteria.where("id").is("reset-user")), new Update().set("emailSendsInWindow", 9).set("windowStartedAt", NOW), UserDocument.class);
 		forgot(EMAIL); String raw = token();
-		assertThat(send("POST", "/api/auth/verify-email", "{\"token\":\"" + raw + "\"}", headers(csrf)).statusCode()).isEqualTo(400);
+		assertThat(send("POST", "/api/auth/verify-email", "{\"token\":\"" + raw + "\",\"newPassword\":\"new-password12\",\"timeZone\":\"UTC\"}", headers(csrf)).statusCode()).isEqualTo(400);
 		assertThat(reset(verification, NEW).statusCode()).isEqualTo(400); assertThat(tokenExists(verification)).isTrue(); assertThat(tokenExists(raw)).isTrue();
 		clearInvocations(hasher); var result = reset(raw, NEW); assertThat(result.statusCode()).isEqualTo(200); noStore(result);
 		verify(hasher).hash(NEW);
@@ -203,7 +253,11 @@ class PasswordRecoveryIntegrationTest {
 	}
 	@Test void openApiDocumentsBothPublicRecoveryRoutes() throws Exception {
 		var response = send("GET", "/v3/api-docs", "", Map.of()); assertThat(response.statusCode()).isEqualTo(200);
-		assertThat(JsonPath.parse(response.body()).read("$.paths", Map.class)).containsKeys("/api/auth/forgot-password", "/api/auth/reset-password");
+		assertThat(JsonPath.parse(response.body()).read("$.paths", Map.class))
+				.containsKeys("/api/auth/register", "/api/auth/verify-email", "/api/auth/resend-verification",
+						"/api/auth/forgot-password", "/api/auth/reset-password");
+		assertThat(send("GET", "/swagger-ui.html", "", Map.of()).statusCode()).isEqualTo(302);
+		assertThat(send("GET", "/swagger-ui/index.html", "", Map.of()).statusCode()).isEqualTo(200);
 	}
 	private void assertSanitizedFailure(HttpResponse<String> response, String raw, CapturedOutput output) {
 		assertThat(response.statusCode()).isEqualTo(500); noStore(response);

@@ -35,7 +35,7 @@ import static com.gtog.event.GuestTestFixtures.event;
 import static com.gtog.event.GuestTestFixtures.token;
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "app.auth.auto-verify-email=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @ExtendWith(OutputCaptureExtension.class)
@@ -73,7 +73,6 @@ class EmailErrorPrivacyIntegrationTest {
 	static Stream<Failure> failures() {
 		return Stream.of(
 				new Failure("/api/auth/register", "private-invalid@@example.com", 422, "Invalid email address"),
-				new Failure("/api/auth/register", HOST_EMAIL, 409, "Email already registered"),
 				new Failure("/api/events/private-event/guests", "private-invalid-guest@@example.com", 422, null),
 				new Failure("/api/events/private-event/guests", GUEST_EMAIL, 409, null));
 	}
@@ -82,7 +81,7 @@ class EmailErrorPrivacyIntegrationTest {
 	@MethodSource("failures")
 	void registrationAndIndividualGuestErrorsNeverEchoEmailInBodyOrLogs(Failure failure, CapturedOutput output) throws Exception {
 		Map<String, String> body = failure.path().equals("/api/auth/register")
-				? Map.of("name", "Host", "email", failure.email(), "rawPassword", "password12", "timeZone", "UTC")
+				? Map.of("name", "Host", "email", failure.email())
 				: Map.of("name", "Guest", "email", failure.email());
 		var result = send("POST", failure.path(), json.writeValueAsString(body), auth);
 		assertThat(result.statusCode()).isEqualTo(failure.status());

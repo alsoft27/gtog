@@ -32,10 +32,9 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@com.gtog.AuthBypassDisabled
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("test")
+@ActiveProfiles({"test", "local"})
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @WithUserDetails(value = "host@example.com", setupBefore = TestExecutionEvent.TEST_EXECUTION)
 class EventDashboardControllerIntegrationTest {

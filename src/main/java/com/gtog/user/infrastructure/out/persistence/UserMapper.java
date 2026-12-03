@@ -13,7 +13,7 @@ public class UserMapper {
 				user.getId(),
 				user.getName(),
 				user.getEmail(),
-				user.getPassword().hash(),
+				user.getPassword() == null ? null : user.getPassword().hash(),
 				user.getTimeZone());
 		document.setEmailSendsInWindow(user.getEmailSendsInWindow());
 		document.setWindowStartedAt(user.getWindowStartedAt());
@@ -29,7 +29,7 @@ public class UserMapper {
 				document.getId(),
 				document.getName(),
 				document.getEmail(),
-				Password.fromHash(document.getPasswordHash()),
+				document.getPasswordHash() == null ? null : Password.fromHash(document.getPasswordHash()),
 				document.getTimeZone(), document.getEmailSendsInWindow(), document.getWindowStartedAt(), document.isEmailVerified(),
 				document.getAuthEmailSends(), document.getAuthEmailWindowStartedAt(), document.getLastAuthEmailAt());
 	}

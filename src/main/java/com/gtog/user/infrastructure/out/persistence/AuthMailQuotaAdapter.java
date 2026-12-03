@@ -33,7 +33,7 @@ public class AuthMailQuotaAdapter implements AuthMailQuotaPort {
 		Document available = new Document("$and", List.of(cooled,
 				new Document("$or", List.of(expired, new Document("$lt", List.of(count, policy.maxPerDay()))))));
 		Document filter = new Document("_id", userId).append("$expr", available);
-		if (unverifiedOnly) { filter.append("emailVerified", new Document("$ne", true)); }
+		filter.append("emailVerified", unverifiedOnly ? new Document("$ne", true) : true);
 		var query = new BasicQuery(filter);
 		Document fields = new Document("authEmailSends", new Document("$cond", List.of(expired, 1, new Document("$add", List.of(count, 1)))))
 				.append("authEmailWindowStartedAt", new Document("$cond", List.of(expired, Date.from(now), "$authEmailWindowStartedAt")))

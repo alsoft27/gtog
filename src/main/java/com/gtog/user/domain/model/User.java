@@ -50,10 +50,24 @@ public class User {
 		return register(name, rawEmail, password, timeZone, false);
 	}
 	public static User register(String name, String rawEmail, Password password, String timeZone, boolean emailVerified) {
+		validateName(name);
+		String normalized = normalizeEmail(rawEmail);
+		validateTimeZone(timeZone);
+		return new User(UUID.randomUUID().toString(), name, normalized, password, timeZone, 0, null, emailVerified, 0, null, null);
+	}
+
+	public static User pendingRegistration(String name, String rawEmail) {
+		validateName(name);
+		return new User(UUID.randomUUID().toString(), name, normalizeEmail(rawEmail), null, null);
+	}
+
+	private static void validateName(String name) {
 		if (name == null || name.isBlank()) {
 			throw new BlankUserNameException();
 		}
-		String normalized = normalizeEmail(rawEmail);
+	}
+
+	public static void validateTimeZone(String timeZone) {
 		if (timeZone == null || timeZone.isBlank()) {
 			throw new BlankTimeZoneException();
 		}
@@ -62,7 +76,6 @@ public class User {
 		} catch (DateTimeException e) {
 			throw new InvalidUserTimeZoneException(timeZone);
 		}
-		return new User(UUID.randomUUID().toString(), name, normalized, password, timeZone, 0, null, emailVerified, 0, null, null);
 	}
 
 	public static String normalizeEmail(String rawEmail) {

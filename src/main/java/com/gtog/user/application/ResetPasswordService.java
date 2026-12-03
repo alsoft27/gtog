@@ -25,8 +25,9 @@ public class ResetPasswordService implements ResetPasswordUseCase {
 		if (!token.isValidAt(now)) { throw new InvalidAuthTokenException(); }
 		// Hash y escritura despues del consumo: un fallo gasta el token y obliga a pedir otro.
 		String hash = hasher.hash(newPassword);
-		if (!users.updatePasswordAndVerify(token.userId(), hash)) { throw new IllegalStateException("Account unavailable during password reset"); }
+		sessions.changeCredentials(token.userId(), () -> {
+			if (!users.updatePassword(token.userId(), hash, token.issuedAt())) { throw new InvalidAuthTokenException(); }
+		});
 		tokens.deleteByUserId(token.userId());
-		sessions.invalidateAll(token.userId());
 	}
 }

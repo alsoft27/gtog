@@ -41,9 +41,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@com.gtog.AuthBypassDisabled
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -52,7 +52,7 @@ class CsrfCookieIntegrationTest {
 	private static final String COOKIE = "XSRF-TOKEN";
 	private static final String HEADER = "X-XSRF-TOKEN";
 	private static final String REGISTRATION = """
-			{"name":"CSRF host","email":"csrf-host@example.com","rawPassword":"password12","timeZone":"Europe/Madrid"}
+			{"name":"CSRF host","email":"csrf-host@example.com"}
 			""";
 	private static final String LOGIN = """
 			{"email":"csrf-host@example.com","password":"password12"}
@@ -86,6 +86,27 @@ class CsrfCookieIntegrationTest {
 				.andExpect(header().exists(HttpHeaders.SET_COOKIE)).andExpect(cookie().exists(COOKIE))
 				.andExpect(cookie().path(COOKIE, "/")).andExpect(cookie().httpOnly(COOKIE, false)).andReturn();
 		assertThat(result.getResponse().getCookie(COOKIE).getValue()).isNotBlank();
+	}
+
+	@Test
+	void exposesOnlyHealthWithoutDetailsAndKeepsApiDocsDisabledByDefault() throws Exception {
+		mvc.perform(get("/actuator/health")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("UP"))
+				.andExpect(jsonPath("$.components").doesNotExist())
+				.andExpect(jsonPath("$.details").doesNotExist());
+		for (String path : java.util.List.of("/actuator", "/actuator/health/mongo", "/actuator/env",
+				"/v3/api-docs", "/swagger-ui.html", "/swagger-ui/index.html")) {
+			mvc.perform(get(path)).andExpect(status().isUnauthorized());
+		}
+		var session = loginWithVerifiedHost();
+		for (String path : java.util.List.of("/actuator/env", "/v3/api-docs", "/swagger-ui.html", "/swagger-ui/index.html")) {
+			mvc.perform(get(path).session(session)).andExpect(status().isNotFound());
+		}
+	}
+
+	private MockHttpSession loginWithVerifiedHost() throws Exception {
+		seedVerifiedHost();
+		return (MockHttpSession) login(bootstrapCookie()).getRequest().getSession(false);
 	}
 
 	@ParameterizedTest
@@ -142,7 +163,7 @@ class CsrfCookieIntegrationTest {
 	@Test
 	void authenticatedCsrfRejectionIsAlsoA403Problem() throws Exception {
 		Cookie csrf = bootstrapCookie();
-		register(csrf);
+		seedVerifiedHost();
 		try (var client = HttpClient.newHttpClient()) {
 			var loginRequest = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/login"))
 					.header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
@@ -164,7 +185,7 @@ class CsrfCookieIntegrationTest {
 	@Test
 	void loginKeepsTheExistingCsrfCookie() throws Exception {
 		Cookie csrf = bootstrapCookie();
-		register(csrf);
+		seedVerifiedHost();
 		var login = login(csrf);
 		assertThat(login.getRequest().getSession(false)).isNotNull();
 		mvc.perform(get("/actuator/health").cookie(csrf)).andExpect(status().isOk())
@@ -174,7 +195,7 @@ class CsrfCookieIntegrationTest {
 	@Test
 	void logoutExpiresTheCsrfCookieAndTheNextGetIssuesANewOne() throws Exception {
 		Cookie csrf = bootstrapCookie();
-		register(csrf);
+		seedVerifiedHost();
 		var session = (MockHttpSession) login(csrf).getRequest().getSession(false);
 		mvc.perform(post("/api/auth/logout").session(session).cookie(csrf).header(HEADER, csrf.getValue()))
 				.andExpect(status().isNoContent()).andExpect(cookie().value(COOKIE, ""))
@@ -214,7 +235,13 @@ class CsrfCookieIntegrationTest {
 
 	private void register(Cookie csrf) throws Exception {
 		mvc.perform(post("/api/auth/register").cookie(csrf).header(HEADER, csrf.getValue())
-				.contentType(MediaType.APPLICATION_JSON).content(REGISTRATION)).andExpect(status().isCreated());
+				.contentType(MediaType.APPLICATION_JSON).content(REGISTRATION)).andExpect(status().isAccepted());
+	}
+
+	private void seedVerifiedHost() {
+		var encoder = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();
+		users.insert(com.gtog.UserTestFixtures.verified("csrf-host", "CSRF host", "csrf-host@example.com",
+				encoder.encode("password12"), "Europe/Madrid"));
 	}
 
 	private MvcResult login(Cookie csrf) throws Exception {

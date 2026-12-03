@@ -1,17 +1,15 @@
 # Alta por enlace público — recorrido manual contra el backend real con el cliente HTTP de IntelliJ.
-# Necesita APP_AUTH_AUTOVERIFYEMAIL=true en la aplicación; sin ella, crear el evento da 403 EMAIL_NOT_VERIFIED.
+# Usa una cuenta activada en gtog_dev. Define hostEmail y hostPassword en el entorno privado de IntelliJ.
 # Ejecuta en orden. Antes, limpia las cookies de localhost en el cliente HTTP: su jar será el navegador A.
 # El anfitrión usa cookies explícitas con @no-cookie-jar; el navegador B también usa @no-cookie-jar.
 # No hay client.log: no se imprimen tokens ni cookies. No envía correo ni abre servicios externos.
 
 @baseUrl = http://localhost:8080
-@password = JoinSmoke2026!
 
 ### 00 — Obtener CSRF y preparar fechas relativas
 # @no-cookie-jar
 < {%
     ["Email", "Csrf", "Session", "EventId", "StartsAt", "EndsAt", "OptionYes", "JoinPath", "JoinToken", "NewJoinToken", "InvitationPathA", "GuestTokenA", "InvitationPathB"].forEach(function (suffix) { client.global.clear("gtogJoin" + suffix); });
-    client.global.set("gtogJoinEmail", "join-host-" + Date.now() + "@example.com");
     const date = new Date(); date.setDate(date.getDate() + 7);
     const localDate = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
     client.global.set("gtogJoinStartsAt", localDate + "T18:00:00");
@@ -26,17 +24,6 @@ GET {{baseUrl}}/actuator/health
     client.global.set("gtogJoinCsrf", csrf.value);
 %}
 
-### 01a — Registrar al anfitrión
-# @no-cookie-jar
-POST {{baseUrl}}/api/auth/register
-Content-Type: application/json
-Cookie: XSRF-TOKEN={{gtogJoinCsrf}}
-X-XSRF-TOKEN: {{gtogJoinCsrf}}
-
-{ "name": "Anfitrión del enlace", "email": "{{gtogJoinEmail}}", "rawPassword": "{{password}}", "timeZone": "Europe/Madrid" }
-
-> {% client.assert(response.status === 201, "Registro debe devolver 201"); %}
-
 ### 01b — Login del anfitrión, fuera del jar del navegador A
 # @no-cookie-jar
 POST {{baseUrl}}/api/auth/login
@@ -44,7 +31,7 @@ Content-Type: application/json
 Cookie: XSRF-TOKEN={{gtogJoinCsrf}}
 X-XSRF-TOKEN: {{gtogJoinCsrf}}
 
-{ "email": "{{gtogJoinEmail}}", "password": "{{password}}" }
+{ "email": "{{hostEmail}}", "password": "{{hostPassword}}" }
 
 > {%
     client.assert(response.status === 200, "Login debe devolver 200");
@@ -68,7 +55,7 @@ X-XSRF-TOKEN: {{gtogJoinCsrf}}
 }
 
 > {%
-    client.assert(response.status === 201, "Crear debe devolver 201; si hay 403 EMAIL_NOT_VERIFIED, arranca con APP_AUTH_AUTOVERIFYEMAIL=true");
+    client.assert(response.status === 201, "Crear debe devolver 201 con una cuenta activada");
     client.assert(response.body.status === "DRAFT" && response.body.publicInvitationEnabled === true, "Falta la intención en el borrador");
     client.global.set("gtogJoinEventId", response.body.id);
     const yes = response.body.responseOptions.find(function (option) { return option.countsAsAttendance; });

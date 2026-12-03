@@ -28,12 +28,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@com.gtog.AuthBypassDisabled
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -79,81 +79,39 @@ class AuthControllerIntegrationTest {
 	}
 
 	@Test
-	void registersUserSuccessfully() throws Exception {
-		String body = """
-				{
-				  "name": "Ana García",
-				  "email": "ANA@Example.COM",
-				  "rawPassword": "password12",
-				  "timeZone": "Europe/Madrid"
-				}
-				""";
+	void acceptsRegistrationWithoutCreatingCredentialsOrReturningAccountDetails() throws Exception {
+		mockMvc.perform(post("/api/auth/register").with(csrf())
+				.contentType(MediaType.APPLICATION_JSON).content("""
+						{"name":"Ana García","email":"ANA@Example.COM"}
+						"""))
+				.andExpect(status().isAccepted())
+				.andExpect(header().doesNotExist("Location"))
+				.andExpect(header().doesNotExist("Set-Cookie"))
+				.andExpect(content().string(""));
 
-		MvcResult result = mockMvc.perform(post("/api/auth/register").with(csrf())
-				.contentType(MediaType.APPLICATION_JSON).content(body))
-				.andExpect(status().isCreated())
-				.andExpect(header().exists("Location"))
-				.andExpect(jsonPath("$.id").isNotEmpty())
-				.andExpect(jsonPath("$.name").value("Ana García"))
-				.andExpect(jsonPath("$.email").value("ana@example.com"))
-				.andExpect(jsonPath("$.timeZone").value("Europe/Madrid"))
-				.andReturn();
-
-		String registeredId = userMongoRepository.findByEmail("ana@example.com").orElseThrow().getId();
-		assertThat(result.getResponse().getHeader("Location")).isEqualTo("/api/users/" + registeredId);
+		var pending = userMongoRepository.findByEmail("ana@example.com").orElseThrow();
+		assertThat(pending.getId()).isNotBlank();
+		assertThat(pending.getName()).isEqualTo("Ana García");
+		assertThat(pending.getPasswordHash()).isNull();
+		assertThat(pending.getTimeZone()).isNull();
+		assertThat(pending.isEmailVerified()).isFalse();
 	}
 
 	@Test
-	void rejectsRegistrationWithInvalidTimeZone() throws Exception {
-		String body = """
-				{
-				  "name": "Test User",
-				  "email": "new@example.com",
-				  "rawPassword": "password12",
-				  "timeZone": "Europe/Unknown"
-				}
-				""";
-
+	void acceptsRegistrationForAnExistingAddressWithoutChangingItsCredentials() throws Exception {
 		mockMvc.perform(post("/api/auth/register").with(csrf())
-				.contentType(MediaType.APPLICATION_JSON).content(body))
-				.andExpect(status().isUnprocessableEntity())
-				.andExpect(jsonPath("$.status").value(422))
-				.andExpect(jsonPath("$.detail").value("Invalid IANA time zone: Europe/Unknown"));
-		assertThat(userMongoRepository.findByEmail("new@example.com")).isEmpty();
-	}
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"name":"Other name","email":"HOSTA@EXAMPLE.COM"}
+						"""))
+				.andExpect(status().isAccepted())
+				.andExpect(content().string(""));
 
-	@Test
-	void rejectsRegistrationWithDuplicateEmail() throws Exception {
-		String body = """
-				{
-				  "name": "Host A",
-				  "email": "%s",
-				  "rawPassword": "password12",
-				  "timeZone": "Europe/Madrid"
-				}
-				""".formatted(HOST_A_EMAIL);
-
-		mockMvc.perform(post("/api/auth/register").with(csrf())
-				.contentType(MediaType.APPLICATION_JSON).content(body))
-				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.status").value(409));
-	}
-
-	@Test
-	void rejectsRegistrationWithPasswordTooShort() throws Exception {
-		String body = """
-				{
-				  "name": "Test User",
-				  "email": "new@example.com",
-				  "rawPassword": "short1",
-				  "timeZone": "Europe/Madrid"
-				}
-				""";
-
-		mockMvc.perform(post("/api/auth/register").with(csrf())
-				.contentType(MediaType.APPLICATION_JSON).content(body))
-				.andExpect(status().isUnprocessableEntity())
-				.andExpect(jsonPath("$.status").value(422));
+		var existing = userMongoRepository.findByEmail(HOST_A_EMAIL).orElseThrow();
+		assertThat(existing.getId()).isEqualTo("hosta-id");
+		assertThat(existing.getName()).isEqualTo("Host A");
+		assertThat(existing.getPasswordHash()).isEqualTo(HASHED_PASSWORD);
+		assertThat(existing.isEmailVerified()).isTrue();
 	}
 
 	@Test
@@ -161,9 +119,7 @@ class AuthControllerIntegrationTest {
 		String body = """
 				{
 				  "name": "",
-				  "email": "new@example.com",
-				  "rawPassword": "password12",
-				  "timeZone": "Europe/Madrid"
+				  "email": "new@example.com"
 				}
 				""";
 
@@ -178,9 +134,7 @@ class AuthControllerIntegrationTest {
 		String body = """
 				{
 				  "name": "Test User",
-				  "email": "not-an-email",
-				  "rawPassword": "password12",
-				  "timeZone": "Europe/Madrid"
+				  "email": "not-an-email"
 				}
 				""";
 

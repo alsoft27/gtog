@@ -43,11 +43,11 @@ public class ForgotPasswordService implements ForgotPasswordUseCase {
 	private void send(String email) {
 		try {
 			var user = users.findByEmail(email).orElse(null);
-			if (user == null) { return; }
+			if (user == null || !user.isEmailVerified()) { return; }
 			var now = clock.instant();
 			if (!quota.reserveReset(user.getId(), now, policy)) { return; }
 			String raw = generator.generate();
-			tokens.replace(new AuthToken(user.getId(), AuthTokenPurpose.PASSWORD_RESET, AuthToken.hash(raw), now.plus(ttl)));
+			tokens.replace(new AuthToken(user.getId(), AuthTokenPurpose.PASSWORD_RESET, AuthToken.hash(raw), now.plus(ttl), now));
 			if (!sender.send(composer.compose(user.getEmail(), raw, ttl))) { throw new AuthMailDeliveryException(); }
 		} catch (RuntimeException exception) {
 			// Conservar la reserva incluso si falla SMTP. Sin mensajes originales ni reintentos.

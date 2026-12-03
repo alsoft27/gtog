@@ -55,4 +55,12 @@ class PasswordTest {
 		Password password = Password.fromHash("x");
 		assertThat(password.hash()).isEqualTo("x");
 	}
+
+	@Test
+	void enforcesTheBcryptLimitInUtf8BytesForAsciiAndMultibytePasswords() {
+		Password.validateRaw("a".repeat(72));
+		Password.validateRaw("é".repeat(36));
+		assertThatThrownBy(() -> Password.validateRaw("a".repeat(73))).isInstanceOf(PasswordTooLongException.class);
+		assertThatThrownBy(() -> Password.validateRaw("é".repeat(37))).isInstanceOf(PasswordTooLongException.class);
+	}
 }

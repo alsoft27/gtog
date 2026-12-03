@@ -32,10 +32,9 @@ import static com.gtog.event.InvitationTestFixtures.NOW;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@com.gtog.AuthBypassDisabled
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = "app.invitations.max-whatsapp-links-per-request=100")
-@ActiveProfiles("test")
+@ActiveProfiles({"test", "local"})
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class WhatsAppSentIntegrationTest {
 	private final int port;

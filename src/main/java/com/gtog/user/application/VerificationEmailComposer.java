@@ -14,8 +14,8 @@ public final class VerificationEmailComposer {
 
 	public AuthEmail compose(String recipient, String token, Duration ttl) {
 		return new AuthEmail(recipient, "Verifica tu correo en GTog", new MailContent("Cuenta",
-				"Verifica tu correo electrónico", "Completa tu registro en GTog verificando tu dirección de correo.",
-				AuthEmailValidity.describe(ttl), "Verificar mi correo", link.build(token),
+				"Verifica tu correo electrónico", "Elige tu contraseña para verificar tu correo y activar tu cuenta de GTog.",
+				AuthEmailValidity.describe(ttl), "Establecer mi contraseña", link.build(token),
 				"Si no lo has pedido, ignóralo."));
 	}
 }

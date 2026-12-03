@@ -19,8 +19,9 @@ public class UserDetailsServiceAdapter implements UserDetailsService {
 	@Override
 	public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
 		return userRepository.findByEmail(email)
+				.filter(user -> user.isEmailVerified() && user.getPassword() != null)
 				.map(user -> new AuthenticatedUser(
 						user.getId(), user.getName(), user.getEmail(), user.getPassword().hash(), user.getTimeZone(), user.isEmailVerified()))
-				.orElseThrow(() -> new UsernameNotFoundException("No user with email: " + email));
+				.orElseThrow(() -> new UsernameNotFoundException("Invalid email or password"));
 	}
 }

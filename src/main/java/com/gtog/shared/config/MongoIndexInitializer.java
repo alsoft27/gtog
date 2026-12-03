@@ -44,6 +44,9 @@ public class MongoIndexInitializer {
 		comments.createIndex(commentAuthorIndex().on("requestId", Sort.Direction.ASC).unique().named("event_comment_request"));
 		comments.createIndex(commentAuthorIndex().on("postingBucket", Sort.Direction.ASC).unique().named("event_comment_bucket"));
 		mongoTemplate.indexOps("users").createIndex(new Index().on("email", Sort.Direction.ASC).unique());
+		mongoTemplate.indexOps("users").createIndex(new Index().on("verificationHash", Sort.Direction.ASC)
+				.unique().partial(PartialIndexFilter.of(Criteria.where("verificationHash").type(2)))
+				.named("user_verification_hash"));
 		mongoTemplate.indexOps(AuthTokenDocument.class).createIndex(new Index().on("hash", Sort.Direction.ASC).unique().named("auth_token_hash"));
 		mongoTemplate.indexOps(AuthTokenDocument.class).createIndex(new Index().on("userId", Sort.Direction.ASC).on("purpose", Sort.Direction.ASC).unique().named("auth_token_per_purpose"));
 		mongoTemplate.indexOps(AuthTokenDocument.class).createIndex(new Index().on("expiresAt", Sort.Direction.ASC).expire(Duration.ZERO).named("auth_token_expiry"));

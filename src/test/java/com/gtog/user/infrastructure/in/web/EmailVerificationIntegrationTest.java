@@ -22,7 +22,9 @@ import org.springframework.data.mongodb.core.query.*;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import com.gtog.user.infrastructure.config.AuthProperties;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import com.gtog.user.domain.port.out.UserRepositoryPort;
 import com.gtog.user.infrastructure.out.persistence.*;
 import com.gtog.user.domain.model.*;
 import com.gtog.user.domain.port.out.AuthTokenRepositoryPort;
@@ -36,7 +38,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "app.auth.auto-verify-email=false", "app.public-base-url=http://localhost:4200" })
+		properties = { "app.public-base-url=http://localhost:4200" })
 @ActiveProfiles("test")
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @ExtendWith(OutputCaptureExtension.class)
@@ -51,55 +53,63 @@ class EmailVerificationIntegrationTest {
 	private final UserMongoRepository users;
 	private final CapturingEmailSenderAdapter mail;
 	private final AuthTokenRepositoryPort tokens;
-	private final AuthProperties properties;
+	private final PasswordEncoder passwords;
 	private final HttpClient client = HttpClient.newHttpClient();
 	@MockitoBean private Clock clock;
+	@MockitoSpyBean private UserRepositoryPort userPort;
 	private String csrf;
 	private String userId;
 	EmailVerificationIntegrationTest(@Value("${local.server.port}") int port, MongoTemplate mongo, UserMongoRepository users,
-			CapturingEmailSenderAdapter mail, AuthTokenRepositoryPort tokens, AuthProperties properties) {
-		this.port = port; this.mongo = mongo; this.users = users; this.mail = mail; this.tokens = tokens; this.properties = properties;
+			CapturingEmailSenderAdapter mail, AuthTokenRepositoryPort tokens, PasswordEncoder passwords) {
+		this.port = port; this.mongo = mongo; this.users = users; this.mail = mail; this.tokens = tokens; this.passwords = passwords;
 	}
 	@BeforeEach void setUp() throws Exception {
 		mongo.remove(new Query(), UserDocument.class); mongo.remove(new Query(), AuthTokenDocument.class); mongo.remove(new Query(), EventDocument.class);
 		mail.reset(); when(clock.instant()).thenReturn(NOW);
 		csrf = cookie(send("GET", "/actuator/health", "", Map.of()), "XSRF-TOKEN");
 	}
-	@Test void verificationEnablesCreationAndRefreshesMeInTheSameSessionWithoutTouchingInvitationQuota(CapturedOutput output) throws Exception {
-		register(); String raw = token(); var auth = login();
-		assertThat(properties.isAutoVerifyEmail()).isFalse();
-		var denied = send("POST", "/api/events", EVENT, auth); assertThat(denied.statusCode()).isEqualTo(403);
-		assertThat(read(denied, "$.code")).isEqualTo("EMAIL_NOT_VERIFIED"); assertThat(read(denied, "$.instance")).isEqualTo("/api/events");
-		assertThat(read(send("GET", "/api/auth/me", "", auth), "$.emailVerified")).isEqualTo(false);
+	@Test void activationEnablesLoginAndEventCreationWithoutTouchingInvitationQuota(CapturedOutput output) throws Exception {
+		register();
+		assertThat(loginResponse("password12").statusCode()).isEqualTo(401);
 		mongo.updateFirst(Query.query(Criteria.where("id").is(userId)), new Update().set("emailSendsInWindow", 7).set("windowStartedAt", NOW), UserDocument.class);
 		var quotaBefore = users.findById(userId).orElseThrow();
 		when(clock.instant()).thenReturn(NOW.plusSeconds(300));
-		assertThat(send("POST", "/api/auth/resend-verification", "", auth).statusCode()).isEqualTo(204);
-		assertThat(mail.messages()).hasSize(2); raw = token();
-		var quotaAfterResend = users.findById(userId).orElseThrow();
-		assertThat(quotaAfterResend.getEmailSendsInWindow()).isEqualTo(quotaBefore.getEmailSendsInWindow());
-		assertThat(quotaAfterResend.getWindowStartedAt()).isEqualTo(quotaBefore.getWindowStartedAt());
-		var result = verify(raw, auth); assertThat(result.statusCode()).isEqualTo(200); assertThat(result.body()).isEmpty(); noStore(result);
+		assertThat(resend(EMAIL).statusCode()).isEqualTo(204);
+		assertThat(mail.messages()).hasSize(2);
+		String raw = token();
+		var result = verify(raw, anonymous());
+		assertThat(result.statusCode()).isEqualTo(200);
+		assertThat(result.body()).isEmpty();
+		assertThat(result.headers().allValues("Set-Cookie")).noneMatch(value -> value.startsWith("JSESSIONID="));
+		noStore(result);
+		var auth = login();
 		assertThat(send("POST", "/api/events", EVENT, auth).statusCode()).isEqualTo(201);
-		var me = send("GET", "/api/auth/me", "", auth); assertThat(me.statusCode()).isEqualTo(200); noStore(me);
+		var me = send("GET", "/api/auth/me", "", auth);
+		assertThat(me.statusCode()).isEqualTo(200);
+		noStore(me);
 		assertThat(read(me, "$.emailVerified")).isEqualTo(true);
+		assertThat(read(me, "$.timeZone")).isEqualTo("Europe/Madrid");
 		var stored = users.findById(userId).orElseThrow();
 		assertThat(stored.getEmailSendsInWindow()).isEqualTo(quotaBefore.getEmailSendsInWindow());
 		assertThat(stored.getWindowStartedAt()).isEqualTo(quotaBefore.getWindowStartedAt());
-		assertThat(stored.getAuthEmailSends()).isEqualTo(2); assertThat(output.getAll()).doesNotContain(raw);
+		assertThat(stored.getAuthEmailSends()).isEqualTo(2);
+		assertThat(output.getAll()).doesNotContain(raw);
 	}
+
 	@Test void capturedVerificationMailIsFixedAndOnlyTheHashIsPersisted() throws Exception {
 		register(); String raw = token(); var message = mail.messages().getFirst(); URI link = URI.create(message.body().lines().filter(line -> line.startsWith("http")).findFirst().orElseThrow());
 		assertThat(message.recipient()).isEqualTo(EMAIL); assertThat(link.getQuery()).isNull(); assertThat(link.getFragment()).isEqualTo("token=" + raw);
 		assertThat(link.getPath()).isEqualTo("/verify-email");
 		assertThat(message.body()).contains("Si no lo has pedido, ignóralo.").doesNotContain(EMAIL, "Sensitive Private Name", "Europe/Madrid", "password12");
-		var docs = mongo.getCollection("auth_tokens").find().into(new ArrayList<>()); assertThat(docs).hasSize(1);
-		assertThat(docs.getFirst().toJson()).doesNotContain(raw, EMAIL); assertThat(docs.getFirst().getString("hash")).isEqualTo(AuthToken.hash(raw));
-		assertThat(docs.getFirst().getDate("expiresAt").toInstant()).isEqualTo(NOW.plus(Duration.ofHours(24)));
-		var indexes = mongo.getCollection("auth_tokens").listIndexes().into(new ArrayList<>());
-		assertThat(indexes).anySatisfy(index -> { assertThat(index.getString("name")).isEqualTo("auth_token_hash"); assertThat(index.getBoolean("unique")).isTrue(); });
-		assertThat(indexes).anySatisfy(index -> { assertThat(index.getString("name")).isEqualTo("auth_token_per_purpose"); assertThat(index.getBoolean("unique")).isTrue(); });
-		assertThat(indexes).anySatisfy(index -> { assertThat(index.getString("name")).isEqualTo("auth_token_expiry"); assertThat(((Number) index.get("expireAfterSeconds")).longValue()).isZero(); });
+		var stored = storedUser();
+		assertThat(stored.toJson()).doesNotContain(raw, "password12");
+		assertThat(stored.getString("verificationHash")).isEqualTo(AuthToken.hash(raw));
+		assertThat(stored.getDate("verificationExpiresAt").toInstant()).isEqualTo(NOW.plus(Duration.ofHours(24)));
+		assertThat(mongo.count(new Query(), AuthTokenDocument.class)).isZero();
+		assertThat(mongo.getCollection("users").listIndexes().into(new ArrayList<>())).anySatisfy(index -> {
+			assertThat(index.getString("name")).isEqualTo("user_verification_hash");
+			assertThat(index.getBoolean("unique")).isTrue();
+		});
 	}
 	@Test void usedExpiredAndInventedTokensReturnTheSameGenericProblemAndNeverLogTheToken(CapturedOutput output) throws Exception {
 		register(); String raw = token(); assertThat(verify(raw, anonymous()).statusCode()).isEqualTo(200);
@@ -113,78 +123,129 @@ class EmailVerificationIntegrationTest {
 	@ParameterizedTest @ValueSource(ints = { -1, 0, 1 })
 	void expiryIsCheckedBeforeExactlyAndAfterTheInstantEvenWhenMongoRetainsTheDocument(int offset) throws Exception {
 		register(); String raw = token(); var expiry = NOW.plus(Duration.ofHours(24)); when(clock.instant()).thenReturn(expiry.plusSeconds(offset));
-		assertThat(mongo.count(new Query(), AuthTokenDocument.class)).isEqualTo(1);
+		assertThat(storedUser()).containsKey("verificationHash");
 		assertThat(verify(raw, anonymous()).statusCode()).isEqualTo(offset < 0 ? 200 : 400);
 	}
-	@Test void concurrentVerificationConsumesExactlyOnce() throws Exception {
-		register(); String raw = token(); var barrier = new CyclicBarrier(2);
+	@Test void concurrentActivationPersistsOnlyTheWinningPassword() throws Exception {
+		register();
+		String raw = token();
+		var barrier = new CyclicBarrier(2);
 		try (var executor = Executors.newFixedThreadPool(2)) {
-			var first = executor.submit(() -> { barrier.await(); return verify(raw, anonymous()); });
-			var second = executor.submit(() -> { barrier.await(); return verify(raw, anonymous()); });
-			assertThat(List.of(first.get(30, TimeUnit.SECONDS).statusCode(), second.get(30, TimeUnit.SECONDS).statusCode())).containsExactlyInAnyOrder(200, 400);
+			var first = executor.submit(() -> { barrier.await(); return verify(raw, "first-password", "UTC", anonymous()); });
+			var second = executor.submit(() -> { barrier.await(); return verify(raw, "second-password", "UTC", anonymous()); });
+			int firstStatus = first.get(30, TimeUnit.SECONDS).statusCode();
+			int secondStatus = second.get(30, TimeUnit.SECONDS).statusCode();
+			assertThat(List.of(firstStatus, secondStatus)).containsExactlyInAnyOrder(200, 400);
+			assertThat(loginResponse("first-password").statusCode()).isEqualTo(firstStatus == 200 ? 200 : 401);
+			assertThat(loginResponse("second-password").statusCode()).isEqualTo(secondStatus == 200 ? 200 : 401);
 		}
-		assertThat(mongo.count(new Query(), AuthTokenDocument.class)).isZero(); assertThat(users.findById(userId).orElseThrow().isEmailVerified()).isTrue();
+		assertThat(storedUser()).doesNotContainKeys("verificationHash", "verificationExpiresAt");
 	}
+
+	@Test void failedActivationWriteLeavesTheTokenAndPendingAccountAvailableForRetry(CapturedOutput output) throws Exception {
+		register();
+		String raw = token();
+		doThrow(new IllegalStateException(raw)).doCallRealMethod()
+				.when(userPort).activate(eq(userId), eq(AuthToken.hash(raw)), any(), anyString(), eq("Europe/Madrid"));
+		var failed = verify(raw, anonymous());
+		assertThat(failed.statusCode()).isEqualTo(500);
+		assertThat(failed.body()).doesNotContain(raw);
+		assertThat(output.getAll()).doesNotContain(raw);
+		assertThat(storedUser().getString("verificationHash")).isEqualTo(AuthToken.hash(raw));
+		assertThat(storedUser().getBoolean("emailVerified")).isFalse();
+		assertThat(verify(raw, anonymous()).statusCode()).isEqualTo(200);
+	}
+
+	@Test void invalidPasswordAndTimeZoneLeaveTheTokenAvailable() throws Exception {
+		register();
+		String raw = token();
+		for (String password : List.of("short", "a".repeat(73), "é".repeat(37))) {
+			assertThat(verify(raw, password, "UTC", anonymous()).statusCode()).isEqualTo(422);
+			assertThat(storedUser().getString("verificationHash")).isEqualTo(AuthToken.hash(raw));
+		}
+		assertThat(verify(raw, "password12", "Europe/Unknown", anonymous()).statusCode()).isEqualTo(422);
+		assertThat(verify(raw, "é".repeat(36), "UTC", anonymous()).statusCode()).isEqualTo(200);
+	}
+
+	@Test void aLegacyPendingAccountCanActivateUsingItsOriginalTokenButNotItsOriginalPassword() throws Exception {
+		String oldPassword = "legacy-password";
+		userId = "legacy-user";
+		mongo.insert(new UserDocument(userId, "Legacy", EMAIL, passwords.encode(oldPassword), "UTC"));
+		String legacy = "L".repeat(43), legacyReset = "R".repeat(43);
+		tokens.replace(new AuthToken(userId, AuthTokenPurpose.EMAIL_VERIFICATION, AuthToken.hash(legacy), NOW.plusSeconds(3600)));
+		tokens.replace(new AuthToken(userId, AuthTokenPurpose.PASSWORD_RESET, AuthToken.hash(legacyReset), NOW.plusSeconds(3600)));
+		assertThat(loginResponse(oldPassword).statusCode()).isEqualTo(401);
+		assertThat(verify(legacy, anonymous()).statusCode()).isEqualTo(200);
+		assertThat(verify(legacy, anonymous()).statusCode()).isEqualTo(400);
+		assertThat(loginResponse(oldPassword).statusCode()).isEqualTo(401);
+		assertThat(loginResponse("password12").statusCode()).isEqualTo(200);
+		assertThat(send("POST", "/api/auth/reset-password",
+				"{\"token\":\"%s\",\"newPassword\":\"another-password\"}".formatted(legacyReset),
+				anonymous()).statusCode()).isEqualTo(400);
+		assertThat(users.findByEmail(EMAIL).orElseThrow().getId()).isEqualTo(userId);
+	}
+
 	@Test void theFirstAnonymousMeBootstrapsCsrfForPublicVerification() throws Exception {
 		var me = send("GET", "/api/auth/me", "", Map.of()); assertThat(me.statusCode()).isEqualTo(401); noStore(me);
 		String value = cookie(me, "XSRF-TOKEN");
 		var response = verify("A".repeat(43), Map.of("Content-Type", "application/json", "Cookie", "XSRF-TOKEN=" + value, "X-XSRF-TOKEN", value));
 		assertThat(response.statusCode()).isEqualTo(400); noStore(response);
 	}
-	@Test void resendAndMeRequireAuthenticationAndVerificationStillRequiresCsrf() throws Exception {
-		assertThat(send("POST", "/api/auth/resend-verification", "", anonymous()).statusCode()).isEqualTo(401);
+	@Test void resendAndActivationRequireCsrfAndMeRequiresAuthentication() throws Exception {
+		assertThat(resend("unknown@example.com").statusCode()).isEqualTo(204);
+		assertThat(send("POST", "/api/auth/resend-verification", "{}", Map.of()).statusCode()).isEqualTo(403);
 		assertThat(send("GET", "/api/auth/me", "", Map.of()).statusCode()).isEqualTo(401);
 		assertThat(verify("A".repeat(43), Map.of("Content-Type", "application/json")).statusCode()).isEqualTo(403);
 	}
 	@ParameterizedTest @ValueSource(ints = { -1, 0, 1 })
 	void resendCooldownAllowsTheExactBoundary(int offset) throws Exception {
-		register(); var auth = login(); when(clock.instant()).thenReturn(NOW.plusSeconds(300).plusMillis(offset));
-		var result = send("POST", "/api/auth/resend-verification", "", auth); assertThat(result.statusCode()).isEqualTo(204); noStore(result);
+		register(); when(clock.instant()).thenReturn(NOW.plusSeconds(300).plusMillis(offset));
+		var result = resend(EMAIL); assertThat(result.statusCode()).isEqualTo(204); noStore(result);
 		assertThat(mail.messages()).hasSize(offset < 0 ? 1 : 2);
 	}
 	@Test void theFifthEmissionIsTheLastOneInTheWindow() throws Exception {
-		register(); var auth = login();
-		for (int i = 1; i <= 5; i++) { when(clock.instant()).thenReturn(NOW.plusSeconds(i * 300L)); assertThat(send("POST", "/api/auth/resend-verification", "", auth).statusCode()).isEqualTo(204); }
+		register();
+		for (int i = 1; i <= 5; i++) { when(clock.instant()).thenReturn(NOW.plusSeconds(i * 300L)); assertThat(resend(EMAIL).statusCode()).isEqualTo(204); }
 		assertThat(mail.messages()).hasSize(5); assertThat(users.findById(userId).orElseThrow().getAuthEmailSends()).isEqualTo(5);
 	}
 	@Test void concurrentResendsReserveOnceAndBothReturnTheUniformResponse() throws Exception {
-		register(); var auth = login(); when(clock.instant()).thenReturn(NOW.plusSeconds(300)); var barrier = new CyclicBarrier(2);
+		register(); when(clock.instant()).thenReturn(NOW.plusSeconds(300)); var barrier = new CyclicBarrier(2);
 		try (var executor = Executors.newFixedThreadPool(2)) {
-			var first = executor.submit(() -> { barrier.await(); return send("POST", "/api/auth/resend-verification", "", auth); });
-			var second = executor.submit(() -> { barrier.await(); return send("POST", "/api/auth/resend-verification", "", auth); });
+			var first = executor.submit(() -> { barrier.await(); return resend(EMAIL); });
+			var second = executor.submit(() -> { barrier.await(); return resend(EMAIL); });
 			assertThat(List.of(first.get(30, TimeUnit.SECONDS).statusCode(), second.get(30, TimeUnit.SECONDS).statusCode())).containsExactly(204, 204);
 		}
 		assertThat(mail.messages()).hasSize(2); assertThat(users.findById(userId).orElseThrow().getAuthEmailSends()).isEqualTo(2);
-		assertThat(mongo.count(new Query(), AuthTokenDocument.class)).isEqualTo(1);
+		assertThat(storedUser()).containsKey("verificationHash");
 	}
 	@ParameterizedTest @ValueSource(ints = { -1, 0, 1 })
 	void theDailyWindowResetsExactlyAtTwentyFourHours(int offset) throws Exception {
-		register(); var auth = login();
+		register();
 		mongo.updateFirst(Query.query(Criteria.where("id").is(userId)), new Update().set("authEmailSends", 5), UserDocument.class);
 		when(clock.instant()).thenReturn(NOW.plus(Duration.ofHours(24)).plusMillis(offset));
-		assertThat(send("POST", "/api/auth/resend-verification", "", auth).statusCode()).isEqualTo(204);
+		assertThat(resend(EMAIL).statusCode()).isEqualTo(204);
 		assertThat(mail.messages()).hasSize(offset < 0 ? 1 : 2);
 		assertThat(users.findById(userId).orElseThrow().getAuthEmailSends()).isEqualTo(offset < 0 ? 5 : 1);
 	}
 	@Test void aVerifiedAccountResendDoesNotWriteOrSend() throws Exception {
-		register(); var auth = login(); assertThat(verify(token(), anonymous()).statusCode()).isEqualTo(200);
+		register(); assertThat(verify(token(), anonymous()).statusCode()).isEqualTo(200);
 		String before = mongo.getCollection("users").find(new Document("_id", userId)).first().toJson();
-		var result = send("POST", "/api/auth/resend-verification", "", auth); assertThat(result.statusCode()).isEqualTo(204); noStore(result);
+		var result = resend(EMAIL); assertThat(result.statusCode()).isEqualTo(204); noStore(result);
 		assertThat(mail.messages()).hasSize(1); assertThat(mongo.getCollection("users").find(new Document("_id", userId)).first().toJson()).isEqualTo(before);
 	}
 	@Test void aReplacementRevokesThePreviousTokenWithoutCreatingAnotherDocument() throws Exception {
-		register(); String old = token(); var auth = login(); when(clock.instant()).thenReturn(NOW.plusSeconds(300));
-		var before = mongo.getCollection("auth_tokens").find(new Document("userId", userId).append("purpose", "EMAIL_VERIFICATION")).first();
+		register(); String old = token(); when(clock.instant()).thenReturn(NOW.plusSeconds(300));
+		var before = storedUser();
 		assertThat(before).isNotNull();
-		assertThat(before.getString("hash")).isEqualTo(AuthToken.hash(old));
+		assertThat(before.getString("verificationHash")).isEqualTo(AuthToken.hash(old));
 		assertThat(before.toJson()).doesNotContain(old);
-		assertThat(send("POST", "/api/auth/resend-verification", "", auth).statusCode()).isEqualTo(204);
-		assertThat(mongo.count(new Query(), AuthTokenDocument.class)).isEqualTo(1);
+		assertThat(resend(EMAIL).statusCode()).isEqualTo(204);
+		assertThat(storedUser()).containsKey("verificationHash");
 		String replacement = token(); assertThat(replacement).isNotEqualTo(old);
-		var after = mongo.getCollection("auth_tokens").find(new Document("userId", userId).append("purpose", "EMAIL_VERIFICATION")).first();
+		var after = storedUser();
 		assertThat(after).isNotNull();
 		assertThat(after.get("_id")).isEqualTo(before.get("_id"));
-		assertThat(after.getString("hash")).isEqualTo(AuthToken.hash(replacement)).isNotEqualTo(before.getString("hash"));
+		assertThat(after.getString("verificationHash")).isEqualTo(AuthToken.hash(replacement)).isNotEqualTo(before.getString("verificationHash"));
 		assertThat(after.toJson()).doesNotContain(old, replacement);
 		assertThat(verify(old, anonymous()).statusCode()).isEqualTo(400);
 		assertThat(verify(replacement, anonymous()).statusCode()).isEqualTo(200);
@@ -198,33 +259,60 @@ class EmailVerificationIntegrationTest {
 		mail.enqueueResult(EmailDeliveryResult.failure(EmailSendFailureCode.EMAIL_NOT_CONFIGURED)); register();
 		assertThat(mail.messages()).isEmpty(); assertThat(mail.attempts()).hasSize(1);
 		var user = users.findById(userId).orElseThrow(); assertThat(user.getAuthEmailSends()).isEqualTo(1); assertThat(user.getEmailSendsInWindow()).isZero();
-		assertThat(send("POST", "/api/auth/resend-verification", "", login()).statusCode()).isEqualTo(204); assertThat(mail.attempts()).hasSize(1);
+		assertThat(resend(EMAIL).statusCode()).isEqualTo(204); assertThat(mail.attempts()).hasSize(1);
 		assertThat(output.getAll()).contains("ERROR", "AUTH_MAIL_SEND_FAILED", "correlationId=").doesNotContain(EMAIL);
 	}
-	@Test void aLegacyUserWithoutVerificationOrAuthCountersIsUnverifiedAndCanReserve() throws Exception {
-		register(); var auth = login();
-		mongo.updateFirst(Query.query(Criteria.where("id").is(userId)), new Update().unset("emailVerified").unset("authEmailSends").unset("authEmailWindowStartedAt").unset("lastAuthEmailAt"), UserDocument.class);
-		assertThat(read(send("GET", "/api/auth/me", "", auth), "$.emailVerified")).isEqualTo(false);
-		assertThat(send("POST", "/api/events", EVENT, auth).statusCode()).isEqualTo(403);
-		assertThat(send("POST", "/api/auth/resend-verification", "", auth).statusCode()).isEqualTo(204);
-		assertThat(users.findById(userId).orElseThrow().getAuthEmailSends()).isEqualTo(1);
-	}
-	@Test void openApiDocumentsTheNewEndpointsAndEmailVerified() throws Exception {
-		var result = send("GET", "/v3/api-docs", "", Map.of()); assertThat(result.statusCode()).isEqualTo(200);
-		assertThat(JsonPath.parse(result.body()).read("$.paths", Map.class)).containsKeys("/api/auth/me", "/api/auth/verify-email", "/api/auth/resend-verification");
-		assertThat(JsonPath.parse(result.body()).read("$.components.schemas.AuthUserResponse.properties", Map.class)).containsKey("emailVerified");
+	@Test void registrationAndResendDoNotDiscloseWhetherAnAccountExists() throws Exception {
+		register();
+		var repeated = send("POST", "/api/auth/register",
+				"{\"name\":\"Replacement name\",\"email\":\"%s\"}".formatted(EMAIL), anonymous());
+		assertThat(repeated.statusCode()).isEqualTo(202);
+		assertThat(repeated.body()).isEmpty();
+		assertThat(storedUser().getString("name")).isEqualTo("Sensitive Private Name");
+		assertThat(resend("unknown@example.com").body()).isEqualTo(resend(EMAIL).body()).isEmpty();
+		assertThat(mail.messages()).hasSize(1);
 	}
 
 	private void register() throws Exception {
-		var result = send("POST", "/api/auth/register", "{\"name\":\"Sensitive Private Name\",\"email\":\"" + EMAIL + "\",\"rawPassword\":\"password12\",\"timeZone\":\"Europe/Madrid\"}", anonymous());
-		assertThat(result.statusCode()).isEqualTo(201); assertThat(read(result, "$.emailVerified")).isEqualTo(false); userId = (String) read(result, "$.id");
+		var result = send("POST", "/api/auth/register",
+				"{\"name\":\"Sensitive Private Name\",\"email\":\"%s\"}".formatted(EMAIL), anonymous());
+		assertThat(result.statusCode()).isEqualTo(202);
+		assertThat(result.body()).isEmpty();
+		noStore(result);
+		userId = users.findByEmail(EMAIL).orElseThrow().getId();
 	}
+
+	private Document storedUser() {
+		return mongo.getCollection("users").find(new Document("_id", userId)).first();
+	}
+
+	private HttpResponse<String> resend(String email) throws Exception {
+		return send("POST", "/api/auth/resend-verification", "{\"email\":\"%s\"}".formatted(email), anonymous());
+	}
+
+	private HttpResponse<String> loginResponse(String password) throws Exception {
+		return send("POST", "/api/auth/login",
+				"{\"email\":\"%s\",\"password\":\"%s\"}".formatted(EMAIL, password), anonymous());
+	}
+
 	private Map<String, String> login() throws Exception {
-		var response = send("POST", "/api/auth/login", "{\"email\":\"" + EMAIL + "\",\"password\":\"password12\"}", anonymous()); assertThat(response.statusCode()).isEqualTo(200);
-		var headers = new HashMap<>(anonymous()); headers.put("Cookie", "XSRF-TOKEN=" + csrf + "; JSESSIONID=" + cookie(response, "JSESSIONID")); return headers;
+		var response = loginResponse("password12");
+		assertThat(response.statusCode()).isEqualTo(200);
+		var headers = new HashMap<>(anonymous());
+		headers.put("Cookie", "XSRF-TOKEN=" + csrf + "; JSESSIONID=" + cookie(response, "JSESSIONID"));
+		return headers;
 	}
+
 	private Map<String, String> anonymous() { return Map.of("Content-Type", "application/json", "Cookie", "XSRF-TOKEN=" + csrf, "X-XSRF-TOKEN", csrf); }
-	private HttpResponse<String> verify(String raw, Map<String, String> headers) throws Exception { return send("POST", "/api/auth/verify-email", "{\"token\":\"" + raw + "\"}", headers); }
+	private HttpResponse<String> verify(String raw, Map<String, String> headers) throws Exception {
+		return verify(raw, "password12", "Europe/Madrid", headers);
+	}
+
+	private HttpResponse<String> verify(String raw, String password, String zone, Map<String, String> headers) throws Exception {
+		return send("POST", "/api/auth/verify-email",
+				"{\"token\":\"%s\",\"newPassword\":\"%s\",\"timeZone\":\"%s\"}".formatted(raw, password, zone), headers);
+	}
+
 	private String token() { return mail.messages().getLast().body().lines().filter(line -> line.startsWith("http")).map(URI::create).findFirst().orElseThrow().getFragment().substring("token=".length()); }
 	private void noStore(HttpResponse<?> response) { assertThat(response.headers().firstValue("Cache-Control").orElseThrow()).isEqualTo("no-store"); }
 	private static Object read(HttpResponse<String> response, String path) { return JsonPath.parse(response.body()).read(path); }

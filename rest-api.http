@@ -1,10 +1,10 @@
 # Recorrido funcional R1–R9: evento, invitados, respuesta publica y panel (no exhaustivo).
-# R12: necesita APP_AUTH_AUTOVERIFYEMAIL=true en la aplicación; sin ella, el primer POST /api/events devuelve 403 con code=EMAIL_NOT_VERIFIED.
+# Usa dos anfitriones activados en gtog_dev. Define hostEmail, hostPassword, otherHostEmail y otherHostPassword en el entorno privado de IntelliJ.
 # Arranca tu el backend. Ejecuta 00–33 en orden con las flechas verdes del HTTP Client.
 # Solo si todas las pruebas anteriores pasan, ejecuta el bloque opcional 34–37.
 # Run All Requests tambien ejecuta el bloque opcional; no lo uses para omitir esa revision.
-# No requiere un environment de IntelliJ. Las letras a/b/c son llamadas del mismo paso.
-# Cada ejecucion completa registra dos cuentas nuevas y guarda datos en gtog_dev.
+# Las letras a/b/c son llamadas del mismo paso.
+# El recorrido guarda datos de eventos en gtog_dev.
 # Las variables gtogSmoke* se rellenan al recibir las respuestas, sin copiar ids a mano.
 # Al terminar queda un evento CANCELLED con Ana y su respuesta; el primero cierra sesion.
 # El bloque opcional deja ademas un evento ONLINE publicado del segundo anfitrion.
@@ -14,8 +14,7 @@
 # El anfitrion envia ese valor crudo en XSRF-TOKEN y X-XSRF-TOKEN; las invitaciones no lo envian.
 # Se desactiva el cookie jar por peticion y se envia la sesion explicitamente para evitar
 # interferencias con otras pruebas abiertas en IntelliJ. No imprimir ni versionar sesiones.
-# Registro y login estan incluidos como preparacion del recorrido.
-# Los logs de 01, 02 y 18 observan Set-Cookie sin imprimir sus valores ni exigir rotacion.
+# Los logs de 02 y 18 observan Set-Cookie sin imprimir sus valores ni exigir rotacion.
 # Antes solo se emitia al rechazar CSRF; ahora se exige tambien en el primer GET (00 y 18).
 #
 # Lo que este archivo no verifica:
@@ -27,9 +26,8 @@
 # Esas comprobaciones requieren navegador, tests dedicados o inspeccion de persistencia.
 
 @baseUrl = http://localhost:8080
-@password = SmokeTest2026!
 
-### 00 — Obtener cookie CSRF antes del registro
+### 00 — Obtener cookie CSRF antes del login
 # @no-cookie-jar
 < {%
     client.global.clear("gtogSmokeCsrf");
@@ -47,14 +45,12 @@ Accept: application/json
     client.global.set("gtogSmokeCsrf", csrfCookie.value);
 %}
 
-### 01 — Registrar anfitrion de prueba
+### 02 — Iniciar sesion
 # @no-cookie-jar
 < {%
-    const suffix = Date.now().toString();
-    client.global.set("gtogSmokeEmail", "host-smoke-" + suffix + "@example.com");
     ["gtogSmokeSession", "gtogSmokeEventId", "gtogSmokeGuest1", "gtogSmokeGuest2", "gtogSmokeInvitationPath1",
-        "gtogSmokeStartsAt", "gtogSmokeEndsAt", "gtogSmokeHostId", "gtogSmokeOptionYes", "gtogSmokeOptionNo",
-        "gtogSmokeToken1", "gtogSmokeUnknownToken", "gtogSmokeDashboardTotals", "gtogSmokeEmail2",
+        "gtogSmokeStartsAt", "gtogSmokeEndsAt", "gtogSmokeHostId", "gtogSmokeEmail", "gtogSmokeOptionYes", "gtogSmokeOptionNo",
+        "gtogSmokeToken1", "gtogSmokeUnknownToken", "gtogSmokeDashboardTotals",
         "gtogSmokeSession2", "gtogSmokeOnlineEventId", "gtogSmokeOnlineOptionYes", "gtogSmokeOnlineOptionNo",
         "gtogSmokeOnlineToken"].forEach(function (name) {
         client.global.clear(name);
@@ -68,34 +64,6 @@ Accept: application/json
     client.global.set("gtogSmokeEndsAt", date + "T20:00:00");
     client.global.set("gtogSmokeUnknownToken", "A".repeat(43));
 %}
-POST {{baseUrl}}/api/auth/register
-Accept: application/json
-Cookie: XSRF-TOKEN={{gtogSmokeCsrf}}
-X-XSRF-TOKEN: {{gtogSmokeCsrf}}
-Content-Type: application/json
-
-{
-  "name": "Anfitrión prueba simple",
-  "email": "{{gtogSmokeEmail}}",
-  "rawPassword": "{{password}}",
-  "timeZone": "Europe/Madrid"
-}
-
-> {%
-    client.log("01 cookie XSRF-TOKEN en respuesta: " + (response.cookiesByName("XSRF-TOKEN").length > 0 ? "sí" : "no"));
-    client.test("01 returns 201", function () {
-        client.assert(response.status === 201, "Unexpected HTTP status: " + response.status);
-    });
-    client.assert(response.status === 201, "Cannot continue this step: unexpected status");
-    client.test("01 satisfies functional expectations", function () {
-        client.assert(!!response.body.id, "Missing host id");
-        client.assert(response.headers.valueOf("Location") === "/api/users/" + response.body.id, "Unexpected Location");
-        client.assert(!("passwordHash" in response.body), "Password hash must not be exposed");
-    });
-%}
-
-### 02 — Iniciar sesion
-# @no-cookie-jar
 POST {{baseUrl}}/api/auth/login
 Accept: application/json
 Cookie: XSRF-TOKEN={{gtogSmokeCsrf}}
@@ -103,8 +71,8 @@ X-XSRF-TOKEN: {{gtogSmokeCsrf}}
 Content-Type: application/json
 
 {
-  "email": "{{gtogSmokeEmail}}",
-  "password": "{{password}}"
+  "email": "{{hostEmail}}",
+  "password": "{{hostPassword}}"
 }
 
 > {%
@@ -119,6 +87,7 @@ Content-Type: application/json
     const session = response.cookiesByName("JSESSIONID")[0];
     client.assert(!!session, "Login did not return JSESSIONID");
     client.global.set("gtogSmokeSession", session.value);
+    client.global.set("gtogSmokeEmail", response.body.email);
 %}
 
 ### 03 — Crear evento presencial
@@ -477,9 +446,7 @@ Content-Type: application/json
 
 {
   "name": "Registro sin CSRF",
-  "email": "blocked-{{gtogSmokeEmail}}",
-  "rawPassword": "{{password}}",
-  "timeZone": "Europe/Madrid"
+  "email": "blocked-{{hostEmail}}"
 }
 
 > {%
@@ -487,26 +454,6 @@ Content-Type: application/json
     client.test("19 registration still requires CSRF", function () {
         client.assert(response.status === 403, "Expected 403 without CSRF cookie and header");
         client.assert(response.status < 200 || response.status >= 300, "Registration must not succeed without CSRF");
-    });
-%}
-
-### 19b — Comprobar que el registro rechazado no creo la cuenta
-# @no-cookie-jar
-POST {{baseUrl}}/api/auth/login
-Accept: application/json
-Cookie: XSRF-TOKEN={{gtogSmokeCsrf}}
-X-XSRF-TOKEN: {{gtogSmokeCsrf}}
-Content-Type: application/json
-
-{
-  "email": "blocked-{{gtogSmokeEmail}}",
-  "password": "{{password}}"
-}
-
-> {%
-    // Este login lleva CSRF valido: su 401 debe corresponder a credenciales inexistentes.
-    client.test("19b the rejected registration did not create an account", function () {
-        client.assert(response.status === 401, "Blocked registration unexpectedly created an account");
     });
 %}
 
@@ -766,31 +713,6 @@ Content-Type: application/json
 
 # D. Aislamiento entre anfitriones y cierre de la primera sesion.
 
-### 31a — Registrar segundo anfitrion
-# @no-cookie-jar
-< {%
-    client.global.set("gtogSmokeEmail2", "host-smoke-other-" + Date.now() + "@example.com");
-%}
-POST {{baseUrl}}/api/auth/register
-Accept: application/json
-Cookie: XSRF-TOKEN={{gtogSmokeCsrf}}
-X-XSRF-TOKEN: {{gtogSmokeCsrf}}
-Content-Type: application/json
-
-{
-  "name": "Segundo anfitrión de prueba",
-  "email": "{{gtogSmokeEmail2}}",
-  "rawPassword": "{{password}}",
-  "timeZone": "Europe/Madrid"
-}
-
-> {%
-    client.test("31a registers another host", function () {
-        client.assert(response.status === 201, "Expected 201");
-        client.assert(response.body.id !== client.global.get("gtogSmokeHostId"), "Expected another host");
-    });
-%}
-
 ### 31b — Iniciar segunda sesion independiente
 # @no-cookie-jar
 POST {{baseUrl}}/api/auth/login
@@ -800,8 +722,8 @@ X-XSRF-TOKEN: {{gtogSmokeCsrf}}
 Content-Type: application/json
 
 {
-  "email": "{{gtogSmokeEmail2}}",
-  "password": "{{password}}"
+  "email": "{{otherHostEmail}}",
+  "password": "{{otherHostPassword}}"
 }
 
 > {%
@@ -812,6 +734,7 @@ Content-Type: application/json
     const session = response.cookiesByName("JSESSIONID")[0];
     client.assert(!!session, "Missing second session");
     client.assert(session.value !== client.global.get("gtogSmokeSession"), "Sessions must differ");
+    client.assert(response.body.id !== client.global.get("gtogSmokeHostId"), "Usa dos anfitriones distintos");
     client.global.set("gtogSmokeSession2", session.value);
 %}
 
@@ -1137,9 +1060,7 @@ Content-Type: application/json
 
 {
   "name": "Registro bloqueado por CSRF",
-  "email": "blocked-f7-{{gtogSmokeEmail}}",
-  "rawPassword": "{{password}}",
-  "timeZone": "Europe/Madrid"
+  "email": "blocked-f7-{{hostEmail}}"
 }
 
 > {%

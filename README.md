@@ -54,23 +54,15 @@ Este repositorio es solo el backend. La especificación funcional completa vive 
    mvn clean verify
    ```
 
-Desde R12, `POST /api/events` devuelve **403 con `code=EMAIL_NOT_VERIFIED`** si el correo del anfitrión no
-está verificado. Los recorridos `rest-api.http`, `rest-api-join.http`, `rest-api-mail.http` y `rest-api-whatsapp.http`
-registran anfitriones `@example.com`. Sin el bypass local, fallará su primer `POST /api/events`.
+El registro pide nombre y correo. Para iniciar sesión, el titular establece su contraseña desde
+el enlace de activación. Los recorridos `rest-api.http`, `rest-api-join.http`, `rest-api-mail.http`
+y `rest-api-whatsapp.http` usan anfitriones ya activados en `gtog_dev`. Define `hostEmail` y
+`hostPassword` en el entorno privado de IntelliJ. El primer recorrido también requiere
+`otherHostEmail` y `otherHostPassword`.
 
-Para ejecutarlos en desarrollo local, añade **`APP_AUTH_AUTOVERIFYEMAIL=true`** a la configuración de
-ejecución de la aplicación en el IDE. Equivale a `app.auth.auto-verify-email=true`: verifica la cuenta al
-registrarla y no envía correo de verificación. Para la aplicación real y para los tests, deja la variable
-sin definir; no la añadas a la configuración ni a la plantilla de JUnit del IDE.
-Un error al escribir su nombre **no produce ningún aviso: simplemente no hace nada**, y el primer evento
-seguirá rechazado con 403 y `EMAIL_NOT_VERIFIED`.
-
-La aplicación se niega a arrancar con el bypass activo si `app.public-base-url` no apunta a `localhost` o
-`127.0.0.1`. Para probar la verificación real, arranca sin esa variable y usa `rest-api-verify.http` con
-`{{realRecipient}}` del entorno privado del cliente HTTP. Ese recorrido comprueba tras el login que
-`/api/auth/me` sigue mostrando `emailVerified=false` antes de verificar. No se ejecuta automáticamente.
-Para comprobar el aviso de una consulta por SMTP real, usa `rest-api-poll-notice.http` con una
-cuenta anfitriona ya verificada.
+`rest-api-verify.http` comprueba la activación con un buzón controlado. Requiere SMTP configurado
+y solo se ejecuta manualmente cuando el envío real está autorizado. El aviso de consulta tiene
+su propio recorrido en `rest-api-poll-notice.http`.
 
 El [inventario de correos transaccionales](docs/correos-transaccionales.md) incluye cómo generar las vistas
 previas sin SMTP y validar manualmente verificación, recuperación, invitaciones y avisos.
@@ -96,12 +88,18 @@ Usa `http://localhost:8080` como URL base en local. Si cambia el API, parte de `
 contrasta la exportación con `SecurityConfig`, los DTOs y los tests. Springdoc omite el logout
 y puede agrupar DTOs anidados homónimos. Conserva esos ajustes al actualizar el contrato.
 
-Con la aplicación arrancada:
+Swagger UI y OpenAPI generado están desactivados por defecto. Para habilitarlos en IntelliJ,
+abre **Run → Edit Configurations**, selecciona la configuración Spring Boot del backend y escribe
+`local` en **Active profiles**. Si la configuración no ofrece ese campo, usa
+`--spring.profiles.active=local` en **Program arguments**. Desde Maven:
 
-- OpenAPI generado por la aplicación (JSON): `http://localhost:8080/v3/api-docs`
-- Swagger UI: `http://localhost:8080/swagger-ui.html`
-- Salud de la aplicación: `http://localhost:8080/actuator/health` (incluye un indicador propio que hace
-  `ping` contra la base de datos real de la app, no contra el indicador genérico de Mongo)
+```bash
+mvn spring-boot:run -Dspring-boot.run.profiles=local
+```
+
+- Perfil `local` · OpenAPI en `http://localhost:8080/v3/api-docs` y Swagger UI en `http://localhost:8080/swagger-ui.html`.
+- Cualquier perfil · Salud pública en `http://localhost:8080/actuator/health`, sin detalles de
+  componentes. El indicador propio comprueba la conexión a la base configurada.
 
 ---
 

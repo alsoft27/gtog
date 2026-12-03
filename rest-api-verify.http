@@ -1,101 +1,105 @@
-# R12 — Verificación real de correo. Ejecutar manualmente y SIN APP_AUTH_AUTOVERIFYEMAIL.
-# Arranca la aplicación con Mailjet y el bypass desactivado. No ejecutar Run All: hay que esperar al correo.
-# Selecciona el entorno de http-client.private.env.json con realRecipient, una dirección aún no registrada.
-# Tras 01, abre el correo y copia solo el valor que sigue a #token= en su enlace; no necesitas Angular.
-# Pégalo en la variable verificationToken del entorno privado del cliente y continúa desde 02.
-# No pegues tokens ni direcciones reales en este archivo versionado; no crees el fichero privado desde el agente.
+# Bloque 8.2 — Activación con correo real, solo en desarrollo y con buzón controlado.
+# Arranca con Mailjet, MAIL_FROM verificado y PUBLIC_BASE_URL del frontend.
+# Define realRecipient, verificationPassword y verificationToken en el entorno privado de IntelliJ.
+# Usa una dirección sin cuenta activa. Completa verificationToken con el fragmento del correo sin imprimirlo.
+# Ejecuta paso a paso. El registro y el reenvío pueden enviar correo real. No ejecutar Run All.
 
 @baseUrl = http://localhost:8080
-@password = VerificationSmoke2026!
 
-### 00 — Preparar CSRF y fechas locales del evento
+### 00 — Obtener CSRF
 # @no-cookie-jar
-< {%
-    ["gtogVerifyCsrf", "gtogVerifySession"].forEach(function (name) { client.global.clear(name); });
-    const date = new Date(); date.setDate(date.getDate() + 7);
-    const day = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
-    client.global.set("gtogVerifyStartsAt", day + "T18:00:00"); client.global.set("gtogVerifyEndsAt", day + "T20:00:00");
-%}
 GET {{baseUrl}}/actuator/health
 
 > {%
-    client.assert(response.status === 200, "Health failed");
-    const cookie = response.cookiesByName("XSRF-TOKEN")[0]; client.assert(!!cookie && !!cookie.value, "Missing CSRF cookie");
+    const cookie = response.cookiesByName("XSRF-TOKEN")[0];
+    client.assert(response.status === 200 && !!cookie && !!cookie.value, "Falta CSRF");
     client.global.set("gtogVerifyCsrf", cookie.value);
 %}
 
-### 01 — Registrar la dirección real: envía el correo de verificación
+### 01 — Registrar nombre y correo
 # @no-cookie-jar
 POST {{baseUrl}}/api/auth/register
 Content-Type: application/json
 Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}
 X-XSRF-TOKEN: {{gtogVerifyCsrf}}
 
-{ "name": "Anfitrión de verificación", "email": "{{realRecipient}}", "rawPassword": "{{password}}", "timeZone": "Europe/Madrid" }
+{ "name": "Anfitrión de verificación", "email": "{{realRecipient}}" }
 
 > {%
-    client.assert(response.status === 201, "Registration failed; realRecipient must not be registered already");
-    client.assert(response.body.emailVerified === false, "La aplicación está arrancada con APP_AUTH_AUTOVERIFYEMAIL=true; este recorrido exige arrancarla sin ella.");
+    client.assert(response.status === 202, "El registro pendiente debe devolver 202");
+    client.assert(!response.headers.valueOf("Location"), "El registro no identifica la cuenta");
+    client.assert(response.cookiesByName("JSESSIONID").length === 0, "El registro no inicia sesión");
 %}
 
-### 02 — Login permitido aunque el correo siga sin verificar
+### 02 — La cuenta pendiente rechaza el login
 # @no-cookie-jar
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}
 X-XSRF-TOKEN: {{gtogVerifyCsrf}}
 
-{ "email": "{{realRecipient}}", "password": "{{password}}" }
+{ "email": "{{realRecipient}}", "password": "{{verificationPassword}}" }
 
-> {%
-    client.assert(response.status === 200, "Login failed");
-    const cookie = response.cookiesByName("JSESSIONID")[0]; client.assert(!!cookie && !!cookie.value, "Missing session");
-    client.global.set("gtogVerifySession", cookie.value);
-%}
+> {% client.assert(response.status === 401, "La cuenta pendiente debe devolver 401"); %}
 
-### 03 — Confirmar antes de verificar que el bypass está desactivado
+### 03 — Opcional. Reenviar si no llegó el correo y pasaron cinco minutos
 # @no-cookie-jar
-GET {{baseUrl}}/api/auth/me
-Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}; JSESSIONID={{gtogVerifySession}}
+POST {{baseUrl}}/api/auth/resend-verification
+Content-Type: application/json
+Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}
+X-XSRF-TOKEN: {{gtogVerifyCsrf}}
 
-> {%
-    client.assert(response.status === 200, "Me failed");
-    client.assert(response.body.emailVerified === false, "La aplicación está arrancada con APP_AUTH_AUTOVERIFYEMAIL=true; este recorrido exige arrancarla sin ella.");
-    client.assert(response.headers.valueOf("Cache-Control") === "no-store", "Unexpected Cache-Control");
-%}
+{ "email": "{{realRecipient}}" }
 
-### 04 — Pegar el token del correo en verificationToken del entorno privado antes de ejecutar
+> {% client.assert(response.status === 204, "El reenvío debe devolver 204"); %}
+
+### 04 — Probar una contraseña inválida sin gastar el token
 # @no-cookie-jar
 POST {{baseUrl}}/api/auth/verify-email
 Content-Type: application/json
-Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}; JSESSIONID={{gtogVerifySession}}
+Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}
 X-XSRF-TOKEN: {{gtogVerifyCsrf}}
 
-{ "token": "{{verificationToken}}" }
+{ "token": "{{verificationToken}}", "newPassword": "corta", "timeZone": "Europe/Madrid" }
+
+> {% client.assert(response.status === 422, "Una contraseña inválida debe devolver 422"); %}
+
+### 05 — Activar con el mismo token y establecer la contraseña
+# @no-cookie-jar
+POST {{baseUrl}}/api/auth/verify-email
+Content-Type: application/json
+Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}
+X-XSRF-TOKEN: {{gtogVerifyCsrf}}
+
+{ "token": "{{verificationToken}}", "newPassword": "{{verificationPassword}}", "timeZone": "Europe/Madrid" }
 
 > {%
-    client.assert(response.status === 200, "Verification failed; use the latest unexpired token from the email fragment");
-    client.assert(response.headers.valueOf("Cache-Control") === "no-store", "Unexpected Cache-Control");
+    client.assert(response.status === 200, "La activación debe devolver 200");
+    client.assert(response.cookiesByName("JSESSIONID").length === 0, "La activación no inicia sesión");
 %}
 
-### 05 — Me refleja la verificación en la misma sesión
+### 06 — Iniciar sesión con la contraseña definitiva
 # @no-cookie-jar
-GET {{baseUrl}}/api/auth/me
-Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}; JSESSIONID={{gtogVerifySession}}
-
-> {% client.assert(response.status === 200 && response.body.emailVerified === true, "Verification not reflected in the existing session"); %}
-
-### 06 — Crear un evento sin volver a iniciar sesión
-# @no-cookie-jar
-POST {{baseUrl}}/api/events
+POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
-Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}; JSESSIONID={{gtogVerifySession}}
+Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}
 X-XSRF-TOKEN: {{gtogVerifyCsrf}}
 
-{
-  "title": "Evento tras verificar el correo",
-  "startsAt": "{{gtogVerifyStartsAt}}", "endsAt": "{{gtogVerifyEndsAt}}", "timeZone": "Europe/Madrid", "modality": "IN_PERSON",
-  "venue": { "placeName": "Sala", "address": "Madrid", "latitude": 40.4168, "longitude": -3.7038, "placeId": "manual-verification-place" }
-}
+{ "email": "{{realRecipient}}", "password": "{{verificationPassword}}" }
 
-> {% client.assert(response.status === 201, "Event creation failed after verifying email"); %}
+> {%
+    const cookie = response.cookiesByName("JSESSIONID")[0];
+    client.assert(response.status === 200 && !!cookie, "El login activo debe devolver sesión");
+    client.assert(response.body.emailVerified === true, "La cuenta debe estar activada");
+    client.global.set("gtogVerifySession", cookie.value);
+%}
+
+### 07 — Comprobar la cuenta en la sesión
+# @no-cookie-jar
+GET {{baseUrl}}/api/auth/me
+Cookie: JSESSIONID={{gtogVerifySession}}; XSRF-TOKEN={{gtogVerifyCsrf}}
+
+> {%
+    client.assert(response.status === 200 && response.body.emailVerified === true, "El perfil debe estar activado");
+    client.assert(response.body.timeZone === "Europe/Madrid", "Debe conservar la zona de activación");
+%}

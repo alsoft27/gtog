@@ -7,7 +7,6 @@
 # true: repite el recorrido completo para probar la otra vía. No debe llegar nada antes del plazo;
 # después del plazo y un ciclo del temporizador debe llegar el aviso de vencimiento.
 # En ambos casos comprueba en el buzón real que llega un solo aviso de esa consulta y ronda.
-# El POST de registro no forma parte del recorrido. No necesita el bypass local de verificación.
 
 @baseUrl = http://localhost:8080
 @publicInvitationEnabled = false

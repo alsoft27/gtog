@@ -1,5 +1,5 @@
 # R11 — Prueba manual de WhatsApp. Independiente de rest-api.http: no ejecutar como recorrido automático.
-# R12: necesita APP_AUTH_AUTOVERIFYEMAIL=true en la aplicación; sin ella, el primer POST /api/events devuelve 403 con code=EMAIL_NOT_VERIFIED.
+# Usa una cuenta activada en gtog_dev. Define hostEmail y hostPassword en el entorno privado de IntelliJ.
 # Arranca tú el backend y selecciona un entorno de http-client.private.env.json con realPhone (E.164).
 # No crees ni versiones ese fichero desde este recorrido. No escribas aquí teléfonos reales ni credenciales.
 # Ejecuta 00–06 en orden. El único client.log imprime la URL del paso 06: contiene el token; no la compartas.
@@ -7,13 +7,11 @@
 # gtog no abre WhatsApp ni envía mensajes; SENT es tu declaración, no una prueba de entrega.
 
 @baseUrl = http://localhost:8080
-@password = WhatsAppSmoke2026!
 
 ### 00 — Obtener CSRF e iniciar este recorrido independiente
 # @no-cookie-jar
 < {%
     ["gtogWhatsAppCsrf", "gtogWhatsAppSession", "gtogWhatsAppEventId", "gtogWhatsAppGuestId", "gtogWhatsAppEmail", "gtogWhatsAppStartsAt", "gtogWhatsAppEndsAt"].forEach(function (name) { client.global.clear(name); });
-    client.global.set("gtogWhatsAppEmail", "whatsapp-host-" + Date.now() + "@example.com");
     const date = new Date();
     date.setDate(date.getDate() + 7);
     const localDate = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
@@ -28,17 +26,6 @@ GET {{baseUrl}}/actuator/health
     client.global.set("gtogWhatsAppCsrf", cookie.value);
 %}
 
-### 01 — Registrar anfitrión
-# @no-cookie-jar
-POST {{baseUrl}}/api/auth/register
-Content-Type: application/json
-Cookie: XSRF-TOKEN={{gtogWhatsAppCsrf}}
-X-XSRF-TOKEN: {{gtogWhatsAppCsrf}}
-
-{ "name": "Anfitrión de prueba", "email": "{{gtogWhatsAppEmail}}", "rawPassword": "{{password}}", "timeZone": "Europe/Madrid" }
-
-> {% client.test("Registration returns 201", function () { client.assert(response.status === 201, "Registration failed"); }); %}
-
 ### 02 — Iniciar sesión
 # @no-cookie-jar
 POST {{baseUrl}}/api/auth/login
@@ -46,7 +33,7 @@ Content-Type: application/json
 Cookie: XSRF-TOKEN={{gtogWhatsAppCsrf}}
 X-XSRF-TOKEN: {{gtogWhatsAppCsrf}}
 
-{ "email": "{{gtogWhatsAppEmail}}", "password": "{{password}}" }
+{ "email": "{{hostEmail}}", "password": "{{hostPassword}}" }
 
 > {%
     client.assert(response.status === 200, "Login failed");

@@ -25,19 +25,20 @@ public class EmailVerificationController {
 	public EmailVerificationController(VerifyEmailUseCase verification, ResendVerificationUseCase resend, GetCurrentUserUseCase current) {
 		this.verification = verification; this.resend = resend; this.current = current;
 	}
-	@Operation(summary = "Verifica el correo", description = "Público, con CSRF. Token de un solo uso, leído del fragmento del enlace. No inicia sesión.")
-	@ApiResponses({ @ApiResponse(responseCode = "200", description = "Correo verificado; sin cuerpo, no-store exacto"),
+	@Operation(summary = "Verifica el correo", description = "Público con CSRF. Establece la contraseña y activa la cuenta con el token del enlace. No inicia sesión.")
+	@ApiResponses({ @ApiResponse(responseCode = "200", description = "Cuenta activada; sin cuerpo, no-store exacto"),
 			@ApiResponse(responseCode = "400", description = "Token inválido, caducado o usado; detalle genérico", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class))),
-			@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido", content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
+			@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+			@ApiResponse(responseCode = "422", description = "Contraseña o zona inválidas; el token sigue disponible") })
 	@PostMapping("/verify-email") public ResponseEntity<Void> verify(@RequestBody VerifyEmailRequest request) {
-		verification.verify(request.token()); return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
+		verification.verify(request.token(), request.newPassword(), request.timeZone()); return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
 	}
-	@Operation(summary = "Reenvía la verificación", description = "Requiere sesión y CSRF; solo al correo propio. Respuesta uniforme aunque esté verificado, limitado o falle el envío. Sin reintentos.")
+	@Operation(summary = "Reenvía la verificación", description = "Público con CSRF. Respuesta uniforme para un correo válido, también si no existe, está verificado o hay una cuota activa.")
 	@ApiResponses({ @ApiResponse(responseCode = "204", description = "Solicitud recibida; sin cuerpo, no-store exacto"),
-			@ApiResponse(responseCode = "401", description = "Sin sesión", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
-			@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido", content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
-	@PostMapping("/resend-verification") public ResponseEntity<Void> resend(@AuthenticationPrincipal AuthenticatedUser principal) {
-		resend.resend(principal.getUserId()); return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+			@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+			@ApiResponse(responseCode = "422", description = "Correo inválido") })
+	@PostMapping("/resend-verification") public ResponseEntity<Void> resend(@RequestBody ForgotPasswordRequest request) {
+		resend.resend(request.email()); return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
 	}
 	@Operation(summary = "Consulta el usuario actual", description = "Requiere sesión. Lee emailVerified de la base de datos, no de la sesión. No-store exacto.")
 	@ApiResponses({ @ApiResponse(responseCode = "200", description = "Perfil y verificación vigentes"),

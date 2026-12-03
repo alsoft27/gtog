@@ -16,6 +16,9 @@ public class UserDocument {
 	private Integer emailSendsInWindow;
 	private Instant windowStartedAt;
 	private Boolean emailVerified;
+	private String verificationHash;
+	private Instant verificationExpiresAt;
+	private Instant activatedAt;
 	private Integer authEmailSends;
 	private Instant authEmailWindowStartedAt;
 	private Instant lastAuthEmailAt;

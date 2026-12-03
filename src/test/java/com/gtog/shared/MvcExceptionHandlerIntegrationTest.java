@@ -43,7 +43,6 @@ import static com.gtog.event.InvitationTestFixtures.guest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
 
-@com.gtog.AuthBypassDisabled
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
@@ -192,9 +191,9 @@ class MvcExceptionHandlerIntegrationTest {
 	private Map<String, String> authenticatedHeaders() throws Exception {
 		String csrf = cookieValue(send("GET", "/actuator/health", "", Map.of()), "XSRF-TOKEN");
 		var headers = Map.of(HttpHeaders.CONTENT_TYPE, "application/json", HttpHeaders.COOKIE, "XSRF-TOKEN=" + csrf, "X-XSRF-TOKEN", csrf);
-		var registration = send("POST", "/api/auth/register",
-				"{\"name\":\"MVC host\",\"email\":\"mvc-host@example.com\",\"rawPassword\":\"password12\",\"timeZone\":\"Europe/Madrid\"}", headers);
-		assertThat(registration.statusCode()).isEqualTo(201);
+		var encoder = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();
+		users.insert(com.gtog.UserTestFixtures.verified("mvc-host", "MVC host", "mvc-host@example.com",
+				encoder.encode("password12"), "Europe/Madrid"));
 		var login = send("POST", "/api/auth/login", "{\"email\":\"mvc-host@example.com\",\"password\":\"password12\"}", headers);
 		assertThat(login.statusCode()).isEqualTo(200);
 		return Map.of(HttpHeaders.CONTENT_TYPE, "application/json", HttpHeaders.COOKIE,

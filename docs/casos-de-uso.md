@@ -47,81 +47,59 @@ contrato observado para cada método y ruta. Los ejemplos son extractos con valo
 
 ## UC-1 · Alta del anfitrión
 
-**Actor:** persona sin cuenta. **Resultado:** cuenta verificada y sesión iniciada.
-
-### Flujo principal
+**Actor:** persona sin cuenta. **Resultado:** cuenta activada y sesión iniciada.
 
 | Paso | Llamada | Resultado |
 |---|---|---|
 | 1 | `GET /api/auth/me` anónimo (primera carga) | 401 y cookie `XSRF-TOKEN` |
-| 2 | `POST /api/auth/register` `{name, email, rawPassword, timeZone}` | 201, `Location: /api/users/{id}`, usuario con `emailVerified=false`. En segundo plano se envía el correo de verificación |
-| 3 | El usuario abre el correo. El enlace es `<base>/verify-email#token=…` | La aplicación lee el token del fragmento |
-| 4 | `POST /api/auth/verify-email` `{token}` | 200 sin cuerpo |
-| 5 | `POST /api/auth/login` `{email, password}` | 200 con el usuario y cookie de sesión |
+| 2 | `POST /api/auth/register` con `{name,email}` | 202 sin cuerpo ni sesión. El correo se tramita en segundo plano |
+| 3 | Abrir `<base>/verify-email#token=…` | Formulario para establecer la contraseña |
+| 4 | `POST /api/auth/verify-email` con `{token,newPassword,timeZone}` | 200 sin cuerpo. Cuenta activada, sin sesión |
+| 5 | `POST /api/auth/login` con `{email,password}` | 200 con el usuario y cookie de sesión |
 | 6 | `GET /api/auth/me` | 200 con `emailVerified=true` |
 
-El registro no inicia sesión por sí solo. Se puede iniciar sesión sin haber verificado el correo, y la
-verificación funciona con la sesión que ya existía, sin volver a entrar.
+Las operaciones POST requieren CSRF. Una cuenta pendiente recibe 401 en login igual que las
+credenciales incorrectas. El registro repetido y el reenvío responden uniformemente.
+Para reenviar, usa `POST /api/auth/resend-verification` con `{email}`, sin sesión, y espera 204
+sin cuerpo. Se aplica una cuota de una emisión cada cinco minutos, con cinco por ventana de 24 horas.
 
-### Alternativos y errores
-
-| Situación | Llamada | Resultado |
-|---|---|---|
-| Correo ya registrado | register | 409 |
-| Nombre vacío, correo mal formado, contraseña de menos de 8 caracteres, zona horaria inválida | register | 422 |
-| Sin cookie o cabecera CSRF | cualquier `POST` | 403 |
-| Credenciales incorrectas | login | 401 |
-| Token inválido, caducado o ya usado | verify-email | 400 genérico |
-| Reenviar la verificación | `POST /api/auth/resend-verification` (con sesión) | 204 siempre. Si ya está verificado no envía; límite de 1 cada 5 minutos y 5 cada 24 horas |
-| Cerrar sesión | `POST /api/auth/logout` | 204 |
+La verificación responde 400 para un token inválido, caducado o usado. Una contraseña o zona
+inválida responde 422 y permite corregir los datos con el mismo token. La contraseña debe tener
+al menos 8 unidades de longitud (UTF-16) y ocupar como máximo 72 bytes UTF-8.
 
 ### Recuperar la contraseña
 
 | Paso | Llamada | Resultado |
 |---|---|---|
-| 1 | `POST /api/auth/forgot-password` `{email}` | 202 con el mismo cuerpo y cabeceras exista o no la cuenta |
-| 2 | Enlace del correo: `<base>/reset-password#token=…` | |
-| 3 | `POST /api/auth/reset-password` `{token, newPassword}` | 200 sin cuerpo. Contraseña corta: 422 y el token sigue siendo válido. Token inválido: 400 |
+| 1 | `POST /api/auth/forgot-password` con `{email}` | 202 uniforme. Solo las cuentas verificadas dentro de cuota reciben correo |
+| 2 | Abrir `<base>/reset-password#token=…` | Formulario de nueva contraseña |
+| 3 | `POST /api/auth/reset-password` con `{token,newPassword}` | 200 sin cuerpo. Contraseña fuera de límites → 422 conservando el token. Token inválido → 400 |
 
-Un restablecimiento correcto marca el correo como verificado, invalida las demás sesiones del usuario y los
-demás tokens, y **no inicia sesión**: hay que hacer login con la contraseña nueva.
-
-### Reglas
-
-- Sin correo verificado se puede iniciar sesión, listar y consultar, pero no crear eventos (UC-2).
-- El tiempo de respuesta de `forgot-password` no depende de que la cuenta exista: todo el trabajo ocurre en
-  segundo plano.
-- En desarrollo local, `APP_AUTH_AUTOVERIFYEMAIL=true` verifica la cuenta al registrarla y no envía correo.
-  La aplicación no arranca con el bypass activo si el host de la URL pública no es exactamente `localhost` o `127.0.0.1`.
+Las sesiones anteriores quedan revocadas al cambiar la contraseña, aunque falle la limpieza de
+tokens. Para continuar, el anfitrión inicia sesión con la contraseña nueva.
 
 ### Ejemplo UC-1
-
-Fuente: `AuthControllerIntegrationTest.registersUserSuccessfully` y `AuthUserResponse`.
-Cookie/cabecera CSRF según las convenciones comunes; no hace falta sesión.
 
 ```http
 POST /api/auth/register
 Content-Type: application/json
 
-{"name":"Ana Díaz","email":"ana.host@example.com","rawPassword":"password12","timeZone":"Europe/Madrid"}
+{"name":"Ana Díaz","email":"ana.host@example.com"}
 ```
 
 ```http
-HTTP/1.1 201 Created
-Location: /api/users/host-demo
-
-{"id":"host-demo","name":"Ana Díaz","email":"ana.host@example.com","timeZone":"Europe/Madrid","emailVerified":false}
+HTTP/1.1 202 Accepted
+Cache-Control: no-store
 ```
 
-El 200 sin cuerpo de reset-password está comprobado en `PasswordRecoveryController.reset` y en
-`PasswordRecoveryIntegrationTest.resetChangesPasswordVerifiesEmailInvalidatesOnlyItsSessionsAndDeletesAllItsTokens`.
-La rotación de JSESSIONID y la conservación de XSRF-TOKEN en el login están medidas con servidor real en
-`ManualLoginSessionIntegrationTest.aLoginWithAnExistingSessionChangesItsId` y
-`loginNeitherIssuesNorRenewsTheExistingCsrfCookie`. El 202 uniforme está probado para cuenta existente,
-inexistente, en enfriamiento y con el máximo agotado en
-`PasswordRecoveryIntegrationTest.existingUnknownCoolingAndDailyLimitedAccountsHaveIdenticalResponses`:
-estado, cuerpo y todas las cabeceras salvo Date. La búsqueda empieza dentro del ejecutor; no es una promesa
-de tiempo de pared idéntico bajo cualquier carga. El formato inválido sigue devolviendo 422.
+Con el token leído del enlace y el par de cookie y cabecera CSRF:
+
+```http
+POST /api/auth/verify-email
+Content-Type: application/json
+
+{"token":"<token del fragmento>","newPassword":"contraseña de ejemplo","timeZone":"Europe/Madrid"}
+```
 
 ---
 
@@ -826,7 +804,7 @@ permisos y los errores de las seis operaciones están en el [modelo del muro](mo
 | `GET`, `POST /api/events/{id}/comments` y `DELETE …/comments/{commentId}` | 6 (anfitrión) |
 | `GET`, `POST /api/invitations/{token}/comments` y `DELETE …/comments/{commentId}` | 6 (invitado) |
 
-Fuera de estos casos: `/actuator/health`, `/v3/api-docs` y `/swagger-ui.html`.
+Fuera de estos casos está `/actuator/health`. El perfil `local` habilita también `/v3/api-docs` y `/swagger-ui.html`.
 
 ---
 
@@ -846,10 +824,10 @@ GlobalExceptionHandler y los tests de autenticación, recuperación y sesión co
 
 | Método y ruta completos | Sesión | CSRF | Éxito | Errores |
 |---|---|---|---|---|
-| POST /api/auth/register | No | Sí | 201 + Location + AuthUserResponse | 400, 403, 409 duplicado, 422 |
+| POST /api/auth/register | No | Sí | 202 sin cuerpo uniforme | 400, 403, 422 |
 | POST /api/auth/login | No | Sí | 200 + AuthUserResponse + sesión | 400, 401 credenciales, 403 |
-| POST /api/auth/verify-email | No | Sí | 200 sin cuerpo | 400 genérico de token, 403 |
-| POST /api/auth/resend-verification | Sí | Sí | 204 sin cuerpo uniforme | 401, 403 |
+| POST /api/auth/verify-email | No | Sí | 200 sin cuerpo y sin sesión | 400 token, 403, 422 contraseña o zona |
+| POST /api/auth/resend-verification | No | Sí | 204 sin cuerpo uniforme | 400, 403, 422 formato de correo |
 | GET /api/auth/me | Sí | No | 200 + AuthUserResponse vigente | 401; el anónimo recibe XSRF-TOKEN |
 | POST /api/auth/forgot-password | No | Sí | 202 sin cuerpo uniforme | 400 cuerpo, 403, 422 formato de correo |
 | POST /api/auth/reset-password | No | Sí | 200 sin cuerpo | 400 token, 403, 422 contraseña; 500 si falla hash/escritura tras consumir |

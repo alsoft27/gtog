@@ -5,256 +5,103 @@ verificación de correo, puerta de creación y recuperación de contraseña.
 
 ---
 
-## `User` (agregado raíz)
+## Agregado y persistencia
 
-Vive en `com.gtog.user.domain.model.User`. Clase plana sin anotaciones de framework.
+`User` vive en el dominio y `UserDocument` en el adaptador MongoDB. La inscripción pendiente
+genera un UUID, valida el nombre y normaliza el correo recortándolo y convirtiéndolo a minúsculas.
+El índice único sobre `users.email` y el upsert con `$setOnInsert` conservan la primera inscripción
+aunque dos solicitudes coincidan. Las solicitudes posteriores conservan también las cuentas ya verificadas.
 
-| Campo | Tipo | Descripción |
-|---|---|---|
-| `id` | `String` | UUID generado por el dominio en `User.register(...)`. No lo asigna Mongo. |
-| `name` | `String` | Nombre del anfitrión. Obligatorio. |
-| `email` | `String` | Dirección de correo. Normalizada a minúsculas y sin espacios al registrar. Única en la colección `users` (índice único). |
-| `password` | `Password` | Objeto de valor. Encapsula el hash; nunca expone el texto en claro. `Password.of(raw, hasher)` valida la longitud mínima (8 caracteres) y delega el hasheo; `Password.fromHash(hash)` rehidrata sin revalidar. |
-| `timeZone` | `String` | Zona horaria IANA del anfitrión, usada como zona por defecto al crear eventos. Obligatoria. |
-| `emailSendsInWindow` | `int` | Reservas de correo en la ventana de 24 h; ausente equivale a 0 |
-| `windowStartedAt` | `Instant`, nullable | Inicio UTC de la ventana; ausente equivale a null |
-| `emailVerified` | `boolean` | Ausente equivale a false; solo se exige al crear eventos |
-| `authEmailSends` | `int` | Emisiones de autenticación en su ventana propia; ausente equivale a 0 |
-| `authEmailWindowStartedAt` | `Instant`, nullable | Inicio de la ventana de autenticación; no es windowStartedAt |
-| `lastAuthEmailAt` | `Instant`, nullable | Última reserva de autenticación; controla el enfriamiento |
+| Campo en `users` | Uso |
+|---|---|
+| `id`, `name`, `email` | Identidad, nombre obligatorio y correo único normalizado |
+| `passwordHash`, `timeZone` | Se establecen al activar. La zona debe ser válida para `ZoneId.of` |
+| `emailVerified`, `activatedAt` | Activa solo si `emailVerified=true`. La fecha identifica las activaciones del nuevo flujo |
+| `verificationHash`, `verificationExpiresAt` | Hash SHA-256 y caducidad de la verificación vigente. Índice parcial único `user_verification_hash` |
+| `emailSendsInWindow`, `windowStartedAt` | Cuota de invitaciones, independiente de la de autenticación |
+| `authEmailSends`, `authEmailWindowStartedAt`, `lastAuthEmailAt` | Cuota de autenticación. La ausencia equivale a cero o null |
 
-Dos factory methods:
-- `User.register(name, email, password, timeZone)` — valida todas las reglas, normaliza el email, genera el id.
-- `User.reconstitute(id, name, email, password, timeZone)` — rehidrata sin revalidar.
-
-Las sobrecargas conservan verificación y ambos grupos de contadores. El registro síncrono valida, hashea e
-inserta la cuenta antes del 201; la política local puede marcarla verificada al crearla. El flujo completo
-de correo se encola después, sin alterar la respuesta por errores de envío o saturación.
-
-### Reglas de negocio y sus excepciones
-
-| Regla | Excepción | HTTP |
-|---|---|---|
-| El nombre es obligatorio (no nulo ni en blanco) | `BlankUserNameException` | 422 |
-| El email debe tener formato válido (`usuario@dominio.tld`) | `InvalidEmailException` | 422 |
-| El email debe ser único en el sistema | `EmailAlreadyRegisteredException` | 409 |
-| La contraseña en claro debe tener ≥ 8 caracteres | `PasswordTooShortException` | 422 |
-| La zona horaria es obligatoria (no nula ni en blanco) | `BlankTimeZoneException` | 422 |
-| La zona horaria debe ser válida según `ZoneId.of(...)` | `InvalidUserTimeZoneException` | 422 |
-
-Todas las excepciones de dominio heredan de `UserDomainException`. El `@RestControllerAdvice`
-(`GlobalExceptionHandler`) mapea las reglas a 422 y `EmailAlreadyRegisteredException` a 409. Los handlers
-específicos de autenticación producen 400 genérico para token inválido/caducado/usado y 401 para una cuenta
-que ya no existe, con instance constante `/api/auth` y no-store exacto.
-
----
-
-## `Password` (objeto de valor)
-
-Vive en `com.gtog.user.domain.model.Password`. No expone el texto en claro: el constructor privado solo acepta
-el hash ya calculado.
-
-```java
-Password.of(String raw, PasswordHasherPort hasher)  // valida longitud, delega hasheo
-Password.fromHash(String hash)                        // rehidratación sin validación
-password.hash()                                       // devuelve el hash almacenado
-```
-
-`PasswordHasherPort` (`domain/port/out`) abstrae el algoritmo de hasheo. La implementación de producción,
-`BCryptPasswordHasherAdapter` (en `user/infrastructure/out/security`), usa BCrypt con el coste por defecto del
-`PasswordEncoder` de Spring Security, que también es el bean que usa Spring Security para verificar credenciales
-en el login — ambos comparten la misma instancia (`@Bean PasswordEncoder` en `SecurityConfig`).
-
----
-
-## Persistencia (`users`)
-
-`UserDocument` (en `user/infrastructure/out/persistence`) — campos: `id`, `name`, `email`, `passwordHash`
-(string), `timeZone`, `emailSendsInWindow` (`Integer`, ausente leído como 0) y `windowStartedAt`
-(`Instant`, nullable, ausente leído como null), más `emailVerified` (`Boolean`, ausente leído como false),
-`authEmailSends` (`Integer`, ausente leído como 0), `authEmailWindowStartedAt` y `lastAuthEmailAt`
-(`Instant`, nullable). Los dos grupos de cuotas son independientes. `UserMapper` conserva todos los campos;
-`Password.fromHash(...)` rehidrata el objeto de valor al leer de Mongo. El alta inserta. Verificar hace `$set` de `emailVerified`,
-sin guardar el documento completo ni tocar cuotas. El aviso de consulta lee solo el correo verificado
-del anfitrión mediante `PollNoticeRecipientAdapter`. No modifica la cuenta ni consume sus cuotas.
-
-Índice creado en el arranque (`MongoIndexInitializer`):
-
-- `email` — ascendente, único.
-
-La violación de este índice (registro con email duplicado) se captura en `UserRepositoryAdapter` como
-`DuplicateKeyException`; se inspecciona el mensaje para confirmar que es el índice de email y se lanza
-`EmailAlreadyRegisteredException` → 409. Deuda anotada: D-DUP-KEY.
-
----
-
-## Autenticación por sesión
-
-Spring Security mantiene la sesión en `HttpSession` (servidor). El cliente recibe una cookie `JSESSIONID`
-(HttpOnly, SameSite=Lax). El Angular SPA recibe también la cookie CSRF via `CookieCsrfTokenRepository`
-(no HttpOnly) y debe incluir el token en el header `X-XSRF-TOKEN` en las peticiones de escritura del
-anfitrión. Solo las rutas públicas `/api/invitations/**` están excluidas de CSRF.
-
-Comportamiento medido con servidor real:
-
-- La cookie `XSRF-TOKEN` se emite en el primer GET fuera de `/api/invitations/**`, por ejemplo
-  `/actuator/health`; no se emite como parte del login correcto.
-- El login usa la cookie existente y no la renueva.
-- La comparación usa el valor crudo de la cookie, enviado también en la cabecera `X-XSRF-TOKEN`.
-- Un rechazo CSRF devuelve 403 con `ProblemDetail`, también para una petición anónima.
-- El logout expira tanto `JSESSIONID` como `XSRF-TOKEN`; el siguiente GET vuelve a emitir una cookie CSRF nueva.
-
-Desde el commit 1 de R12, el login manual ejecuta la estrategia compartida con la cadena de seguridad antes
-de guardar un contexto de autenticación nuevo: `ChangeSessionIdAuthenticationStrategy` cambia el id de una
-sesión previa y `RegisterSessionAuthenticationStrategy` registra el nuevo id en `SessionRegistry`.
-`UserSessionConfig` define esa composición. La estrategia adicional de CSRF es `NullAuthenticatedSessionStrategy`,
-no `CsrfAuthenticationStrategy`: autenticar no emite ni renueva `XSRF-TOKEN` ni cambia su comparación.
-Antes, el controlador solo guardaba el contexto en la sesión: una medición con servidor real devolvió
-login 200 y el mismo id de sesión, y el test de rotación falló. Tras la corrección cambia el id y el anterior
-no permite acceder a los eventos.
-
-`AuthenticatedUser.equals/hashCode` usa únicamente `userId`; los cambios de perfil o hash no dividen la
-identidad del principal que emplea `SessionRegistry` como clave. `HttpSessionEventPublisher` mantiene el
-registro ante cambio de id, logout y destrucción de sesiones.
-
-El puerto de salida `SessionInvalidationPort.invalidateAll(userId)` pertenece al dominio de user.
-`SessionInvalidationAdapter`, en `user/infrastructure/out/security`, marca expiradas todas las sesiones del
-usuario en el registro, sin afectar a otros usuarios. `ConcurrentSessionFilter` invalida cada `HttpSession`
-en su siguiente acceso; `ProblemDetailSessionExpiredStrategy` escribe directamente 401 ProblemDetail,
-instance constante `/api/errors` y Cache-Control exactamente `no-store`, sin redirección ni sendError.
-Los tests con servidor real comprueban rotación, cookie CSRF conservada, sesiones independientes del mismo
-usuario, invalidación conjunta, aislamiento entre usuarios y limpieza del registro y cookies al hacer logout.
-Límite: solo es válido con una instancia y sesiones en memoria; no hay invalidación distribuida.
-
-La decisión de usar sesión en lugar de JWT es reversible cuando llegue la app móvil.
-Ver docs/plan-iteracion-1.md, sección Decisiones tomadas, para la justificación.
-
-`UserDetailsServiceAdapter` (en `user/infrastructure/out/security`) implementa `UserDetailsService` y devuelve
-`AuthenticatedUser`, que extiende `UserDetails` con los campos `userId`, `name` y `timeZone` — así los
-controladores pueden leer el id del anfitrión sin una segunda consulta a la base de datos.
-
----
-
-## Puertos y casos de uso
-
-| Caso de uso (`port/in`) | Servicio (`application`) | Qué hace |
-|---|---|---|
-| `RegisterUserUseCase` | `RegisterUserService` | Hashea la contraseña, valida y persiste el usuario. |
-| `VerifyEmailUseCase` | `VerifyEmailService` | Consume el token y verifica con escritura parcial. |
-| `ResendVerificationUseCase` | `VerificationEmailService` | Encola búsqueda, cuota y envío de verificación. |
-| `GetCurrentUserUseCase` | `GetCurrentUserService` | Lee el perfil vigente de la base de datos. |
-| `ForgotPasswordUseCase` | `ForgotPasswordService` | Valida formato; encola búsqueda, cuota, emisión y envío. |
-| `ResetPasswordUseCase` | `ResetPasswordService` | Valida contraseña, consume, hashea, actualiza y revoca tokens y sesiones. |
-
-El login se gestiona en `AuthController` vía `AuthenticationManager`. El logout lo atiende
-`LogoutFilter` con la configuración de `SecurityConfig`. Ninguno necesita un caso de uso de dominio separado.
-
----
+Las actualizaciones de cuentas existentes son parciales, para conservar los contadores concurrentes.
+Para activar o recuperar una cuenta, `Password.validateRaw` exige el mínimo de 8 que aplica
+`String.length()` y un máximo de **72 bytes UTF-8**. Tras validar, `PasswordHasherPort` delega
+en el mismo BCrypt de Spring Security que comprueba las credenciales en login. Los hashes de cuentas
+verificadas existentes se leen sin revalidar la contraseña que los originó.
 
 ## API HTTP
 
-| Método | Ruta | Body | Respuesta |
-|---|---|---|---|
-| `POST` | `/api/auth/register` | `RegisterUserRequest` (`name`, `email`, `rawPassword`, `timeZone`) | `201` + `Location: /api/users/{id}` + `AuthUserResponse` (`id`, `name`, `email`, `timeZone`, `emailVerified`), `409` (email duplicado), `422` (regla de dominio) |
-| `POST` | `/api/auth/login` | `LoginRequest` (`email`, `password`) | `200` + `AuthUserResponse`, `401` (credenciales incorrectas) |
-| `POST` | `/api/auth/logout` | — | `204` con CSRF válido, incluso sin sesión previa |
-| `POST` | `/api/auth/verify-email` | `{token}` | Público con CSRF: 200 sin cuerpo; token inválido/caducado/usado → mismo 400 |
-| `POST` | `/api/auth/resend-verification` | — | Sesión y CSRF: 204 uniforme, también verificado, limitado o envío fallido |
-| `GET` | `/api/auth/me` | — | Sesión: AuthUserResponse vigente, incluido emailVerified leído de la base; no-store exacto |
-| `POST` | `/api/auth/forgot-password` | `{email}` | Público con CSRF: 202 sin cuerpo uniforme; formato inválido → 422 |
-| `POST` | `/api/auth/reset-password` | `{token, newPassword}` | Público con CSRF: 200 sin cuerpo; token inválido/caducado/usado → mismo 400; contraseña corta → 422 |
+Todas las escrituras de cuenta requieren cookie `XSRF-TOKEN` y cabecera `X-XSRF-TOKEN`.
+La primera carga anónima de `GET /api/auth/me` puede emitir la cookie junto con el 401.
 
-Todos los endpoints de `/api/events/**` requieren sesión activa → 401 si no la hay.
-`/api/invitations/**` es público y usa la credencial de la ruta: token personal o de alta.
+| Método y ruta | Entrada | Resultado |
+|---|---|---|
+| `POST /api/auth/register` | `{name,email}` | 202 sin cuerpo y sin sesión. Uniforme para direcciones nuevas, pendientes y verificadas. Nombre o correo inválidos → 422 |
+| `POST /api/auth/resend-verification` | `{email}` | Público. 204 sin cuerpo uniforme. Correo inválido → 422 |
+| `POST /api/auth/verify-email` | `{token,newPassword,timeZone}` | 200 sin cuerpo y sin sesión. Token inválido, caducado o usado → 400. Contraseña o zona inválidas → 422 y el token sigue disponible |
+| `POST /api/auth/login` | `{email,password}` | 200, perfil y cookie de sesión. Cuenta pendiente, inexistente o credenciales incorrectas → 401 |
+| `GET /api/auth/me` | Sesión | 200 con `id`, `name`, `email`, `timeZone` y `emailVerified` actual |
+| `POST /api/auth/forgot-password` | `{email}` | 202 sin cuerpo uniforme. Solo envía a cuentas verificadas dentro de su cuota. Correo inválido → 422 |
+| `POST /api/auth/reset-password` | `{token,newPassword}` | 200 sin cuerpo y sin sesión. Contraseña inválida → 422 antes del consumo. Token inválido, caducado o usado → 400 |
+| `POST /api/auth/logout` | CSRF | 204, también sin sesión previa. Lo atiende el filtro |
+
 El [contrato OpenAPI versionado](openapi.json) detalla esquemas, errores y cabeceras.
+Los errores de token dan el mismo 400 con `instance=/api/auth` y `Cache-Control: no-store` exacto.
 
-Login también devuelve emailVerified. Los nuevos endpoints y /me usan Cache-Control: no-store exacto.
-Un GET anónimo de /me devuelve 401 y emite XSRF-TOKEN: enviarlo como cookie y X-XSRF-TOKEN permite alcanzar
-verify-email y reset-password (400 para un token inventado), y forgot-password (202), sin sesión ni csrf()
-de MockMvc. Se abren esos POST uno a uno; /api/auth/** no es público en bloque y la exclusión de CSRF sigue
-limitada a invitaciones.
+## Verificación de correo y activación
 
-## Verificación de correo (R12, commit 2)
+El ejecutor de correo busca por email, reserva cuota, emite y envía. El registro y el reenvío encolan
+el trabajo. Cuentas inexistentes, verificadas o limitadas no reciben correo. La cuota de autenticación
+permite una emisión cada cinco minutos y cinco por ventana de 24 horas, contando la inicial. El ejecutor
+tiene 2 hilos base, 4 como máximo y cola de 100. Saturación y fallos se registran con clase y correlación.
+Se conserva la reserva ante fallo de transporte y no hay reintento automático.
 
-AuthTokenPurpose distingue EMAIL_VERIFICATION y PASSWORD_RESET; un propósito no sirve para el otro.
-La colección auth_tokens guarda id, userId, purpose, hash SHA-256 y expiresAt, nunca el token en claro.
-SecureAuthTokenGenerator usa 32 bytes de SecureRandom y base64url sin relleno. El token vive solo en memoria,
-en el correo y en el cuerpo de la petición; los DTOs sensibles ocultan su contenido en toString.
-MongoIndexInitializer crea índices únicos de hash y (userId, purpose), y TTL sobre expiresAt. Emitir
-sustituye el anterior con un upsert atómico; consumir usa un solo find-and-delete por hash, propósito y
-expiresAt > ahora. La caducidad se comprueba sin depender del borrado TTL y todos los instantes vienen del Clock.
+El mensaje fijo GTog Fresh lleva `/verify-email#token=…`. El valor se genera con 32 bytes de
+`SecureRandom` codificados en base64url. Se guarda únicamente su hash SHA-256. La emisión reemplaza
+el hash en el mismo documento pendiente. La vigencia predeterminada es 24 horas. Se compara
+`verificationExpiresAt > Clock`, sin un TTL sobre `users`, porque borraría la cuenta pendiente.
 
-El enlace es <app.public-base-url><app.auth.verify-email-path>#token=<token>, con ruta /verify-email y TTL
-app.auth.verification-ttl=PT24H. El asunto y cuerpo son texto fijo español, sin nombre, correo ni otros datos
-escritos por el usuario, y contienen «Si no lo has pedido, ignóralo.». /me y la puerta de creación leen de
-nuevo emailVerified; la sesión no decide el permiso. HostEmailVerificationPort pertenece al dominio de event,
-y HostEmailVerificationAdapter a user/infrastructure/out/persistence. El rechazo es 403 ProblemDetail con
-instance /api/events y code=EMAIL_NOT_VERIFIED. No impide consultar ni iniciar sesión.
+La entrada se valida antes de escribir. Tras resolver el token, el caso de uso calcula el hash BCrypt
+y comprueba de nuevo la caducidad al aplicar la operación. Una sola actualización condicionada al id,
+estado pendiente y token vigente establece contraseña, zona y verificación, y retira el hash y la
+caducidad del token. Dos solicitudes concurrentes solo pueden activar una vez. Si la escritura no se
+aplica, el enlace vigente permite reintentar. Si el cliente recibe un error después de que Mongo ya haya
+aplicado la activación, puede iniciar sesión con la contraseña que estableció.
 
-VerificationEmailService encola búsqueda, reserva, emisión y envío, no solo SMTP. Su ejecutor acotado tiene
-app.auth.mail-executor.core-size=2, max-size=4 y queue-capacity=100, sin CallerRunsPolicy. La saturación se
-registra a WARN con clase y correlación, sin dirección ni mensaje original y sin reintento; la respuesta
-permanece igual. Los tests usan SynchronousAuthMailExecutor en src/test con perfil test y correo capturado,
-nunca SMTP real.
+Las cuentas verificadas existentes conservan sus credenciales. Las pendientes antiguas mantienen
+id, nombre, correo y cuotas. Su contraseña anterior queda inutilizable y se sustituye al activar.
+Un enlace legado vigente en `auth_tokens` aún puede activar una cuenta pendiente que no haya recibido
+un token del nuevo formato. Su consumo efectivo lo impone la transición del usuario a verificado,
+y el documento legado caduca por el TTL existente. Un reenvío del formato nuevo invalida ese enlace.
 
-AuthEmailSenderPort pertenece a user. AuthEmailSenderAdapter, solo en infraestructura, reutiliza
-com.gtog.event.domain.port.out.EmailSenderPort y convierte AuthEmail a InvitationEmail para aprovechar el
-SMTP existente. Dominio y aplicación de user no importan event; no se mueve el transporte ni se usan sus cuotas.
+## Autenticación por sesión
 
-La reserva de autenticación es un findAndModify con pipeline, enfriamiento inclusivo de 5 minutos
-(app.auth.mail-cooldown=PT5M) y máximo 5 por ventana de 24 horas (app.auth.mail-max-per-day=5), contando el correo
-inicial. Los límites se omiten en silencio. No hay lectura seguida de escritura para reservar y no se usa
-$$NOW: el instante procede del Clock. Una caída del proveedor gasta intentos del límite de autenticación del
-usuario: no se compensa ni se reintenta. Se registra ERROR AUTH_MAIL_SEND_FAILED con clase y correlación.
+El login de una cuenta activa rota el id previo y registra la sesión. La estrategia compartida
+no renueva la cookie CSRF al autenticar. El principal se compara por `userId`.
+El login comprueba bajo un bloqueo por usuario que el hash autenticado sigue siendo el actual antes
+de escribir la sesión. La activación y el restablecimiento usan el mismo bloqueo para cambiar las
+credenciales y expirar las sesiones previas. La coordinación usa un conjunto fijo de bloqueos
+en memoria. El filtro invalida la sesión expirada en el siguiente acceso y devuelve 401
+con `instance=/api/errors` y `no-store`. El despliegue requiere una única instancia.
 
-### Arranque local y recorridos manuales
+La puerta de creación de eventos sigue leyendo `emailVerified` de la base de datos mediante
+`HostEmailVerificationPort`. El endpoint `/me` conserva la lectura del estado vigente.
 
-Desde R12, POST /api/events devuelve 403 con code=EMAIL_NOT_VERIFIED si el correo del anfitrión no está
-verificado. Los recorridos .http registran anfitriones @example.com, que no tienen buzón: el primer POST
-/api/events de cada recorrido dará 403. Para desarrollo local, añade APP_AUTH_AUTOVERIFYEMAIL=true a la
-configuración de ejecución de la aplicación (equivale a app.auth.auto-verify-email=true): verifica la cuenta
-al registrarla y no envía correo de verificación. Para la aplicación real y para los tests, déjala sin definir.
-No la añadas a la configuración de ejecución de JUnit ni a la plantilla de JUnit del IDE.
-La aplicación se niega a arrancar si está activa y app.public-base-url no apunta a localhost o 127.0.0.1.
-Para probar la verificación real, arranca sin esa variable y usa rest-api-verify.http, con una dirección real
-del entorno privado y el token del fragmento del correo. No ejecutes ese recorrido automáticamente.
+## Recuperación de contraseña
 
-El WARN nombra la propiedad, la variable y la prohibición de producción; el rechazo de arranque nombra
-la propiedad y el host sin volcar credenciales. Los tests fijan el bypass explícitamente.
-rest-api-verify.http usa realRecipient y verificationToken del entorno privado: tras login comprueba
-/me=false, verifica y crea en la misma sesión.
+Los tokens de recuperación se guardan en `auth_tokens` como hash SHA-256, propósito, usuario,
+caducidad y fecha de emisión. Se conserva el TTL y los índices únicos por hash y por usuario y
+propósito. El enlace `/reset-password#token=…` caduca en una hora por defecto. Se consume por
+`find-and-delete` condicionado a propósito y caducidad. La fecha de emisión impide usar después de
+activar un token de recuperación anterior a la activación. Los enlaces de recuperación legados de
+cuentas ya verificadas antes de este cambio conservan su compatibilidad.
 
-## Recuperación de contraseña (R12, commit 3)
+El caso de uso valida la contraseña, consume el token y calcula BCrypt. El update parcial cambia
+el hash solo si la cuenta está verificada y el token corresponde a esa activación. Después expira
+las sesiones y limpia los demás tokens. Un fallo en la limpieza no restaura las sesiones anteriores.
+Si falla el hash o la escritura tras consumir, hay que solicitar otro enlace. La recuperación no
+activa cuentas pendientes ni inicia sesión.
 
-ForgotPasswordService comparte el ejecutor acotado y los contadores authEmailSends/authEmailWindowStartedAt/
-lastAuthEmailAt con la verificación; nunca los de invitaciones. Solo valida y normaliza el formato del correo
-antes de encolar. Búsqueda de cuenta, reserva con Clock, emisión y SMTP ocurren dentro de la tarea. Cuenta
-existente, inexistente, en enfriamiento o con el máximo diario devuelven el mismo 202, cuerpo y cabeceras.
-Las cuentas verificadas también pueden reservar para recuperar; la reserva de verificación sigue exigiendo
-emailVerified=false. Una caída SMTP gasta el intento y la saturación descarta la tarea, sin reintento ni
-alterar la respuesta; logs solo clase y correlación. Para cuentas inexistentes no hay documento ni contador:
-pueden llenar la cola; el límite por IP D-REGISTER-RATE-LIMIT es un bloqueador de despliegue.
-
-PasswordResetEmailComposer usa texto fijo en español sin datos escritos por el usuario, con la frase
-«Si no lo has pedido, ignóralo.». AuthEmailLink comparte la construcción del fragmento con la verificación.
-Ambos correos muestran en las alternativas HTML y texto plano la vigencia configurada con la que se
-emitió el token. El reenvío reutiliza el compositor de verificación. Ver [correos transaccionales](correos-transaccionales.md).
-app.auth.reset-ttl=PT1H y app.auth.reset-password-path=/reset-password generan
-<app.public-base-url>/reset-password#token=<token>. No se envía correo real desde ningún test.
-
-ResetPasswordService aplica este orden: Password.validateRaw (misma regla que Password.of), consumo atómico
-del hash PASSWORD_RESET con expiresAt > Clock, PasswordHasherPort (mismo BCrypt del registro) y $set parcial
-de passwordHash/emailVerified=true. Después borra todos los auth_tokens del usuario e invalida sus sesiones
-con SessionInvalidationPort. No inicia sesión ni modifica las cuotas. Si falla el hash o la escritura tras
-consumir, responde 500 saneado y el token queda gastado: hay que pedir otro. No hay transacción multidocumento.
-Los errores de token son el mismo 400, con instance constante; éxito y errores llevan no-store exacto.
-
-Los tests cubren primera carga con cookie real, respuestas uniformes, trabajo aplazado hasta ejecutar la
-tarea, límites con Clock fijo, consumo concurrente, errores tras consumo, separación de propósitos,
-revocación de todos los tokens y de dos sesiones propias conservando la de otro usuario. La mutación temporal
-que adelantó la búsqueda fuera del ejecutor hizo fallar su test; quedó restaurada sin versionarla.
-
----
+Los tests usan el ejecutor síncrono y el transporte capturador del perfil `test`. El recorrido
+[rest-api-verify.http](../rest-api-verify.http) es manual y requiere un buzón controlado.
 
 ## Cuota de correo (R10, commit 1)
 

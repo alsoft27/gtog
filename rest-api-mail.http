@@ -1,20 +1,18 @@
 # R10 — Prueba manual de correo REAL. Archivo independiente de rest-api.http.
-# R12: necesita APP_AUTH_AUTOVERIFYEMAIL=true en la aplicación; sin ella, el primer POST /api/events devuelve 403 con code=EMAIL_NOT_VERIFIED.
+# Usa una cuenta activada en gtog_dev. Define hostEmail y hostPassword en el entorno privado de IntelliJ.
 # Arranca tú el backend con Mailjet, MAIL_FROM verificado y PUBLIC_BASE_URL del frontend.
 # Selecciona en IntelliJ un entorno de http-client.private.env.json que defina realRecipient.
 # No escribas aquí la dirección real ni las credenciales. El fichero privado está ignorado por Git.
 # Ejecuta 00–06 en orden. El paso 06 envía UN correo real; no hay reintentos automáticos.
-# Cada recorrido crea una cuenta, un evento publicado y un invitado en gtog_dev.
+# Cada recorrido crea un evento publicado y un invitado en gtog_dev.
 # SENT significa aceptado por SMTP, no entregado: comprueba después tu buzón y spam.
 
 @baseUrl = http://localhost:8080
-@password = MailSmoke2026!
 
 ### 00 — Obtener CSRF e iniciar variables del recorrido de correo
 # @no-cookie-jar
 < {%
     ["gtogMailCsrf", "gtogMailSession", "gtogMailEventId", "gtogMailGuestId"].forEach(function (name) { client.global.clear(name); });
-    client.global.set("gtogMailEmail", "mail-host-" + Date.now() + "@example.com");
     const date = new Date();
     date.setDate(date.getDate() + 7);
     const localDate = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
@@ -29,17 +27,6 @@ GET {{baseUrl}}/actuator/health
     client.global.set("gtogMailCsrf", cookie.value);
 %}
 
-### 01 — Registrar anfitrión
-# @no-cookie-jar
-POST {{baseUrl}}/api/auth/register
-Content-Type: application/json
-Cookie: XSRF-TOKEN={{gtogMailCsrf}}
-X-XSRF-TOKEN: {{gtogMailCsrf}}
-
-{ "name": "Anfitrión de prueba", "email": "{{gtogMailEmail}}", "rawPassword": "{{password}}", "timeZone": "Europe/Madrid" }
-
-> {% client.test("Registration returns 201", function () { client.assert(response.status === 201, "Registration failed"); }); %}
-
 ### 02 — Iniciar sesión
 # @no-cookie-jar
 POST {{baseUrl}}/api/auth/login
@@ -47,7 +34,7 @@ Content-Type: application/json
 Cookie: XSRF-TOKEN={{gtogMailCsrf}}
 X-XSRF-TOKEN: {{gtogMailCsrf}}
 
-{ "email": "{{gtogMailEmail}}", "password": "{{password}}" }
+{ "email": "{{hostEmail}}", "password": "{{hostPassword}}" }
 
 > {%
     client.assert(response.status === 200, "Login failed");

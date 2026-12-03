@@ -48,7 +48,6 @@ import com.gtog.event.domain.model.EventNotEditableException;
 import com.gtog.event.domain.model.EventNotFoundException;
 import com.gtog.event.domain.model.EventNotPublishableException;
 import com.gtog.event.domain.model.ModalityConflictException;
-import com.gtog.user.domain.model.EmailAlreadyRegisteredException;
 import com.gtog.user.domain.model.UserDomainException;
 import com.gtog.user.domain.model.InvalidAuthTokenException;
 import com.gtog.user.domain.model.AuthAccountUnavailableException;
@@ -256,15 +255,12 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(UserDomainException.class)
 	public ResponseEntity<ProblemDetail> handleUserDomainException(UserDomainException exception, jakarta.servlet.http.HttpServletRequest request) {
 		String path = request.getRequestURI();
-		if (path.equals("/api/auth/forgot-password") || path.equals("/api/auth/reset-password")) {
+		if (path.equals("/api/auth/forgot-password") || path.equals("/api/auth/reset-password")
+				|| path.equals("/api/auth/verify-email") || path.equals("/api/auth/resend-verification")
+				|| path.equals("/api/auth/register")) {
 			return authProblem(HttpStatus.UNPROCESSABLE_ENTITY, exception.getMessage());
 		}
 		return ResponseEntity.unprocessableContent().body(ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, exception.getMessage()));
-	}
-
-	@ExceptionHandler(EmailAlreadyRegisteredException.class)
-	public ProblemDetail handleEmailAlreadyRegisteredException(EmailAlreadyRegisteredException exception) {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
 	}
 
 	@ExceptionHandler(BadCredentialsException.class)

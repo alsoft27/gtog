@@ -1,6 +1,6 @@
 # gtog — Plan, decisiones y deuda técnica
 
-Estado a 2 de diciembre de 2026. Es el documento para retomar el proyecto: dónde estamos, qué queda, qué se
+Es el documento para retomar el proyecto: dónde estamos, qué queda, qué se
 decidió y por qué, qué está pendiente de decidir y qué deuda hay. Qué hace la aplicación está en
 `definicion-funcional.md`; el contrato técnico de cada agregado, en `modelo-evento.md`, `modelo-invitado.md` y
 `modelo-usuario.md`. Las instrucciones para el agente están en `AGENTS.md`.
@@ -13,10 +13,10 @@ decidió y por qué, qué está pendiente de decidir y qué deuda hay. Qué hace
 aprobación definitiva de los correos transaccionales GTog Fresh. El trabajo pendiente de validación,
 las mejoras futuras y los bloqueadores de despliegue público conservan su estado en este plan.
 
-El backend del MVP está implementado de R1 a R12. **R12 cerrada:** sesión manual, verificación y puerta
-de creación, y recuperación de contraseña; RF-1.2 y RF-1.3 cumplidas. Siguen pendientes los bloqueadores
-de despliegue público de §7 y la deuda abierta de §6, incluida D-UNVERIFIED-SQUATTING.
-El frontend Angular se desarrolla y valida en el repositorio separado `gtog_app`.
+El backend del MVP está implementado de R1 a R12. **Bloque 8.2 aprobado y cerrado** tras la
+validación funcional satisfactoria con el frontend actualizado en `gtog_app`. Los requisitos
+bloqueantes de publicación quedan en el [bloque 8.3](#bloque-83--requisitos-previos-a-publicar),
+pendiente de inicio. Las mejoras evolutivas siguen en el backlog.
 Los recorridos y ejemplos del API están en [casos-de-uso.md](casos-de-uso.md), con la verificación de rutas, seguridad y resultados.
 
 `mvn clean verify`: 1.319 tests, 0 fallos, 0 errores y 0 omitidos tras los correos GTog Fresh.
@@ -61,8 +61,8 @@ Maven por defecto, springdoc-openapi, iCal4j 4.2.0, libphonenumber 9.0.43, Mailj
 | `canRespond` | Disponibilidad de respuesta calculada con la misma política que el `PUT` |
 | R11 | WhatsApp asistido: generar enlaces y confirmar el envío. Telegram aplazado |
 | R12 — Sesiones (commit 1) | Login manual con rotación de id y registro compartido, sin renovar XSRF-TOKEN. SessionInvalidationPort, igualdad del principal por userId y expiración con 401 ProblemDetail directo, instance constante y no-store exacto |
-| R12 — Verificación (commit 2) | Tokens solo como hash, consumo atómico, correo asíncrono y cuota propia; verify-email, resend-verification y /me. Puerta de creación desde la base de datos y bypass solo local con guarda |
-| R12 — Recuperación (commit 3) | forgot-password con 202 uniforme y flujo completo en el ejecutor; reset-password valida antes de consumir, hashea después, verifica correo y revoca tokens y sesiones con escrituras parciales |
+| R12 — Verificación y bloque 8.2 | Registro pendiente con 202 uniforme. Activación y consumo efectivos en una escritura. Login solo para cuentas activas. Bypass retirado |
+| R12 — Recuperación y bloque 8.2 | 202 uniforme y correo asíncrono a cuentas activas. Reset valida antes de consumir, cambia el hash y revoca sesiones antes de limpiar tokens |
 | Invitados — concurrencia (commit A) | Edición con arrayFilters y unicidad explícita, y borrado parcial, sin comparar versión esperada; preservan aperturas y cuotas. Tests autorizados de concurrencia y reserva obsoleta actualizados al nuevo comportamiento |
 | Invitados — lote (commits 1 y 2) | POST /api/events/{id}/guests/batch, todo o nada y errores por posición; dominio compartido con el individual y una escritura atómica, con unicidad y capacidad en el filtro. RF-2.18 implementado; RF-2.4 sigue en frontend |
 | Invitados — enlace público | RF-2.19: intención en borrador, token al publicar, interruptor revocable, alta inmediata con contacto opcional y cookie de fricción. Topes atómicos 25/500, descarte silencioso de contactos, origen en panel y exclusión del correo; WhatsApp permitido |
@@ -107,27 +107,17 @@ GET    /api/invitations/{token}/calendar        (rutas de invitación públicas,
 ```
 
 El [contrato OpenAPI versionado](openapi.json) recoge esquemas, seguridad y errores de estas rutas.
-Además: `/actuator/health`, `/v3/api-docs` y `/swagger-ui.html`.
+Salud pública en `/actuator/health`. Con el perfil `local` también están disponibles `/v3/api-docs` y `/swagger-ui.html`.
 
 ### Recorridos manuales
 
 Archivos `.http` ejecutables con el cliente HTTP de IntelliJ, contra un servidor real.
 
-- `rest-api.http`: recorrido completo automatizable, sin correo real.
-- `rest-api-join.http`: alta pública con jar real del navegador A y otro cliente sin jar como B;
-  borrador/publicación, respuesta, panel, revocación y cancelación. Requiere APP_AUTH_AUTOVERIFYEMAIL=true;
-  sin ella, crear devuelve 403 EMAIL_NOT_VERIFIED. Preparado para ejecución manual, no se da por ejecutado.
-- `rest-api-mail.http` y `rest-api-whatsapp.http`: manuales, con `{{realRecipient}}` y `{{realPhone}}` de
-  `http-client.private.env.json`, que está ignorado por Git. No se ejecutan con "Run all": el paso de
-  confirmación de WhatsApp debe lanzarse solo después de enviar el mensaje.
-- Desde R12, los cuatro recorridos anteriores necesitan APP_AUTH_AUTOVERIFYEMAIL=true en la configuración
-  de ejecución de la aplicación: sus anfitriones @example.com no tienen buzón y, sin verificar, el primer
-  POST /api/events devuelve 403 con code=EMAIL_NOT_VERIFIED. Equivale a app.auth.auto-verify-email=true:
-  verifica al registrar y omite el correo de verificación. No se configura en la aplicación real, en JUnit
-  ni en su plantilla del IDE; la guarda exige app.public-base-url con host localhost o 127.0.0.1.
-- `rest-api-verify.http` es la excepción: se ejecuta SIN APP_AUTH_AUTOVERIFYEMAIL, con realRecipient y
-  verificationToken del entorno privado. Tras login comprueba /me=emailVerified:false, con un mensaje que
-  detecta el bypass; luego verifica y crea en la misma sesión. Pendiente de ejecución manual con correo real.
+- Los recorridos `rest-api.http`, `rest-api-join.http`, `rest-api-mail.http` y
+  `rest-api-whatsapp.http` usan anfitriones ya activados en desarrollo. Configura sus credenciales
+  en el entorno privado de IntelliJ. El recorrido de correo envía un mensaje real en su paso de envío.
+- `rest-api-verify.http` comprueba registro 202, login 401 de una cuenta pendiente, activación con
+  contraseña y primer login válido. Requiere un buzón controlado y SMTP real autorizado.
 - `rest-api-poll-notice.http`: manual con SMTP real, una cuenta anfitriona verificada y valores
   `realRecipient` y `pollNoticePassword` del entorno privado. Comprueba un aviso en el buzón,
   anticipado o al vencer el plazo según el enlace público. Preparado, pendiente de ejecución manual.
@@ -429,71 +419,16 @@ tras iniciar sesión para llegar al seguimiento.
 - Cambiar candidatas no prorroga el plazo. El anfitrión puede fijar un nuevo plazo obligatorio también
   en PUBLISHED cuando se trata de una consulta, sin depender de un inicio definitivo inexistente.
 
-### R12 — Verificación de correo y recuperación de contraseña (cerrada)
+### R12 — Verificación de correo y recuperación de contraseña
 
-Cerrada en tres commits: sesión manual, verificación con puerta de creación y recuperación de contraseña.
-Decisiones implementadas:
+R12 introdujo sesión de servidor, verificación previa a crear eventos y recuperación por correo.
+El bloque 8.2 sustituye el registro con contraseña y el bypass local de R12 por activación previa al login.
+Las reglas operativas y de persistencia vigentes están en el [modelo de usuario](modelo-usuario.md).
+Se conservan los fragmentos de URL, las cuotas de autenticación separadas, el ejecutor acotado y
+la puerta de creación consultada desde MongoDB. El login rota y registra la sesión sin renovar XSRF-TOKEN.
+La recuperación expira las sesiones antes de limpiar los tokens y coordina el cambio de credenciales
+con el login mediante un conjunto fijo de bloqueos en la instancia.
 
-- **Puerta:** sin correo verificado no se puede crear un evento (`POST /api/events`). Sí se puede registrar,
-  iniciar sesión, listar y consultar. La comprobación lee `emailVerified` de la base de datos en cada
-  creación, no de la sesión, para que tras verificar el anfitrión pueda crear en la misma sesión. Rechazo:
-  403 con `code=EMAIL_NOT_VERIFIED`.
-- **Tokens:** 32 bytes de `SecureRandom` en base64url. Se guarda solo su hash SHA-256 en una colección
-  `auth_tokens`, con índice único del hash y un único token activo por (usuario, propósito). Propósitos
-  `EMAIL_VERIFICATION` y `PASSWORD_RESET`. TTL de Mongo sobre `expiresAt` más validación de la caducidad en
-  código, porque Mongo borra con retraso. Consumo atómico de un solo uso. Caducidad configurable: 24 h la
-  verificación, 1 h el restablecimiento.
-- **Correo de verificación (commit 2):** crear la cuenta es síncrono y mantiene 201/409/422. Todo el flujo
-  de correo (buscar, reservar, emitir y enviar) va en el ejecutor, con respuesta inalterada ante fallo o
-  saturación, sin reintento. app.auth.mail-executor.core-size=2, max-size=4 y queue-capacity=100; saturación
-  a WARN, clase y correlación, nunca dirección ni mensaje original. Tests con ejecutor síncrono y transporte falso.
-- **Límites propios:** authEmailSends, authEmailWindowStartedAt y lastAuthEmailAt en users, ausentes como
-  0/null. Reserva con pipeline y Clock, 1 emisión cada 5 minutos y 5 por ventana de 24 h, incluidos los
-  umbrales exactos; cuenta la emisión inicial. app.auth.mail-cooldown=PT5M y app.auth.mail-max-per-day=5.
-  No utiliza ni altera emailSendsInWindow/windowStartedAt de invitaciones.
-- **Enlaces** con el token en el fragmento (`#token=...`), nunca en la query: no llega al servidor, a los logs
-  de acceso ni al `Referer`. El texto fijo, sin datos escritos por el usuario, se ofrece en HTML y texto
-  plano. Ambos formatos muestran la vigencia configurada.
-- **Olvidé mi contraseña:** responde siempre 202 con el mismo cuerpo y cabeceras, exista o no la cuenta. El
-  envío es asíncrono para que el tiempo de respuesta no delate si existe. Límite por dirección de 1 emisión
-  cada 5 minutos y 5 cada 24 horas, aplicado en silencio con la misma respuesta.
-- **Reenviar la verificación:** endpoint autenticado, solo a la dirección de la propia cuenta, con el mismo
-  límite.
-- **Restablecer:** valida la contraseña nueva antes de consumir el token, de modo que una errata no lo gaste.
-  Un restablecimiento correcto marca también el correo como verificado, invalida los demás tokens del usuario
-  y sus sesiones abiertas. No hay inicio de sesión automático.
-  El hash usa el mismo codificador del registro y se calcula tras consumir. Si falla el hash o la escritura,
-  el token queda gastado y se informa 500 saneado; debe pedirse otro. app.auth.reset-ttl=PT1H y
-  app.auth.reset-password-path=/reset-password. La mutación temporal que movió la búsqueda de forgot-password
-  fuera del ejecutor hizo fallar su test controlado (un caso, un fallo); quedó restaurada sin versionarla.
-- **Token inválido, caducado o usado:** un único 400 genérico con `instance` constante.
-- **Escrituras parciales sobre `users`:** ese documento no tiene control de versión y un `save()` pisaría los
-  contadores de cuota de correo.
-- **`GET /api/auth/me`** y `emailVerified` en las respuestas de registro y login, para que el frontend sepa
-  quién es el usuario al recargar.
-- **Rutas:** verify-email, forgot-password y reset-password son públicas (POST, con CSRF); resend-verification
-  y me exigen sesión. Se añaden a SecurityConfig una a una, porque /api/auth/** no es público en bloque.
-- **Bypass local:** `app.auth.auto-verify-email`, falso por defecto, verifica la cuenta al registrarla para
-  que los recorridos `.http` sigan funcionando con direcciones `@example.com`, sin correo de verificación.
-  Su variable es APP_AUTH_AUTOVERIFYEMAIL. La aplicación se niega a arrancar si está activo y
-  `app.public-base-url` no apunta a localhost o 127.0.0.1; el rechazo nombra propiedad y host sin credenciales.
-  El WARN nombra propiedad y variable e indica que no es para producción. Un nombre mal escrito no avisa:
-  no activa nada. Tests de binding con TestPropertyValues.Type.SYSTEM_ENVIRONMENT y guardas de arranque.
-  Los tests fijan el bypass con propiedades explícitas o @AuthBypassDisabled; la suite se verifica también
-  con APP_AUTH_AUTOVERIFYEMAIL=true en el entorno para comprobar que no los altera.
-  Auditoría del commit 2: la suite original sin esa variable pasa los mismos 810 tests que con ella activa.
-  Se añaden los hosts engañosos localhost.evil.com, localhost@evil.com y 127.0.0.1.evil.com; al retirar
-  temporalmente la guarda fallaron los seis casos de arranque rechazado. La guarda quedó restaurada, sin
-  cambios de producción. Se refuerzan la lectura directa del hash y la sustitución del mismo documento
-  auth_tokens, y la comparación de la cuota de invitaciones antes y después de reenviar y verificar.
-- **Sesión del login manual (commit 1 implementado):** antes, AuthController solo guardaba el contexto en
-  HttpSession; el test con servidor real midió login 200 y el mismo id de la sesión previa. Ahora aplica
-  ChangeSessionIdAuthenticationStrategy y RegisterSessionAuthenticationStrategy compartidas con la cadena.
-  La composición excluye CsrfAuthenticationStrategy: el login no emite ni renueva XSRF-TOKEN. El principal
-  se compara por userId. SessionInvalidationPort marca expiradas todas sus sesiones; el filtro invalida
-  HttpSession al siguiente acceso y escribe 401 ProblemDetail directamente, instance `/api/errors` y
-  no-store exacto, sin redirección ni sendError. HttpSessionEventPublisher limpia y actualiza el registro.
-- Plan en tres commits: sesión del login manual, verificación con la puerta de creación, y recuperación.
 
 ### Producto
 
@@ -602,7 +537,7 @@ devolvían 409 si otro invitado abría su enlace entre la lectura y la escritura
 tokens, y capacidad comprobada dentro del filtro. app.guests.max-batch=100 y app.guests.max-per-event=500;
 el segundo límite también se aplica al alta individual, con 409 y code=CAPACITY_EXCEEDED. No hay altas dentro
 de POST /api/events. Rechazar no modifica el documento ni version, y el orden de alta es el de la petición.
-Sin correo verificado se puede gestionar invitados de un evento existente: R12 solo bloquea crear eventos.
+El acceso de anfitrión exige una cuenta activa. El alta de invitados conserva la comprobación de propiedad del evento.
 
 El endpoint usa @RequestBody normal: cuerpo ausente/ilegible → 400 del framework antes de comprobar propiedad;
 con JSON válido, propiedad → 404, estado → 409, lista vacía/null o excesiva → 422, todos los errores de elemento
@@ -637,10 +572,10 @@ invalidar A no afecta a B e invalidar B sí lo rechaza. Logout y expiración eli
 token de la ruta y no una cookie que el navegador envíe solo. La cookie `XSRF-TOKEN` se emite en el primer
 `GET` y se compara el valor crudo con la cabecera. Un rechazo CSRF es 403.
 
-**Rutas públicas:** `/api/invitations/**`, `POST /api/auth/register`, `POST /api/auth/login`,
-`POST /api/auth/verify-email`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password` y
-`/actuator/health`. Swagger y OpenAPI también lo son (D-SWAGGER-PUBLIC). El matcher real de Actuator permite
-`/actuator/**`, no solo health: cualquier otro endpoint que se exponga bajo esa ruta tampoco exigirá sesión.
+**Rutas públicas:** `/api/invitations/**`, `GET /actuator/health` y los POST de registro, login,
+activación, reenvío de verificación y recuperación. Actuator solo expone salud y oculta sus detalles
+y componentes. El OpenAPI generado y Swagger UI están habilitados únicamente con el perfil
+`local`. El contrato versionado sigue en `docs/openapi.json`.
 El resto de los controladores exige sesión. `POST /api/auth/logout` lo atiende un filtro antes
 de la autorización y responde 204 con CSRF válido incluso sin sesión previa.
 Las escrituras públicas siguen sujetas a CSRF salvo `/api/invitations/**`.
@@ -730,8 +665,6 @@ puede disparar `MESSAGE_TOO_LONG` para todo el evento.
 | D-RATE-LIMIT | Rutas públicas de invitación sin límite | La entropía del token impide adivinarlo, no el tráfico repetido sobre un enlace conocido |
 | D-PUBLIC-JOIN-ABUSE | Alta pública sin límite por IP | Se pueden gastar las 25 plazas desde fuera de un navegador; la cookie no lo impide. Bloqueador junto a D-RATE-LIMIT |
 | D-REFERRER | Política de `Referer` del frontend | La página del invitado lleva el token en la URL: debe servirse con `Referrer-Policy: no-referrer` |
-| D-SWAGGER-PUBLIC | OpenAPI y Swagger UI sin autenticación | Decidir si protegerlos antes de producción |
-| D-ACTUATOR-EXPOSURE | El matcher `/actuator/**` es público entero y `management.endpoint.health.show-details=always`; la decisión de R5 era que solo `/actuator/health` fuera público | Hoy solo health está expuesto por HTTP: el riesgo de abrir otro endpoint aún no es explotable, pero habilitarlo lo dejaría abierto sin aviso. El detalle de health (nombre de la base de datos, estado del disco) ya lo puede ver cualquiera |
 | D-SECURE-COOKIE | `JSESSIONID` sin `Secure` en desarrollo | Verificar que Boot lo activa detrás de HTTPS |
 | D-WHATSAPP-TRUST | `SENT` por WhatsApp es declarativo | Límite aceptado; mostrarlo en el frontend |
 | D-EMAIL-NOT-SENT | La cita al responder no se envía | Sin rebanada aprobada; el correo de la respuesta no se usa |
@@ -739,11 +672,9 @@ puede disparar `MESSAGE_TOO_LONG` para todo el evento.
 | D-LIST-SCALE | El listado calcula contadores en memoria, sin paginar | Una sola consulta de respuestas evita N+1 pero no limita el volumen |
 | D-FINISHED | Ningún mecanismo lleva un evento a `FINISHED` | La regla "no responder tras el fin del evento" cubre el hueco |
 | D-DELETE-DRAFT | No se puede eliminar un borrador | Tampoco cancelarlo |
-| D-DUP-KEY | `users` detecta el email duplicado por el texto del error de Mongo | Frágil si hay más índices únicos |
 | D-5 | Tests de integración contra Atlas | Necesitan red y son más lentos; aceptable con un solo desarrollador. Los tests no pueden ejecutarse en paralelo: comparten gtog_test y se borran los datos entre sí. Los tests no se ejecutan en paralelo contra gtog_test, ni desde Codex ni desde el IDE a la vez. Mejora pendiente: una base distinta por ejecución. |
 | expectedVersion | El parámetro expectedVersion de addGuest se conserva por compatibilidad con los tests, pero el adaptador no lo utiliza: delega en addGuests | Retirar la firma obsoleta cuando se autorice; no vuelve a introducirse como condición de escritura |
 | D-6 | Sin herramienta de migraciones | Sin cambio de esquema versionado hasta que haya datos reales |
-| D-UNVERIFIED-SQUATTING | (R12) Registrarse con el correo de otra persona deja esa dirección ocupada | Purga de cuentas sin verificar |
 
 **Saldadas:** D-1 y D-2 (seguridad y `hostId`, R5), D-3 (índice de `guests.token`, R6), D-4 (indicador de
 salud de Mongo), D-7 (opciones en eventos publicados, R8), D-CONFIRMED-LINK (R8) y D-ERROR-FORMAT.
@@ -777,8 +708,9 @@ salud de Mongo), D-7 (opciones en eventos publicados, R8), D-CONFIRMED-LINK (R8)
 - **Edición y borrado de invitados:** dos pestañas sobre la misma ficha son de última escritura. Una respuesta
   que llega entre la comprobación y la retirada se borra después del invitado, aunque no se hubiera confirmado.
   Si el invitado desaparece antes de retirarlo, devuelve 404 y no se limpia su respuesta.
-- **Enumeración en registro:** el registro revela si un correo ya existe (409); forgot-password no lo revela.
-  Es aceptado y se compensa con el límite por IP, D-REGISTER-RATE-LIMIT, aún pendiente y bloqueador.
+- **Registro pendiente:** conserva el primer nombre inscrito para ese correo. El titular puede activar
+  la cuenta usando el enlace que recibe, aunque otra persona la haya inscrito. El registro y el reenvío
+  responden uniformemente y no revelan si el correo existe.
 - **Cola de recuperación:** forgot-password no puede limitarse por dirección para correos inexistentes,
   porque no hay documento donde guardar el contador. Un anónimo puede llenar la cola del ejecutor con
   direcciones inventadas y hacer que se pierdan correos legítimos. Se mitiga con el límite por IP
@@ -792,19 +724,69 @@ salud de Mongo), D-7 (opciones en eventos publicados, R8), D-CONFIRMED-LINK (R8)
 
 ## 7. Bloqueadores de despliegue público
 
-- D-REGISTER-RATE-LIMIT y D-RATE-LIMIT: límites de peticiones.
-- D-PUBLIC-JOIN-ABUSE: impedir que un cliente sin navegador agote las plazas públicas por IP.
-- La cookie de alta por enlace debe ir con Secure y con la política SameSite adecuada al despliegue
-  (frontend y API en el mismo sitio o no). Desarrollo: deduce Secure de app.public-base-url y SameSite=Lax;
-  comprobar y configurar ambos antes de desplegar.
-- D-BOUNCES: procesar rebotes y quejas.
-- D-SWAGGER-PUBLIC y D-SECURE-COOKIE.
-- D-ACTUATOR-EXPOSURE: arreglo previsto, restringir el matcher público a `/actuator/health` y
-  `/actuator/health/**`, y configurar `management.endpoint.health.show-details=when-authorized`.
-- D-REFERRER del frontend.
-- Dominio y remitente de Mailjet validados, con SPF, DKIM y DMARC en `PASS`, comprobados con un envío real.
+### Bloque 8.2 · Aprobado y cerrado
+
+- Revocación de sesiones tras cambiar credenciales, incluso ante fallo de limpieza de tokens. Se coordina
+  con el login para rechazar autenticaciones basadas en el hash anterior.
+- Registro y reenvío uniformes. La cuenta pendiente se activa en una escritura al establecer la contraseña
+  definitiva con el token del correo. Cuentas verificadas existentes preservadas. Bypass local retirado.
+- Validación del máximo BCrypt de 72 bytes UTF-8 antes de usar tokens de activación o recuperación.
+- Actuator público limitado a salud sin detalle. Swagger UI y OpenAPI generado desactivados por defecto
+  y habilitados con el perfil `local`. Contrato versionado disponible.
+- `mvn clean verify` completado contra `gtog_test` con 1.312 pruebas, cero fallos, errores u omisiones,
+  y transporte de correo simulado. Pasaron las comprobaciones estáticas de arquitectura, OpenAPI
+  y `git diff --check`. El usuario confirmó el resultado satisfactorio de las pruebas funcionales
+  con `gtog_app` actualizado y aprobó definitivamente las correcciones.
+
+Recorrido manual de referencia para futuras regresiones: registrar desde un navegador sin sesión, activar desde
+otro navegador con el enlace del correo y entrar con la nueva contraseña. Probar un 422 de longitud
+UTF-8 sin perder el enlace, un reenvío y la recuperación desde dos sesiones. Comprobar la disponibilidad
+de Swagger con y sin `local` y la respuesta pública de salud. La parte de correo real se ejecuta en
+desarrollo, con un buzón controlado y autorización para el envío.
+
+### Bloque 8.3 · Requisitos previos a publicar
+
+Pendiente de inicio. Estos requisitos siguen bloqueando la primera publicación.
+
+- Limitar por ruta e IP las peticiones de autenticación y operaciones públicas, incluida recuperación.
+  Proteger específicamente el alta pública de invitados frente al agotamiento de plazas.
+- Limitar el tamaño de las peticiones HTTP y proteger el acceso directo al backend para que las peticiones
+  pasen por los límites de infraestructura.
+- Verificar HTTPS, cookies `Secure` y `SameSite`, origen CORS y recorrido CSRF con la topología real.
+- Servir `Referrer-Policy: no-referrer` para los enlaces con credenciales y excluir o enmascarar tokens en
+  logs y trazas de aplicación, proxy y alojamiento.
+- Configurar URL pública, MongoDB, SMTP y secretos mediante el entorno. Verificar que la base elegida
+  admite las transacciones utilizadas y que el usuario de la aplicación puede crear los índices.
+- Validar el remitente y comprobar SPF, DKIM y DMARC en `PASS` con un envío controlado. Gestionar rebotes
+  y quejas en Mailjet y comprobar que el proveedor no reescribe los enlaces con tokens.
+- Mantener una única instancia del backend mientras la coordinación y la revocación de sesiones se
+  mantengan en memoria.
+
+### Mejoras evolutivas
+
+- Paginar el listado y optimizar las consultas de eventos cuando el volumen lo justifique.
+- Acotar las tareas periódicas y el procesamiento de avisos de acuerdo con su volumen medido.
+- Alinear OpenAPI generado y versionado.
+- Valorar el rechazo de la contraseña actual en recuperación, conservando el token ante ese rechazo.
 
 ## 8. Notas para el frontend
+
+**Contrato de 8.2 adoptado en `gtog_app`.** Las fuentes son [OpenAPI](openapi.json),
+[definición funcional](definicion-funcional.md), [UC-1](casos-de-uso.md#uc-1--alta-del-anfitrión),
+[modelo de usuario](modelo-usuario.md) y [correos transaccionales](correos-transaccionales.md).
+
+- En registro, pedir nombre y correo, tratar el 202 vacío como solicitud recibida y mostrar instrucciones
+  para revisar el buzón. Quitar el inicio de sesión automático y el tratamiento del 409 de correo duplicado.
+- Abrir `/verify-email#token=…`, pedir y confirmar la nueva contraseña, capturar la zona IANA del
+  navegador y enviar `{token,newPassword,timeZone}` solo al confirmar el formulario. Ante 422 conservar
+  el token y mostrar el error de campo. Ante 400 ofrecer reenvío. Tras 200 llevar al login.
+- Ofrecer reenvío por correo desde una vista pública y tratar 204 como mensaje uniforme. Mantener el
+  bootstrap CSRF en las pantallas públicas de cuenta.
+- Aplicar validación de contraseña en activación y recuperación. Mínimo 8 con `password.length`
+  y máximo 72 con `new TextEncoder().encode(password).length`. Mantener el error del servidor
+  como autoridad. En un 401 de una sesión anterior, limpiar el estado de sesión local.
+
+
 
 - **Mejora futura, no bloqueante para el MVP.** Tras iniciar sesión, recuperar el destino original
   al que se intentó acceder sin sesión en una ruta protegida. Hoy el inicio de sesión lleva a

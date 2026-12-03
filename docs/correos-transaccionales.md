@@ -7,7 +7,7 @@ Las pruebas manuales con envíos reales fueron satisfactorias.
 
 | Flujo | Asunto | Contenido y acción |
 |---|---|---|
-| Registro y reenvío de verificación | Verifica tu correo en GTog | Motivo, vigencia e indicación de ignorarlo si no se solicitó. «Verificar mi correo» abre `/verify-email#token=…`. Ambos flujos usan el mismo compositor. |
+| Registro y reenvío de verificación | Verifica tu correo en GTog | Motivo, vigencia e indicación de ignorarlo si no se solicitó. «Establecer mi contraseña» abre `/verify-email#token=…` para activar la cuenta. Ambos flujos usan el mismo compositor. |
 | Recuperación | Restablece tu contraseña en GTog | Motivo, vigencia e indicación de ignorarlo si no se solicitó. «Restablecer mi contraseña» abre `/reset-password#token=…`. |
 | Invitación presencial con fecha definida | Título del evento | Anfitrión, invitado, descripción si existe, fechas y horas informadas, zona, lugar, dirección y plazo si existe. «Ver invitación» abre `/r/{token}`. |
 | Invitación en línea con fecha definida | Título del evento | Mismo compositor. Muestra la plataforma en lugar de la ubicación. |
@@ -57,14 +57,13 @@ la inspección en disco, sustituye la referencia CID por el PNG local contiguo. 
 1. Prepara un backend de desarrollo con credenciales SMTP de Mailjet y `MAIL_FROM` verificado.
    Fija `PUBLIC_BASE_URL` a la URL de Angular accesible desde el dispositivo que abrirá el correo.
    Mantén direcciones y tokens de prueba en el entorno privado del cliente HTTP.
-2. **Cuenta.** Arranca sin `APP_AUTH_AUTOVERIFYEMAIL`. Ejecuta `rest-api-verify.http` por pasos
-   con una cuenta nueva. Antes de verificar puedes solicitar un reenvío tras el intervalo
-   de autenticación. Para recuperación, llama a `POST /api/auth/forgot-password` con la cuenta de
-   prueba y su CSRF y abre el enlace recibido.
-3. **Invitaciones.** Crea y publica cada variante con un anfitrión verificado, añade un invitado con
-   un buzón controlado y envíale la invitación. `rest-api-mail.http` automatiza el recorrido básico
-   con el bypass local, que solo admite un frontend en localhost o 127.0.0.1. Para usar otro host,
-   emplea una cuenta ya verificada y el flujo normal. Repite el envío respetando la cuota y el intervalo.
+2. **Cuenta.** Ejecuta `rest-api-verify.http` por pasos con un buzón controlado. El login debe
+   devolver 401 hasta que el titular establezca la contraseña. Comprueba el reenvío tras el intervalo
+   de cuota, la activación y el login posterior. Prueba la recuperación desde esa cuenta activa y
+   comprueba que la sesión anterior se revoca al cambiar de contraseña.
+3. **Invitaciones.** Crea y publica cada variante con un anfitrión activado, añade un invitado con
+   un buzón controlado y envíale la invitación. `rest-api-mail.http` describe el recorrido manual.
+   Comprueba la cuota y el intervalo de envío.
 4. **Aviso de consulta.** Usa `rest-api-poll-notice.http` con una cuenta verificada, primero sin enlace
    público y con todos los votos, y en otro evento con enlace activo dejando vencer el plazo.
    Comprueba que cada ronda genera un aviso al anfitrión. Con sesión, el enlace lleva al seguimiento.

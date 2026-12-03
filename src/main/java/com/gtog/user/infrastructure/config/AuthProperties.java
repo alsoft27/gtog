@@ -5,7 +5,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("app.auth")
 public class AuthProperties {
-	private boolean autoVerifyEmail;
 	private Duration verificationTtl = Duration.ofHours(24);
 	private Duration resetTtl = Duration.ofHours(1);
 	private Duration mailCooldown = Duration.ofMinutes(5);
@@ -13,8 +12,6 @@ public class AuthProperties {
 	private String verifyEmailPath = "/verify-email";
 	private String resetPasswordPath = "/reset-password";
 	private final MailExecutor mailExecutor = new MailExecutor();
-	public boolean isAutoVerifyEmail() { return autoVerifyEmail; }
-	public void setAutoVerifyEmail(boolean value) { autoVerifyEmail = value; }
 	public Duration getVerificationTtl() { return verificationTtl; }
 	public void setVerificationTtl(Duration value) { verificationTtl = value; }
 	public Duration getResetTtl() { return resetTtl; }

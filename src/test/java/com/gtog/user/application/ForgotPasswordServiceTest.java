@@ -34,14 +34,14 @@ class ForgotPasswordServiceTest {
 		var jobs = new ArrayList<Runnable>();
 		service(jobs::add).request("  Private@Example.com  ");
 		verifyNoInteractions(users, quota, tokens, generator, sender); assertThat(jobs).hasSize(1);
-		when(users.findByEmail("private@example.com")).thenReturn(Optional.of(User.reconstitute("user", "Private Name", "private@example.com", Password.fromHash("hash"), "UTC")));
+		when(users.findByEmail("private@example.com")).thenReturn(Optional.of(User.reconstitute("user", "Private Name", "private@example.com", Password.fromHash("hash"), "UTC", 0, null, true, 0, null, null)));
 		when(quota.reserveReset(eq("user"), eq(NOW), any())).thenReturn(true);
 		when(generator.generate()).thenReturn("A".repeat(43)); when(sender.send(any())).thenReturn(true);
 		jobs.getFirst().run();
 		var order = inOrder(users, quota, generator, tokens, sender);
 		order.verify(users).findByEmail("private@example.com"); order.verify(quota).reserveReset(eq("user"), eq(NOW), any());
 		order.verify(generator).generate();
-		order.verify(tokens).replace(new AuthToken("user", AuthTokenPurpose.PASSWORD_RESET, AuthToken.hash("A".repeat(43)), NOW.plus(Duration.ofMinutes(37))));
+		order.verify(tokens).replace(new AuthToken("user", AuthTokenPurpose.PASSWORD_RESET, AuthToken.hash("A".repeat(43)), NOW.plus(Duration.ofMinutes(37)), NOW));
 		order.verify(sender).send(argThat(email -> email.body().contains("/reset-password#token=" + "A".repeat(43)) && email.body().contains("37 minutos") && email.body().contains("Si no lo has pedido, ignóralo.")
 				&& !email.body().contains("Private Name") && !email.body().contains("private@example.com")));
 	}
@@ -53,6 +53,11 @@ class ForgotPasswordServiceTest {
 	@Test void anUnknownAccountDoesNotReserveOrEmit() {
 		when(users.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
 		service(Runnable::run).request("unknown@example.com"); verifyNoInteractions(quota, tokens, generator, sender);
+	}
+	@Test void aPendingAccountDoesNotReserveOrEmit() {
+		when(users.findByEmail("pending@example.com")).thenReturn(Optional.of(User.pendingRegistration("Name", "pending@example.com")));
+		service(Runnable::run).request("pending@example.com");
+		verifyNoInteractions(quota, tokens, generator, sender);
 	}
 	@Test void saturationWarnsWithoutTheEmailOrOriginalMessage(CapturedOutput output) {
 		service(task -> { throw new RejectedExecutionException("private@example.com"); }).request("private@example.com");
