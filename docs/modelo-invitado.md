@@ -46,6 +46,31 @@ historial de envío, salvo emailSendCount/lastEmailSentAt, que se reinician si c
 El agregado `Event` expone `addGuest`, `updateGuest`, `removeGuest`, `getGuest` y una lista inmodificable mediante
 `getGuests`. Solo permite mutaciones en `DRAFT` y `PUBLISHED`; se puede consultar en cualquier estado.
 
+## Identidad de participación (8.4.1)
+
+`Guest` conserva su id, token, origen y estado de invitación. El campo `email` sigue siendo el contacto
+operativo de la invitación. Un vínculo opcional `GuestAccountLink` reúne `userId` y `identityEmail`, el
+correo normalizado de la cuenta. Editar o descartar el contacto conserva el vínculo. Las coincidencias
+con el contacto o con el correo histórico de `GuestResponse` no acreditan identidad.
+
+`GuestIdentityPolicy` resuelve la identidad para una futura escritura a partir de una sesión validada,
+un enlace personal del evento o el enlace público vigente. La sesión aporta la cuenta y su nombre. Sin
+sesión, el correo permite encontrar la participación vinculada y prevalece sobre el enlace personal o la
+cookie. Una cuenta activa exige su sesión incluso si se omite el correo y se presenta el enlace individual.
+Conocer el correo de una cuenta pendiente permite seleccionar su participación desde otro dispositivo.
+En un enlace individual duplicado, seleccionar la participación del correo conserva intacto el otro invitado.
+
+Para vincular un invitado que aún carece de cuenta se exige su enlace individual. Una cookie válida
+del mismo evento permite retomar la participación anónima cuando se mantiene sin correo. Añadir un correo
+desde esa cookie solo puede seleccionar un vínculo preexistente o proponer un alta distinta mediante el
+enlace público. Una sesión ajena tampoco puede reclamar un invitado vinculado. Para registrar una
+participación propia en ese caso se exige acceso público válido y se aplican las restricciones de alta.
+
+La resolución no escribe. El puerto `ParticipantAccountLookupPort` consulta id, correo, nombre y estado
+vigente de la cuenta a través de un adaptador en `user`. Las operaciones HTTP existentes conservan en
+8.4.1 su comportamiento y sus datos. Aplicar esta política junto con plazos, revisiones y cupo corresponde
+a 8.4.2. En esa etapa se debe proteger con CSRF cualquier escritura de invitación que use la sesión.
+
 ## Reglas y errores
 
 | Regla | Excepción | HTTP |
@@ -155,6 +180,25 @@ y mantiene el conflicto genérico anterior de una carrera tardía. GuestService 
 cinco puertos por los tests existentes, sin añadir constructores alternativos. Son las únicas entradas de
 compatibilidad; no duplican normalización ni escritura. No hay reintentos silenciosos ni save(event)
 alternativo. Un save antiguo del documento completo sigue fallando con 409 por bloqueo optimista.
+
+### Escritura del vínculo
+
+`GuestDocument` guarda los campos opcionales `userId` e `identityEmail` en `events.guests[]`.
+Un documento histórico sin ambos campos se lee como invitado sin vínculo. No se rellenan a partir
+de contactos anteriores. El mapper conserva el vínculo en los guardados completos de eventos.
+
+`EventGuestRepositoryPort.bindGuestAccount` recibe un vínculo previamente autorizado. La actualización
+posicional requiere `PUBLISHED`, el token del invitado en el evento y ambos campos de vínculo vacíos.
+En el mismo filtro comprueba que ningún invitado del array tenga ya ese usuario o ese correo de identidad.
+Escribe ambos campos e incrementa `version` en la misma operación. Así, dos escritores que compitan por
+el mismo invitado, usuario o correo tendrán como máximo un ganador, y un guardado con una versión anterior
+del evento no podrá borrar el vínculo. Un reintento sin coincidencia devuelve `false` y permite releer
+el estado sin repetir la escritura. La vinculación deja intactos respuestas, historial de envío y comentarios.
+
+Se conservan los índices únicos existentes. El índice de correo de `users` protege la identidad de cuenta
+y el de `responses(eventId, guestToken)` protege la respuesta vigente. La unicidad de la participación
+dentro del evento la impone el filtro de la escritura, porque un índice multiclave no impide valores iguales
+en varios elementos del mismo documento.
 
 ## Alta en lote
 

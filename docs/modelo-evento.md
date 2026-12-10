@@ -483,6 +483,13 @@ seguro en esas operaciones; el cliente recarga y reintenta.
 El índice impone unicidad entre eventos; la regla de dominio y la escritura condicionada evitan duplicados
 dentro del mismo `guests[]`. Ver `docs/modelo-invitado.md`.
 
+En 8.4.1 cada invitado embebido puede tener `userId` e `identityEmail`. Se escriben juntos mediante una
+actualización posicional que comprueba la ausencia del vínculo en el invitado y la ausencia del usuario
+y del correo de identidad en el resto del array. La escritura incrementa `version` para proteger el vínculo
+frente a guardados obsoletos. Los documentos históricos siguen siendo válidos sin esos campos.
+La operación conjunta de alta y respuesta se integra en 8.4.2. Ver el
+[modelo de identidad del invitado](modelo-invitado.md#identidad-de-participación-841).
+
 ---
 
 ## Puertos y casos de uso

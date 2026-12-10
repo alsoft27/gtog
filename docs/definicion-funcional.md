@@ -12,6 +12,12 @@ El bloque 8.2 de seguridad de autenticación está aprobado y cerrado tras la va
 el frontend Angular actualizado en `gtog_app`. Los requisitos de publicación siguen pendientes en el
 [bloque 8.3 del plan](plan-iteracion-1.md#bloque-83--requisitos-previos-a-publicar).
 
+**Evolución aprobada para la primera publicación.** El
+[bloque 8.4](plan-iteracion-1.md#bloque-84--experiencia-del-invitado-y-participación-vinculada-a-cuentas)
+mantiene la participación sin cuenta cuando se omite el correo y añade la posibilidad de vincularla
+a una cuenta GTog. La etapa 8.4.1 prepara el modelo. Los flujos y el contrato HTTP descritos aquí
+siguen vigentes hasta que se integren las etapas siguientes.
+
 ---
 
 ## 1. Qué es gtog

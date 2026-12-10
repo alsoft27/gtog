@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 import com.gtog.event.domain.model.DuplicateGuestTokenException;
 import com.gtog.event.domain.model.EventConcurrentModificationException;
 import com.gtog.event.domain.model.Guest;
+import com.gtog.event.domain.model.GuestAccountLink;
 import com.gtog.event.domain.model.Event;
 import com.gtog.event.domain.model.EventNotFoundException;
 import com.gtog.event.domain.model.GuestNotFoundException;
@@ -45,6 +46,23 @@ public class EventGuestRepositoryAdapter implements EventGuestRepositoryPort {
 	}
 
 	@Override
+	public boolean bindGuestAccount(String eventId, String individualToken, GuestAccountLink link) {
+		if (individualToken == null || individualToken.isBlank()) { return false; }
+		var unlinked = Criteria.where("token").is(individualToken).and("userId").isNull().and("identityEmail").isNull();
+		var alreadyParticipating = new Criteria().orOperator(Criteria.where("userId").is(link.userId()),
+				Criteria.where("identityEmail").is(link.identityEmail()));
+		var query = Query.query(Criteria.where("id").is(eventId).and("status").is("PUBLISHED")
+				.andOperator(Criteria.where("guests").elemMatch(unlinked),
+						Criteria.where("guests").not().elemMatch(alreadyParticipating)));
+		var update = new Update().set("guests.$[guest].userId", link.userId())
+				.set("guests.$[guest].identityEmail", link.identityEmail())
+				.filterArray(Criteria.where("guest.token").is(individualToken)
+						.and("guest.userId").isNull().and("guest.identityEmail").isNull())
+				.inc("version", 1);
+		return mongoTemplate.updateFirst(query, update, EventDocument.class).getModifiedCount() == 1;
+	}
+
+	@Override
 	public Optional<Event> markGuestOpened(String eventId, String token, Instant now) {
 		Query query = Query.query(Criteria.where("id").is(eventId).and("status").is("PUBLISHED")
 				.and("guests").elemMatch(Criteria.where("token").is(token)
@@ -66,6 +84,9 @@ public class EventGuestRepositoryAdapter implements EventGuestRepositoryPort {
 	}
 
 	private void addGuests(String eventId, String hostId, List<Guest> guests, boolean individual) {
+		if (guests.stream().anyMatch(guest -> guest.getAccountLink() != null)) {
+			throw new IllegalArgumentException("The legacy guest addition only accepts unlinked guests");
+		}
 		Query query = editableEvent(eventId, hostId);
 		var emails = guests.stream().map(Guest::getEmail).filter(java.util.Objects::nonNull).toList();
 		var phones = guests.stream().map(Guest::getPhoneE164).filter(java.util.Objects::nonNull).toList();

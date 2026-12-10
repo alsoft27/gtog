@@ -27,6 +27,16 @@ Para activar o recuperar una cuenta, `Password.validateRaw` exige el mínimo de 
 en el mismo BCrypt de Spring Security que comprueba las credenciales en login. Los hashes de cuentas
 verificadas existentes se leen sin revalidar la contraseña que los originó.
 
+## Participación vinculada (8.4.1)
+
+Las referencias a participaciones viven en los invitados embebidos del evento. `User` conserva su
+identificador, su correo normalizado con índice único y el estado de activación. El adaptador de
+`ParticipantAccountLookupPort` proyecta estos datos y el nombre a partir del correo normalizado.
+La consulta no crea ni modifica cuentas, no devuelve credenciales y no envía correo.
+
+La creación de pendientes al responder, los recordatorios y el nombre editable en la activación
+corresponden a 8.4.2. El contrato de registro y activación de 8.2 sigue vigente durante 8.4.1.
+
 ## API HTTP
 
 Todas las escrituras de cuenta requieren cookie `XSRF-TOKEN` y cabecera `X-XSRF-TOKEN`.

@@ -81,8 +81,24 @@ public class Event {
 		if (!existing.getId().equals(replacement.getId()) || !existing.getToken().equals(replacement.getToken())) {
 			throw new IllegalArgumentException("Guest identity and token cannot be changed");
 		}
+		if (!java.util.Objects.equals(existing.getAccountLink(), replacement.getAccountLink())) {
+			throw new GuestIdentityConflictException(GuestIdentityConflictException.Reason.ALREADY_LINKED);
+		}
 		validateGuestUniqueness(replacement, guestId);
-		guests = guests.stream().map(guest -> guest.getId().equals(guestId) ? replacement : guest).toList();
+		return replaceGuest(replacement);
+	}
+
+	public Guest bindGuestAccount(String individualToken, GuestAccountLink link) {
+		if (status != EventStatus.PUBLISHED) { throw new EventGuestsNotEditableException(); }
+		Guest guest = guests.stream().filter(value -> value.getToken().equals(individualToken)).findFirst()
+				.orElseThrow(InvitationNotFoundException::new);
+		Guest linked = guest.withAccountLink(link);
+		validateGuestAccountUniqueness(link, guest.getId());
+		return linked == guest ? guest : replaceGuest(linked);
+	}
+
+	private Guest replaceGuest(Guest replacement) {
+		guests = guests.stream().map(guest -> guest.getId().equals(replacement.getId()) ? replacement : guest).toList();
 		return replacement;
 	}
 
@@ -130,6 +146,7 @@ public class Event {
 	}
 
 	private void validateGuestUniqueness(Guest candidate, String excludedGuestId) {
+		validateGuestAccountUniqueness(candidate.getAccountLink(), excludedGuestId);
 		if (publicInvitation.token() != null && publicInvitation.token().equals(candidate.getToken())) { throw new DuplicateGuestTokenException(); }
 		for (Guest existing : guests) {
 			if (existing.getId().equals(excludedGuestId)) {
@@ -144,6 +161,13 @@ public class Event {
 			if (candidate.samePhone(existing)) {
 				throw new DuplicateGuestPhoneException();
 			}
+		}
+	}
+
+	private void validateGuestAccountUniqueness(GuestAccountLink link, String excludedGuestId) {
+		if (link != null && guests.stream().filter(guest -> !guest.getId().equals(excludedGuestId))
+				.anyMatch(guest -> link.conflictsWith(guest.getAccountLink()))) {
+			throw new GuestIdentityConflictException(GuestIdentityConflictException.Reason.ALREADY_PARTICIPATING);
 		}
 	}
 

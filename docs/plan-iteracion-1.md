@@ -150,6 +150,49 @@ Estas comprobaciones son manuales; los tests automáticos no confirman por sí s
 
 ## 2. Lo que queda
 
+### Bloque 8.4 · Experiencia del invitado y participación vinculada a cuentas
+
+Diseño aprobado para la primera publicación. El correo sigue siendo opcional. Con correo, la participación
+puede quedar vinculada a una cuenta pendiente o activa. Los requisitos de despliegue de 8.3 siguen vigentes.
+
+| Etapa | Alcance |
+|---|---|
+| 8.4.1 | Aprobada y cerrada. Modelo de identidad en `Guest`, políticas de resolución y vinculación, persistencia y pruebas. |
+| 8.4.2 | Alta y respuesta conjunta, cuentas pendientes, correo de activación y recordatorio, activación con nombre editable y protección CSRF de escrituras con sesión. |
+| 8.4.3 | API de participaciones autenticadas, respuesta y muro con sesión. |
+| 8.4.4 y 8.4.5 | Integración en `gtog_app`. |
+| 8.4.6 | Validación integral, sincronización documental y pruebas manuales. |
+
+El usuario aprobó íntegramente la implementación y la verificación de 8.4.1.
+`mvn clean verify` contra `gtog_test` completó 1.329 pruebas, sin fallos,
+errores ni omisiones. Incluye nueve pruebas de dominio y ocho de integración de la etapa.
+`git diff --check` pasó y el contrato HTTP versionado conserva el contenido anterior.
+
+`Guest` sigue embebido en `Event`. El vínculo opcional guarda `userId` y `identityEmail`, separado
+del correo de contacto. Los invitados y las respuestas históricos no se vinculan por coincidencia
+de correos. El campo de correo del contrato público
+de respuestas conserva su comportamiento durante 8.4.1.
+
+El índice único de `users.email` y el de `responses(eventId, guestToken)` se conservan. La unicidad
+de usuario y correo de identidad dentro de un evento se comprueba en el agregado y en la condición
+de la actualización parcial de `events`, que incrementa `version`. Un índice multiclave no impone
+unicidad entre dos elementos del mismo array. La vinculación conserva el id y token del invitado,
+su origen, las cuotas y las publicaciones del muro.
+
+La sesión prevalece sobre la identidad aportada por el cliente. Con una cuenta activa, una escritura
+vinculada exige su propia sesión. El riesgo aceptado de actualizar una participación de una cuenta
+pendiente conociendo su correo y la enumeración indirecta de cuentas activas mantienen vigentes las
+medidas contra abuso de 8.3. Si una participación anónima ya existe, solo su enlace individual válido
+permite vincularla. La cookie de alta y el enlace público no conceden esa autorización.
+
+En 8.4.2 quedan la aplicación de la política en las escrituras HTTP, la protección CSRF de las
+escrituras con sesión, y la consistencia de la operación conjunta antes de encolar cualquier correo.
+La validación de plazos, cupo, estados y versiones de planificación sigue correspondiendo a esos
+casos de uso. Antes de permitir vínculos desde HTTP, la escritura deberá volver a comprobar el estado
+vigente de la cuenta y las rutas de invitación deberán exigir su sesión para modificar la respuesta
+o escribir en el muro de un invitado vinculado a una cuenta activa. La API de participaciones
+autenticadas continúa en 8.4.3.
+
 ### Eventos con fecha por definir — implementación cerrada
 
 Se incorpora sin alterar los eventos existentes. El paso 1 introdujo `EventType`, la configuración

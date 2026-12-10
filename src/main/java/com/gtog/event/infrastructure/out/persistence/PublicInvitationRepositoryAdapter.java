@@ -63,6 +63,9 @@ public class PublicInvitationRepositoryAdapter implements PublicInvitationReposi
 	}
 
 	@Override public PublicJoinWriteResult tryAddGuest(Event snapshot, String joinToken, Guest guest, Instant now) {
+		if (guest.getAccountLink() != null) {
+			throw new IllegalArgumentException("The legacy public join only accepts unlinked guests");
+		}
 		// Los arrays ausentes cuentan como cero; un source ausente es HOST y no consume plazas públicas.
 		Document array = new Document("$ifNull", List.of("$guests", List.of()));
 		Document total = new Document("$size", array);

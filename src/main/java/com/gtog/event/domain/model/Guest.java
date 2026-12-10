@@ -26,6 +26,7 @@ public final class Guest {
 	private final Instant lastEmailSentAt;
 	private final GuestSource source;
 	private final Instant joinedAt;
+	private final GuestAccountLink accountLink;
 
 	private Guest(String id, String name, String email, String phoneE164, String token,
 			InvitationStatus invitationStatus, DeliveryChannel deliveryChannel, Instant sentAt, Instant openedAt) {
@@ -36,12 +37,12 @@ public final class Guest {
 			InvitationStatus invitationStatus, DeliveryChannel deliveryChannel, Instant sentAt, Instant openedAt,
 			int emailSendCount, Instant lastEmailSentAt) {
 		this(id, name, email, phoneE164, token, invitationStatus, deliveryChannel, sentAt, openedAt,
-				emailSendCount, lastEmailSentAt, GuestSource.HOST, null);
+				emailSendCount, lastEmailSentAt, GuestSource.HOST, null, null);
 	}
 
 	private Guest(String id, String name, String email, String phoneE164, String token,
 			InvitationStatus invitationStatus, DeliveryChannel deliveryChannel, Instant sentAt, Instant openedAt,
-			int emailSendCount, Instant lastEmailSentAt, GuestSource source, Instant joinedAt) {
+			int emailSendCount, Instant lastEmailSentAt, GuestSource source, Instant joinedAt, GuestAccountLink accountLink) {
 		this.id = id;
 		this.name = name;
 		this.email = email;
@@ -55,6 +56,7 @@ public final class Guest {
 		this.lastEmailSentAt = lastEmailSentAt;
 		this.source = source == null ? GuestSource.HOST : source;
 		this.joinedAt = this.source == GuestSource.PUBLIC_LINK ? joinedAt : null;
+		this.accountLink = accountLink;
 	}
 
 	public static Guest create(String name, String email, String phone, String token, PhoneNormalizerPort normalizer) {
@@ -73,7 +75,7 @@ public final class Guest {
 				: validatedContact(name, email, phone, normalizer);
 		return new Guest(id, contact.name, contact.email, contact.phoneE164, token, invitationStatus,
 				deliveryChannel, sentAt, openedAt, Objects.equals(this.email, contact.email) ? emailSendCount : 0,
-				Objects.equals(this.email, contact.email) ? lastEmailSentAt : null, source, joinedAt);
+				Objects.equals(this.email, contact.email) ? lastEmailSentAt : null, source, joinedAt, accountLink);
 	}
 
 	public static Guest joinPublicInvitation(String name, String email, String phone, String token,
@@ -81,13 +83,13 @@ public final class Guest {
 		Contact contact = validatedPublicContact(name, email, phone, normalizer);
 		return new Guest(UUID.randomUUID().toString(), contact.name, contact.email, contact.phoneE164,
 				Objects.requireNonNull(token), InvitationStatus.NOT_SENT, null, null, null, 0, null,
-				GuestSource.PUBLIC_LINK, Objects.requireNonNull(now));
+				GuestSource.PUBLIC_LINK, Objects.requireNonNull(now), null);
 	}
 
 	public Guest withoutContact() {
 		if (source != GuestSource.PUBLIC_LINK) { throw new IllegalStateException("Only public guests may discard their contact"); }
 		return new Guest(id, name, null, null, token, invitationStatus, deliveryChannel, sentAt, openedAt,
-				emailSendCount, lastEmailSentAt, source, joinedAt);
+				emailSendCount, lastEmailSentAt, source, joinedAt, accountLink);
 	}
 
 	private static Contact validatedPublicContact(String name, String email, String phone, PhoneNormalizerPort normalizer) {
@@ -164,9 +166,26 @@ public final class Guest {
 	public static Guest reconstitute(String id, String name, String email, String phoneE164, String token,
 			InvitationStatus invitationStatus, DeliveryChannel deliveryChannel, Instant sentAt, Instant openedAt,
 			int emailSendCount, Instant lastEmailSentAt, GuestSource source, Instant joinedAt) {
-		return new Guest(id, name, email, phoneE164, token, invitationStatus, deliveryChannel, sentAt, openedAt,
-				emailSendCount, lastEmailSentAt, source, joinedAt);
+		return reconstitute(id, name, email, phoneE164, token, invitationStatus, deliveryChannel, sentAt, openedAt,
+				emailSendCount, lastEmailSentAt, source, joinedAt, null);
 	}
+
+	public static Guest reconstitute(String id, String name, String email, String phoneE164, String token,
+			InvitationStatus invitationStatus, DeliveryChannel deliveryChannel, Instant sentAt, Instant openedAt,
+			int emailSendCount, Instant lastEmailSentAt, GuestSource source, Instant joinedAt, GuestAccountLink accountLink) {
+		return new Guest(id, name, email, phoneE164, token, invitationStatus, deliveryChannel, sentAt, openedAt,
+				emailSendCount, lastEmailSentAt, source, joinedAt, accountLink);
+	}
+
+	Guest withAccountLink(GuestAccountLink link) {
+		Objects.requireNonNull(link);
+		if (link.equals(accountLink)) { return this; }
+		if (accountLink != null) { throw new GuestIdentityConflictException(GuestIdentityConflictException.Reason.ALREADY_LINKED); }
+		return new Guest(id, name, email, phoneE164, token, invitationStatus, deliveryChannel, sentAt, openedAt,
+				emailSendCount, lastEmailSentAt, source, joinedAt, link);
+	}
+
+	public GuestAccountLink getAccountLink() { return accountLink; }
 	public GuestSource getSource() { return source; }
 	public Instant getJoinedAt() { return joinedAt; }
 	public Instant getLastEmailSentAt() { return lastEmailSentAt; }
