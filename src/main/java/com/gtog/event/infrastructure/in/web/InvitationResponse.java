@@ -57,16 +57,28 @@ public record InvitationResponse(GuestName guest, String title, String descripti
 		return new InvitationResponse(new GuestName(view.guestName()), view.title(), view.description(), view.status(),
 				view.modality(), view.startsAt(), view.endsAt(), view.timeZone(), view.startsAtInstant(), view.endsAtInstant(),
 				venue == null ? null : new VenueDetails(venue.placeName(), venue.address(), venue.latitude(), venue.longitude(), venue.placeId(), venue.directions()),
-				view.responseOptions().stream().map(option -> new Option(option.id(), option.label())).toList(),
+				options(view.responseOptions()),
 				view.allowResponseChange(), view.responseDeadline(), view.cancelledAt(), view.cancellationReason(),
 				info == null ? null : new OnlineAccessInfo(info.platform(), info.linkVisibility(), info.hoursBefore()),
 				access == null ? null : new OnlineAccessDetails(access.url(), access.roomId(), access.password(), access.instructions()),
-				view.myResponse() == null ? null : new MyResponse(view.myResponse().responseOptionIds(), view.myResponse().answeredAt(), view.myResponse().updatedAt()),
+				myResponse(view.myResponse()),
 				view.canChangeResponse(), view.canRespond(), view.eventType(), PublicDatePollResponse.from(view.datePoll()),
-				availability == null ? null : new MyAvailability(availability.pollRevision(), availability.candidateDateIds(),
-						availability.answeredAt(), availability.updatedAt()),
+				myAvailability(availability),
 				results == null ? null : new PollResults(results.pollRevision(), results.votes().stream()
 						.map(vote -> new Vote(vote.name(), vote.answered(), vote.candidateDateIds())).toList()), dates == null ? null : dates.startDate(), dates == null ? null : dates.startTime(),
 				dates == null ? null : dates.endDate(), dates == null ? null : dates.endTime(), view.scheduleVersion());
 	}
+	static List<Option> options(List<InvitationView.Option> options) {
+		return options.stream().map(option -> new Option(option.id(), option.label())).toList();
+	}
+
+	static MyResponse myResponse(InvitationView.MyResponse response) {
+		return response == null ? null : new MyResponse(response.responseOptionIds(), response.answeredAt(), response.updatedAt());
+	}
+
+	static MyAvailability myAvailability(InvitationView.MyAvailability availability) {
+		return availability == null ? null : new MyAvailability(availability.pollRevision(),
+				availability.candidateDateIds(), availability.answeredAt(), availability.updatedAt());
+	}
+
 }

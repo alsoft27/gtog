@@ -2,7 +2,7 @@
 
 Antes de implementar, lee docs/definicion-funcional.md y el modelo del agregado que toques.
 
-Backend de **gtog**, una aplicación de organización de eventos. El anfitrión crea un evento, invita por correo o WhatsApp, y cada invitado responde desde un enlace único **sin crear cuenta**.
+Backend de **gtog**, una aplicación de organización de eventos. El anfitrión crea un evento, invita por correo o WhatsApp, y cada invitado puede responder desde un enlace único **sin crear cuenta** o gestionar su participación vinculada con sesión.
 
 Si algo de este archivo contradice la especificación, gana la especificación y avísame del conflicto.
 
@@ -85,7 +85,7 @@ Estas reglas son el contrato final del producto, no necesariamente lo que el có
 
 1. **El enlace de la reunión en línea se filtra en el backend.** Si el invitado no cumple la regla de `LinkVisibility`, el campo se omite de la respuesta. Nunca lo envíes al cliente confiando en que Angular no lo pinte: viajaría en el JSON y sería legible desde las herramientas del navegador. La regla de dominio (`Event.visibleOnlineAccess(...)`, R3) se aplica en la vista pública de GET, PUT y calendario, exclusivamente para eventos `PUBLISHED`. Desde R8, `ON_CONFIRMATION` exige respuesta propia cuya opción tenga `countsAsAttendance = true`; sin respuesta o con opción inexistente, false. Responder "No asisto" no confirma asistencia. D-CONFIRMED-LINK saldada. HOURS_BEFORE exige hora de inicio en FIXED_DATE.
 
-2. **El token es la única credencial del invitado.** Criptográficamente aleatorio, largo, con índice único y revocable. Nunca derivado del identificador ni de datos del invitado.
+2. **El token es la credencial del enlace individual.** Criptográficamente aleatorio, largo, con índice único y revocable. Nunca derivado del identificador ni de datos del invitado. Las rutas de participación con sesión autorizan exclusivamente por el vínculo `Guest.userId`.
 
 3. **El envío por WhatsApp y Telegram no es automático.** El backend construye el enlace profundo y lo devuelve; el envío real lo hace el anfitrión desde su cliente y lo confirma a mano. No implementes ni propongas integración con la API de WhatsApp Business.
 
@@ -187,7 +187,7 @@ Conserva CSRF y no-store exacto. Ver [modelo-usuario.md](docs/modelo-usuario.md)
 
 La justificación de separar respuestas está en [modelo-evento.md](docs/modelo-evento.md#persistencia-events).
 
-**No almacenes `ANSWERED` en el evento. Derívalo.** Un invitado ha respondido si y solo si existe un documento de respuesta con su token.
+**No almacenes `ANSWERED` en el evento. Derívalo.** Cuenta solo una respuesta propia vigente. En una consulta, la respuesta debe corresponder a la revisión actual.
 
 - `NOT_SENT` y `SENT` viven en el evento; los escribe el anfitrión.
 - `OPENED` vive en el evento; se escribe una vez al abrir el enlace y es idempotente.
@@ -220,7 +220,7 @@ En DATE_POLL, `pollRevision` identifica la ronda, no la versión del documento. 
 - Marcas de tiempo en UTC. La zona horaria del evento es un campo aparte.
 - Teléfonos en formato **E.164**, normalizados al escribir.
 - **Sin integridad referencial nativa.** Para borrar un invitado, exige confirmación si ya respondió, retíralo primero y después limpia su respuesta en aplicación. Si falla la retirada, no borres la respuesta. Conserva sus publicaciones. Un futuro borrado del evento debe limpiar también `event_comments`. Nunca delegues la cascada al dominio ni a MongoDB.
-- Transacciones multidocumento: reprogramación y respuestas de FIXED_DATE con sus lecturas coherentes, y alta, vínculo y respuesta conjunta de 8.4.2 para ambos tipos de evento. Pide aprobación para otros usos. Ver [modelo-evento.md](docs/modelo-evento.md#edición-de-eventos-publicados).
+- Transacciones multidocumento: reprogramación y respuestas de FIXED_DATE con sus lecturas coherentes, y alta, vínculo y respuesta conjunta de 8.4.2 para ambos tipos de evento. 8.4.3 reutiliza este mecanismo para responder desde una participación y leer sus datos coherentemente. Pide aprobación para otros usos. Ver [modelo-evento.md](docs/modelo-evento.md#edición-de-eventos-publicados).
 
 ---
 
@@ -252,14 +252,14 @@ y la URL ya filtrada; UID basado en el evento, nunca en el token; DTSTAMP obteni
 ## Convenciones de API
 
 - Sustantivos en plural y en inglés: `/api/events`, `/api/events/{eventId}/guests`.
-- Los endpoints públicos del invitado van bajo `/api/invitations/{token}`, separados del resto para que la regla de seguridad se vea en la propia ruta.
+- Los endpoints públicos del invitado van bajo `/api/invitations/{token}`. `/api/participations` exige sesión en todas las rutas y CSRF en las escrituras. Un vínculo ausente o un evento borrador devuelve el mismo 404 que un evento desconocido.
 - Códigos: `201` al crear con cabecera `Location`, `204` al borrar, `409` en conflicto de estado, `422` cuando una regla de negocio rechaza la petición.
 - Errores con **`ProblemDetail`** (RFC 7807), gestionados en `shared`: advice de dominio con prioridad alta y advice MVC con menor prioridad para errores de framework y fallback. Los filtros de seguridad escriben el mismo formato directamente. No inventes un formato de error propio.
-- En `/api/invitations/**`, instancia constante `/api/invitations`, detalle fijo y `no-store` exacto: `InvitationProblemDetailAdvice` sanea todo ProblemDetail después de que Spring rellene instance; solo admite `code` y `errors` con valores de lista blanca, nunca datos de la petición. Seguridad y advice MVC también usan instancia constante y detalle fijo. Solo los errores de dominio del anfitrión admiten detalle variable e instancia derivada de la ruta; nunca contactos de otras personas.
+- En `/api/invitations/**`, instancia constante `/api/invitations`, detalle fijo y `no-store` exacto: `InvitationProblemDetailAdvice` sanea todo ProblemDetail después de que Spring rellene instance; solo admite `code` y `errors` con valores de lista blanca, nunca datos de la petición. En participaciones el mismo advice usa instancia `/api/participations`. Los filtros de seguridad conservan su propio formato con instancia constante. Solo los errores de dominio del anfitrión admiten detalle variable e instancia derivada de la ruta; nunca contactos de otras personas.
 - El enlace público del evento es una credencial como el token del invitado; nunca lo registres. Nace al publicar, no en borrador. Ver [modelo-evento.md](docs/modelo-evento.md#enlace-público-de-alta).
 - En el alta pública se devuelve un enlace nuevo o el del mismo invitado si la cookie ya acredita esa participación. El correo para localizar una cuenta pendiente solo autoriza un acuse. `PUBLIC_LINK` sigue excluido de envíos de invitación del anfitrión, también tras editar su contacto. Sus nombres son texto no confiable: nunca HTML y neutralizar prefijos `=`, `+`, `-`, `@` en futuras exportaciones CSV. Ver [modelo-invitado.md](docs/modelo-invitado.md#alta-por-enlace-público).
 
-- En DATE_POLL, muestra nombres y votos de la ronda vigente solo en el GET de invitación personal después del plazo inclusivo. No expongas id de invitado, contactos ni tokens en los resultados.
+- En DATE_POLL, muestra nombres y votos de la ronda vigente solo después del plazo inclusivo en el GET de invitación personal y en el GET autenticado del detalle. El listado de Participo omite los votos ajenos. El acceso autenticado no marca `OPENED`. No expongas id de invitado, contactos ni tokens en los resultados.
 
 **CSRF en login y registro: deliberado.** Tanto `POST /api/auth/login` como `POST /api/auth/register` requieren un token CSRF válido, enviado en `X-XSRF-TOKEN`. No los excluyas de la protección: excluir el login permitiría que un atacante autenticase a la víctima en la cuenta del atacante (login-CSRF). Ver `docs/plan-iteracion-1.md`, sección Decisiones tomadas, para la justificación.
 

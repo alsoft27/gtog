@@ -29,6 +29,8 @@ public class MongoIndexInitializer {
 	@EventListener(ApplicationReadyEvent.class)
 	public void createIndexes() {
 		mongoTemplate.indexOps(EventDocument.class).createIndex(new Index().on("hostId", Sort.Direction.ASC));
+		mongoTemplate.indexOps(EventDocument.class).createIndex(new Index().on("guests.userId", Sort.Direction.ASC)
+				.named("event_participant_user"));
 		mongoTemplate.indexOps(EventDocument.class).createIndex(new Index().on("guests.token", Sort.Direction.ASC)
 				.unique().partial(PartialIndexFilter.of(Criteria.where("guests.token").type(2))));
 		mongoTemplate.indexOps(EventDocument.class).createIndex(new Index().on("publicInvitation.token", Sort.Direction.ASC)

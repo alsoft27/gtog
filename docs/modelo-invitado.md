@@ -434,8 +434,7 @@ no-store exacto. Las excepciones de dominio durante la rehidratación desde Mong
 integridad almacenada, no errores 422 del invitado; no se registra el token ni los datos corruptos.
 
 `GetInvitationUseCase` y `GetInvitationService` resuelven el token mediante `EventRepositoryPort.findByGuestToken`,
-que aprovecha el índice existente. El controlador `InvitationController` no necesita principal autenticado ni
-CSRF. La respuesta se construye expresamente desde `InvitationView`, sin serializar el dominio.
+que aprovecha el índice existente. El GET de `InvitationController` no necesita principal autenticado ni CSRF. La respuesta se construye expresamente desde `InvitationView`, sin serializar el dominio.
 
 | Estado | HTTP | Apertura | Acceso online |
 |---|---|---|---|
@@ -725,6 +724,21 @@ anónima. La cookie y el enlace público por sí solos no pueden vincular ese in
 El envío del anfitrión conserva `SKIPPED/UNVERIFIED_CONTACT` para PUBLIC_LINK, incluso si edita el contacto.
 La activación es independiente, va a la identidad y solo se solicita al confirmar el primer vínculo
 de una cuenta pendiente en ese evento. WhatsApp mantiene sus reglas.
+
+## Acceso desde Participo
+
+El vínculo se resuelve por `Guest.userId` dentro del evento. El token interno sigue sirviendo de clave de
+respuesta y se omite del contrato. Las lecturas de Participo no marcan `OPENED`. El PUT autenticado
+reutiliza `WriteParticipationUseCase` y verifica el vínculo dentro de su transacción de escritura.
+La selección respeta el tipo de evento, `scheduleVersion` o `pollRevision`, los plazos, el estado
+y el permiso de edición. No hay alta, consumo de plaza ni envío de correo en esa operación.
+
+`PENDING` y `ANSWERED` se derivan de la respuesta propia vigente. En fecha fija la reprogramación
+borra las respuestas afectadas. En una consulta, un voto de otra revisión no cuenta. Una lista
+vacía en la revisión actual cuenta como respondida. `canRespond` y `canChangeResponse` se derivan
+con la política de invitación. Los votos de terceros se devuelven únicamente en el GET de detalle
+autorizado tras el plazo inclusivo, igual que en el GET del enlace personal.
+
 
 ## Verificación
 

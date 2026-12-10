@@ -3,7 +3,6 @@ package com.gtog.event.application;
 import java.time.Clock;
 import org.springframework.stereotype.Service;
 import com.gtog.event.domain.model.Event;
-import com.gtog.event.domain.model.EventType;
 import com.gtog.event.domain.model.EventStatus;
 import com.gtog.event.domain.model.Guest;
 import com.gtog.event.domain.model.InvitationCalendarData;
@@ -37,15 +36,27 @@ public class DownloadInvitationCalendarService implements DownloadInvitationCale
 		return renderer.render(consistency.snapshot(() -> calendarData(token)));
 	}
 
+	@Override
+	public byte[] downloadParticipationCalendar(String eventId, String userId) {
+		return renderer.render(consistency.snapshot(() -> {
+			var part = GuestParticipation.find(events, eventId, userId);
+			return calendarData(part.event(), part.guest());
+		}));
+	}
+
 	private InvitationCalendarData calendarData(String token) {
 		Event event = events.findByGuestToken(token).orElseThrow(InvitationNotFoundException::new);
 		if (event.getStatus() == EventStatus.DRAFT) { throw new InvitationNotFoundException(); }
 		Guest guest = event.getGuests().stream().filter(candidate -> candidate.getToken().equals(token))
 				.findFirst().orElseThrow(InvitationNotFoundException::new);
-		if (event.getStatus() == EventStatus.CANCELLED) { throw new InvitationCalendarNotAvailableException(); }
-		if (event.getEventType() == EventType.DATE_POLL) { throw InvitationCalendarNotAvailableException.withoutDefinitiveDate(); }
+		return calendarData(event, guest);
+	}
+
+	private InvitationCalendarData calendarData(Event event, Guest guest) {
+		var unavailable = InvitationCalendarNotAvailableException.forEvent(event.getEventType(), event.getStatus());
+		if (unavailable != null) { throw unavailable; }
 		var now = clock.instant();
-		var view = InvitationViewFactory.create(event, guest, now, responses.find(event.getId(), token).orElse(null));
+		var view = InvitationAnswers.view(responses, event, guest, now);
 		// Comparte exactamente el filtrado del JSON; el renderizador nunca recibe el acceso oculto completo.
 		return new InvitationCalendarData(event.getId(), view.title(), view.description(), view.fixedDates(),
 				view.timeZone(), view.venue(), view.onlineAccess() == null ? null : view.onlineAccess().url(), now);

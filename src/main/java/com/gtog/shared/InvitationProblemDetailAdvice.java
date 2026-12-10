@@ -43,14 +43,16 @@ public class InvitationProblemDetailAdvice implements ResponseBodyAdvice<Object>
 	@Override
 	public @Nullable Object beforeBodyWrite(@Nullable Object body, MethodParameter returnType, MediaType contentType,
 			Class<? extends HttpMessageConverter<?>> converterType, ServerHttpRequest request, ServerHttpResponse response) {
-		if (!(body instanceof ProblemDetail problem) || !request.getURI().getPath().startsWith("/api/invitations/")) {
+		String path = request.getURI().getPath();
+		boolean participations = path.equals("/api/participations") || path.startsWith("/api/participations/");
+		if (!(body instanceof ProblemDetail problem) || !(participations || path.startsWith("/api/invitations/"))) {
 			return body;
 		}
 		String detail = problem.getDetail();
 		ProblemDetail sanitized = ProblemDetail.forStatusAndDetail(org.springframework.http.HttpStatusCode.valueOf(problem.getStatus()),
 				detail != null && SAFE_DETAILS.contains(detail) ? detail : genericDetail(problem.getStatus()));
 		// Un cuerpo nuevo elimina también title, type y extensiones que pudieran repetir datos de la petición.
-		sanitized.setInstance(URI.create("/api/invitations"));
+		sanitized.setInstance(URI.create(participations ? "/api/participations" : "/api/invitations"));
 		sanitized.setType(URI.create("about:blank"));
 		copyAllowedExtensions(problem, sanitized);
 		response.getHeaders().setCacheControl("no-store");

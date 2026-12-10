@@ -1,0 +1,157 @@
+# Recorrido manual de Participo para el bloque 8.4.6.
+# Usar un entorno local de desarrollo con cuenta activada y participaciones de prueba abiertas.
+# Definir participantEmail y participantPassword en el entorno privado de IntelliJ.
+# Para cubrir ambos tipos, preparar una fecha fija con opción de asistencia y una consulta.
+# Estos pasos no envían correo. Los identificadores y credenciales se conservan en el cliente HTTP.
+
+@baseUrl = http://localhost:8080
+
+### 01 — El listado exige sesión
+# @no-cookie-jar
+GET {{baseUrl}}/api/participations
+
+> {%
+    client.assert(response.status === 401, "Se espera autenticación");
+    const csrf = response.cookiesByName("XSRF-TOKEN")[0];
+    client.assert(!!csrf && !!csrf.value, "Falta la cookie CSRF inicial");
+    client.global.set("participationCsrf", csrf.value);
+%}
+
+### 02 — Abrir sesión con la cuenta del invitado
+# @no-cookie-jar
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Cookie: XSRF-TOKEN={{participationCsrf}}
+X-XSRF-TOKEN: {{participationCsrf}}
+
+{ "email": "{{participantEmail}}", "password": "{{participantPassword}}" }
+
+> {%
+    const session = response.cookiesByName("JSESSIONID")[0];
+    client.assert(response.status === 200 && !!session, "Se espera sesión de una cuenta activa");
+    client.global.set("participationSession", session.value);
+%}
+
+### 03 — Listar las propias y seleccionar eventos de prueba
+# @no-cookie-jar
+GET {{baseUrl}}/api/participations
+Cookie: JSESSIONID={{participationSession}}
+
+> {%
+    client.assert(response.status === 200 && Array.isArray(response.body), "Se espera un array de participaciones");
+    client.assert(response.headers.valueOf("Cache-Control") === "no-store", "Se espera no-store exacto");
+    const fixed = response.body.find(row => row.eventType === "FIXED_DATE" && row.canRespond);
+    const poll = response.body.find(row => row.eventType === "DATE_POLL" && row.canRespond);
+    client.assert(!!fixed && !!poll, "Preparar una participación abierta de cada tipo");
+    client.assert(response.body.every(row => !row.invitationPath && !row.onlineAccess && !row.pollResults),
+        "El listado omite enlaces individuales, credenciales de sala y votos");
+    client.global.set("participationFixedId", fixed.eventId);
+    client.global.set("participationPollId", poll.eventId);
+    client.global.set("participationPollRevision", poll.datePoll.pollRevision);
+%}
+
+### 04 — Consultar detalle y versión de fecha fija
+# @no-cookie-jar
+GET {{baseUrl}}/api/participations/{{participationFixedId}}
+Cookie: JSESSIONID={{participationSession}}
+
+> {%
+    client.assert(response.status === 200 && response.body.canDownloadCalendar, "Se espera el detalle con calendario");
+    const view = response.body.invitation;
+    client.assert(view.canRespond && view.responseOptions.length > 0, "Falta una opción disponible");
+    client.global.set("participationOption", view.responseOptions[0].id);
+    client.global.set("participationScheduleVersion", view.scheduleVersion);
+%}
+
+### 05 — La sesión sin CSRF no autoriza la escritura
+# @no-cookie-jar
+PUT {{baseUrl}}/api/participations/{{participationFixedId}}/response
+Content-Type: application/json
+Cookie: JSESSIONID={{participationSession}}
+
+{ "scheduleVersion": {{participationScheduleVersion}}, "responseOptionIds": ["{{participationOption}}"] }
+
+> {% client.assert(response.status === 403, "La escritura exige CSRF"); %}
+
+### 06 — Responder en fecha fija
+# @no-cookie-jar
+PUT {{baseUrl}}/api/participations/{{participationFixedId}}/response
+Content-Type: application/json
+Cookie: JSESSIONID={{participationSession}}; XSRF-TOKEN={{participationCsrf}}
+X-XSRF-TOKEN: {{participationCsrf}}
+
+{ "scheduleVersion": {{participationScheduleVersion}}, "responseOptionIds": ["{{participationOption}}"] }
+
+> {% client.assert(response.status === 200 && response.body.invitation.myResponse.responseOptionIds.length === 1,
+    "La respuesta debe quedar registrada"); %}
+
+### 07 — Registrar ninguna candidata en la revisión vigente
+# @no-cookie-jar
+PUT {{baseUrl}}/api/participations/{{participationPollId}}/response
+Content-Type: application/json
+Cookie: JSESSIONID={{participationSession}}; XSRF-TOKEN={{participationCsrf}}
+X-XSRF-TOKEN: {{participationCsrf}}
+
+{ "pollRevision": {{participationPollRevision}}, "candidateDateIds": [] }
+
+> {% client.assert(response.status === 200 && response.body.invitation.myAvailability.candidateDateIds.length === 0,
+    "La selección vacía debe contar como respuesta"); %}
+
+### 08 — Descargar el calendario de fecha fija
+# @no-cookie-jar
+GET {{baseUrl}}/api/participations/{{participationFixedId}}/calendar
+Accept: text/calendar
+Cookie: JSESSIONID={{participationSession}}
+
+> {% client.assert(response.status === 200 && response.headers.valueOf("Content-Type").startsWith("text/calendar"),
+    "Se espera un calendario iCalendar"); %}
+
+### 09 — Publicar en el muro
+# @no-cookie-jar
+< {%
+    const key = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+        const n = Math.floor(Math.random() * 16);
+        return (c === "x" ? n : (n & 3) | 8).toString(16);
+    });
+    client.global.set("participationCommentKey", key);
+%}
+POST {{baseUrl}}/api/participations/{{participationFixedId}}/comments
+Content-Type: application/json
+Cookie: JSESSIONID={{participationSession}}; XSRF-TOKEN={{participationCsrf}}
+X-XSRF-TOKEN: {{participationCsrf}}
+Idempotency-Key: {{participationCommentKey}}
+
+{ "text": "Comentario de prueba de Participo" }
+
+> {%
+    client.assert(response.status === 201, "Se espera la publicación");
+    client.global.set("participationCommentId", response.body.id);
+%}
+
+### 10 — Repetir la misma publicación
+# @no-cookie-jar
+POST {{baseUrl}}/api/participations/{{participationFixedId}}/comments
+Content-Type: application/json
+Cookie: JSESSIONID={{participationSession}}; XSRF-TOKEN={{participationCsrf}}
+X-XSRF-TOKEN: {{participationCsrf}}
+Idempotency-Key: {{participationCommentKey}}
+
+{ "text": "Comentario de prueba de Participo" }
+
+> {% client.assert(response.status === 200 && response.body.id === client.global.get("participationCommentId"),
+    "La misma clave debe recuperar la publicación original"); %}
+
+### 11 — Consultar el muro
+# @no-cookie-jar
+GET {{baseUrl}}/api/participations/{{participationFixedId}}/comments?limit=20
+Cookie: JSESSIONID={{participationSession}}
+
+> {% client.assert(response.status === 200 && Array.isArray(response.body.items), "Se espera una página del muro"); %}
+
+### 12 — Borrar el comentario propio
+# @no-cookie-jar
+DELETE {{baseUrl}}/api/participations/{{participationFixedId}}/comments/{{participationCommentId}}
+Cookie: JSESSIONID={{participationSession}}; XSRF-TOKEN={{participationCsrf}}
+X-XSRF-TOKEN: {{participationCsrf}}
+
+> {% client.assert(response.status === 204, "Se espera el borrado del comentario propio"); %}

@@ -7,9 +7,11 @@ import com.gtog.event.domain.model.GuestIdentityPolicy;
 import com.gtog.event.domain.model.GuestResponse;
 import com.gtog.event.domain.model.InvitationView;
 import com.gtog.event.domain.model.ParticipantAccount;
+import com.gtog.event.domain.model.ParticipationDetail;
 
 public interface WriteParticipationUseCase {
 	Result write(Command command);
+	ParticipationDetail respond(String eventId, String userId, Selection selection);
 
 	sealed interface Selection {
 		record FixedDate(Long scheduleVersion, List<String> optionIds, boolean legacyCommentProvided) implements Selection {}

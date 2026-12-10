@@ -251,9 +251,9 @@ ve el enlace de la sala.
 enviar invitaciones por el canal de cada invitado.
 
 Si se activó la intención de enlace público, publicar genera `/j/{joinToken}`. En borrador no hay enlace.
-La persona abre la vista previa, se une mientras el evento acepta una primera respuesta y recibe su propio
-`/r/{token}` para responder sin cuenta. Una cookie evita la repetición accidental en el mismo navegador;
-no es una barrera contra nuevas altas desde otro cliente. Cancelar o finalizar conserva la vista con
+La persona abre la vista previa y registra el alta con su primera respuesta. Si crea una participación,
+recibe su propio `/r/{token}`. La cookie permite recuperar esa participación desde el mismo navegador.
+Al consultar una participación pendiente por correo sin credencial propia, el resultado es un acuse. Cancelar o finalizar conserva la vista con
 canJoin=false y bloquea el alta; desactivar o revocar el enlace da el mismo 404 que uno inventado.
 
 **Activar una cuenta.** El anfitrión indica nombre y correo. El registro responde 202 y solicita
@@ -306,10 +306,23 @@ son acciones independientes del muro.
 
 ---
 
+### Participo con una cuenta GTog
+
+Después de iniciar sesión, el invitado puede abrir las participaciones vinculadas a su cuenta, incluidas las
+que acumuló mientras estaba pendiente de activación. Puede consultar eventos publicados, finalizados y
+cancelados, responder cuando el evento lo permita, descargar el calendario disponible y usar el muro con
+la misma autoría del enlace individual. Un evento organizado por el usuario aparece en Participo solo
+si también contiene una participación vinculada a su cuenta.
+
+El listado muestra la respuesta vigente y sus capacidades de edición. Un voto sin candidatas y una
+respuesta negativa cuentan como respondidos. Si el evento cambia de planificación y la respuesta anterior
+pierde vigencia, la participación queda pendiente. Solo el detalle de una consulta muestra los votos
+visibles tras el plazo. El listado omite credenciales de reunión y contactos.
+
+
 ## 7. Reglas de seguridad del producto
 
-- El token es la única credencial del invitado: aleatorio, largo, único y nunca derivado de otros datos. No
-  aparece en logs, mensajes de error ni cuerpos ajenos a su propio enlace.
+- El token del enlace individual es aleatorio, largo y único. Participo autoriza mediante sesión y vínculo con el invitado. Exige CSRF en las escrituras, y la baja del invitado impide accesos posteriores. Los tokens no se exponen en Participo ni aparecen en logs o errores.
 - Las respuestas públicas con credenciales llevan `Cache-Control: no-store` exacto.
 - Un evento ajeno devuelve 404, nunca 403: un 403 confirmaría que ese identificador existe.
 - Los secretos de la sala virtual no salen del servidor mientras no se cumpla la regla de visibilidad.

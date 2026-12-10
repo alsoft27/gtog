@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.List;
 import java.util.Set;
@@ -121,6 +123,27 @@ public class GuestResponseRepositoryAdapter implements GuestResponseRepositoryPo
 		try {
 			return mongo.find(fixedDateResponses(Query.query(Criteria.where("eventId").in(eventIds))), Document.class, collection())
 					.stream().map(this::toDomain).toList();
+		} catch (DataAccessException failure) { throw new GuestResponseStorageException(); }
+	}
+
+	@Override
+	public Map<Key, OwnAnswer> findOwnAnswers(Set<Key> keys) {
+		if (keys.isEmpty()) { return Map.of(); }
+		try {
+			var filters = keys.stream().map(key -> Criteria.where("eventId").is(key.eventId())
+					.and("guestToken").is(key.guestToken())).toList();
+			var query = Query.query(new Criteria().orOperator(filters));
+			query.fields().include("eventId", "guestToken", "availability", "responseOptionIds",
+					"responseOptionId", "answeredAt", "updatedAt").exclude("_id");
+			var answers = new HashMap<Key, OwnAnswer>();
+			for (Document document : mongo.find(query, Document.class, collection())) {
+				var key = new Key(document.getString("eventId"), document.getString("guestToken"));
+				var answer = document.containsKey("availability")
+						? new OwnAnswer(null, mongo.getConverter().read(AvailabilityResponseDocument.class, document).availability())
+						: new OwnAnswer(toDomain(document), null);
+				answers.put(key, answer);
+			}
+			return answers;
 		} catch (DataAccessException failure) { throw new GuestResponseStorageException(); }
 	}
 

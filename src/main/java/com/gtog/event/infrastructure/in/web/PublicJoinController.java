@@ -1,7 +1,6 @@
 package com.gtog.event.infrastructure.in.web;
 
 import java.net.URI;
-import java.util.List;
 
 import com.gtog.event.domain.model.GuestIdentityPolicy;
 import com.gtog.event.domain.port.in.PreviewPublicInvitationUseCase;
@@ -31,18 +30,8 @@ public class PublicJoinController {
 		this.cookie = cookie;
 	}
 
-	public record Request(String name, String email, String phone, Selection response) {
+	public record Request(String name, String email, String phone, ParticipationSelectionRequest response) {
 		@Override public String toString() { return "PublicJoinRequest[redacted]"; }
-	}
-	public record Selection(Long scheduleVersion, List<String> responseOptionIds, Long pollRevision,
-			List<String> candidateDateIds) {
-		WriteParticipationUseCase.Selection toDomain() {
-			boolean fixed = scheduleVersion != null || responseOptionIds != null;
-			boolean poll = pollRevision != null || candidateDateIds != null;
-			if (fixed == poll) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST); }
-			return fixed ? new WriteParticipationUseCase.Selection.FixedDate(scheduleVersion, responseOptionIds, false)
-					: new WriteParticipationUseCase.Selection.DatePoll(pollRevision, candidateDateIds);
-		}
 	}
 
 	@GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)

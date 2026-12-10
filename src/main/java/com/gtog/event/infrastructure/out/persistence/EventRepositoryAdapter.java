@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
+import org.springframework.data.domain.Sort;
+import com.gtog.event.domain.model.EventStatus;
 import org.springframework.dao.DuplicateKeyException;
 import com.gtog.event.domain.model.EventStorageException;
 
@@ -61,4 +63,21 @@ public class EventRepositoryAdapter implements EventRepositoryPort {
 	public List<Event> findByHostId(String hostId) {
 		return eventMongoRepository.findByHostId(hostId).stream().map(eventMapper::toDomain).toList();
 	}
+	@Override
+	public Optional<Event> findParticipation(String eventId, String userId) {
+		var query = participations(userId).addCriteria(Criteria.where("id").is(eventId));
+		return Optional.ofNullable(mongo.findOne(query, EventDocument.class)).map(eventMapper::toDomain);
+	}
+
+	@Override
+	public List<Event> findParticipations(String userId) {
+		var query = participations(userId).with(Sort.by("id"));
+		return mongo.find(query, EventDocument.class).stream().map(eventMapper::toDomain).toList();
+	}
+
+	private Query participations(String userId) {
+		return Query.query(Criteria.where("guests.userId").is(userId)
+				.and("status").in(EventStatus.PUBLISHED, EventStatus.FINISHED, EventStatus.CANCELLED));
+	}
+
 }

@@ -83,6 +83,11 @@ El muro de texto se consulta desde el detalle del anfitrión o la invitación in
 requiere una `Idempotency-Key` y es independiente de responder al evento. Consulta
 [el modelo y contrato del muro](docs/modelo-comentario-evento.md) y el recorrido manual `rest-api-wall.http`.
 
+El recorrido [rest-api-participations.http](rest-api-participations.http) comprueba Participo con una
+cuenta de desarrollo activa y participaciones ya vinculadas. Define `participantEmail` y
+`participantPassword` en el entorno privado de IntelliJ. El recorrido cubre ambos tipos de
+respuesta, el calendario y el muro con sesión.
+
 El [contrato OpenAPI versionado](docs/openapi.json) se puede importar en un cliente OpenAPI.
 Usa `http://localhost:8080` como URL base en local. Si cambia el API, parte de `/v3/api-docs` y
 contrasta la exportación con `SecurityConfig`, los DTOs y los tests. Springdoc omite el logout

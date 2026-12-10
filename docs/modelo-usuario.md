@@ -39,6 +39,11 @@ Si otro registro gana el índice único, se vuelve a resolver la identidad. Una 
 condicionada al estado leído incrementa `participationWriteFence` y coordina la respuesta con
 la activación. El campo interno puede faltar en documentos antiguos y no se devuelve en la API.
 
+La sesión permite consultar los vínculos anteriores a la activación cuando el registro ya está activo.
+El listado obtiene el nombre del anfitrión por `hostId` mediante el puerto de nombres. Su adaptador
+proyecta solo identificador y nombre de `users`; un perfil ausente se representa con un nombre nulo.
+
+
 ## API HTTP
 
 Todas las escrituras de cuenta requieren cookie `XSRF-TOKEN` y cabecera `X-XSRF-TOKEN`.

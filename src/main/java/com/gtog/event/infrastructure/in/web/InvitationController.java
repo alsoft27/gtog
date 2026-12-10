@@ -9,10 +9,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import org.springframework.http.CacheControl;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import java.nio.charset.StandardCharsets;
 import com.gtog.event.domain.port.in.DownloadInvitationCalendarUseCase;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -114,8 +111,6 @@ public class InvitationController {
 				content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))) })
 	@GetMapping(value = "/{token}/calendar", produces = "text/calendar")
 	public ResponseEntity<byte[]> calendar(@PathVariable String token) {
-		return ResponseEntity.ok().contentType(new MediaType("text", "calendar", StandardCharsets.UTF_8))
-				.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("event.ics").build().toString())
-				.cacheControl(CacheControl.noStore()).body(downloadCalendar.downloadCalendar(token));
+		return InvitationCalendarResponse.from(downloadCalendar.downloadCalendar(token));
 	}
 }

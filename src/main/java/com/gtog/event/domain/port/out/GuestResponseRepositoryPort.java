@@ -8,6 +8,12 @@ import com.gtog.event.domain.model.GuestAvailability;
 import com.gtog.event.domain.model.GuestAvailabilityResponse;
 
 public interface GuestResponseRepositoryPort {
+	record Key(String eventId, String guestToken) {
+		@Override public String toString() { return "GuestResponseKey[redacted]"; }
+	}
+	record OwnAnswer(GuestResponse fixed, GuestAvailability availability) {}
+
+	java.util.Map<Key, OwnAnswer> findOwnAnswers(Set<Key> keys);
 	GuestResponse insert(GuestResponse response);
 	GuestResponse upsert(GuestResponse response);
 	long countFixedDateResponses(String eventId);

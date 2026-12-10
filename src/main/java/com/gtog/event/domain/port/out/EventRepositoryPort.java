@@ -16,4 +16,8 @@ public interface EventRepositoryPort {
 	Optional<Event> findByGuestToken(String token);
 
 	List<Event> findByHostId(String hostId);
+
+	Optional<Event> findParticipation(String eventId, String userId);
+
+	List<Event> findParticipations(String userId);
 }

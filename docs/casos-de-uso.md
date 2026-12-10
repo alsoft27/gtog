@@ -1,6 +1,6 @@
 # gtog — Casos de uso y métodos del API
 
-Los cinco casos de uso principales y la secuencia de llamadas que los realiza. Es el puente entre
+Casos de uso principales y secuencia de llamadas del API. Es el puente entre
 `definicion-funcional.md` (qué hace la aplicación) y los modelos (el contrato técnico de cada agregado). El
 contrato HTTP versionado está en [OpenAPI](openapi.json). Los modelos detallan las reglas de negocio.
 
@@ -13,16 +13,18 @@ contrato observado para cada método y ruta. Los ejemplos son extractos con valo
 | UC-2 | Creación y convocatoria de un evento | Anfitrión verificado | Sí |
 | UC-3 | Respuesta del invitado | Invitado con su enlace | No |
 | UC-4 | Consulta del estado del evento | Anfitrión | Sí |
-| UC-5 | Alta de invitado por enlace público | Persona con el enlace del evento | No |
+| UC-5 | Alta de invitado por enlace público | Persona con el enlace del evento | Según la cuenta |
+| UC-6 | Muro de texto | Anfitrión o invitado | Según el acceso |
+| UC-7 | Participo | Invitado vinculado a una cuenta activa | Sí |
 
 ---
 
 ## Convenciones comunes
 
-- **JSON** bajo `/api`, salvo el calendario público, que devuelve `text/calendar`. Los errores usan
+- **JSON** bajo `/api`, salvo las descargas de calendario, que devuelven `text/calendar`. Los errores usan
   `application/problem+json`. Las fechas del evento son hora local sin zona más `timeZone`; el servidor
   devuelve también los instantes UTC donde importa.
-- **CSRF.** Toda petición `POST`, `PUT` o `DELETE` del anfitrión y de `/api/auth` lleva la cookie `XSRF-TOKEN`
+- **CSRF.** Toda escritura con sesión, incluidas las de Participo y las de invitación, y toda escritura de `/api/auth` lleva la cookie `XSRF-TOKEN`
   y su valor en la cabecera `X-XSRF-TOKEN`. La cookie se obtiene, por ejemplo, con `GET /api/auth/me`
   anónimo (401 con la cookie) o `GET /actuator/health`. Los GET de `/api/invitations/**` no la emiten:
   esas rutas no usan CSRF ni sesión; su credencial es el token de la ruta.
@@ -775,6 +777,54 @@ muestra a los participantes como texto plano. El límite es una publicación por
 diez segundos por autor y evento, con 429 y `Retry-After` al superarlo. Los ejemplos completos, los
 permisos y los errores de las seis operaciones están en el [modelo del muro](modelo-comentario-evento.md#contrato-http).
 
+## UC-7 · Participo con sesión
+
+| Método | Ruta | Resultado |
+|---|---|---|
+| GET | `/api/participations` | `200` con participaciones y respuestas propias vigentes o `[]`. |
+| GET | `/api/participations/{eventId}` | `200` con `{eventId, hostName, invitation, canDownloadCalendar}`. |
+| PUT | `/api/participations/{eventId}/response` | `200` con la vista actualizada. |
+| GET | `/api/participations/{eventId}/calendar` | `200` con `event.ics` o `409` en cancelados y consultas. |
+| GET / POST | `/api/participations/{eventId}/comments` | Página del muro, `201` al publicar o `200` al repetir la misma clave. |
+| DELETE | `/api/participations/{eventId}/comments/{commentId}` | `204` para un comentario propio. |
+
+Todas requieren sesión y devuelven `Cache-Control: no-store`. Las escrituras requieren
+`X-XSRF-TOKEN` con el valor de la cookie `XSRF-TOKEN`. El mismo `404` indica evento inexistente,
+ajeno, borrador o participación eliminada. Los errores usan ProblemDetail. La escritura sin
+sesión con CSRF válido da `401`; CSRF ausente o inválido da `403`. Los estados, la ventana o las
+revisiones incompatibles dan `409`; una selección inválida da `422`.
+
+Ejemplos de entrada del PUT:
+
+```json
+{"scheduleVersion":2,"responseOptionIds":["yes-id","dinner-id"]}
+```
+
+```json
+{"pollRevision":3,"candidateDateIds":[]}
+```
+
+Usar `canRespond` para decidir si ofrecer el formulario y `canChangeResponse` para editar una respuesta
+vigente. Con `STALE_SCHEDULE` o `STALE_POLL_REVISION`, volver a consultar el detalle antes de elegir de nuevo.
+La lista muestra `PENDING` cuando falta una respuesta vigente. En `DATE_POLL`, una lista explícitamente
+vacía en la revisión actual sigue siendo `ANSWERED`. El detalle incluye los votos de la ronda según la
+misma visibilidad que el enlace individual. El GET no registra apertura.
+
+### Validación manual de 8.4.3 en 8.4.6
+
+1. Activar e iniciar sesión con una cuenta que participó antes de activarse. Verificar que esas participaciones
+   aparecen en Participo, que el invitado puede abrirlas sin enlace y que el panel del anfitrión no registra apertura.
+2. Cambiar una respuesta de fecha fija y, en una consulta, enviar varias candidatas y después ninguna. Reprogramar y
+   comprobar el estado pendiente y el rechazo de una versión obsoleta. Comparar los votos entre enlace y detalle
+   autenticado después del plazo. Comprobar el calendario y las credenciales filtradas en ambos accesos.
+3. En dos perfiles de navegador, verificar la autoría histórica, el borrado propio y el límite compartido del muro.
+   Dar de baja al invitado y confirmar que las peticiones posteriores reciben 404. Comprobar sesión y CSRF
+   con la topología real cuando corresponda al bloque 8.3.
+
+[Recorrido HTTP de Participo](../rest-api-participations.http). La validación integral incluye también los
+[recorridos de alta y activación](#validación-manual-de-842-con-gtog_app).
+
+
 ## Resumen: método y caso de uso
 
 | Método y ruta | UC |
@@ -796,6 +846,9 @@ permisos y los errores de las seis operaciones están en el [modelo del muro](mo
 | `GET` y `POST /api/invitations/join/{joinToken}` | 5 (público) |
 | `GET`, `POST /api/events/{id}/comments` y `DELETE …/comments/{commentId}` | 6 (anfitrión) |
 | `GET`, `POST /api/invitations/{token}/comments` y `DELETE …/comments/{commentId}` | 6 (invitado) |
+| `GET /api/participations` y `GET /api/participations/{eventId}` | 7 |
+| `PUT /api/participations/{eventId}/response` y `GET …/calendar` | 7 |
+| `GET`, `POST /api/participations/{eventId}/comments` y `DELETE …/comments/{commentId}` | 7 |
 
 Fuera de estos casos está `/actuator/health`. El perfil `local` habilita también `/v3/api-docs` y `/swagger-ui.html`.
 

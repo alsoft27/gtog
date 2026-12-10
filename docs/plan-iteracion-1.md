@@ -105,6 +105,12 @@ GET    /api/invitations/{token}    PUT    /api/invitations/{token}/response
 GET    /api/invitations/join/{joinToken}   POST /api/invitations/join/{joinToken}
 PUT    /api/invitations/{token}/availability
 GET    /api/invitations/{token}/calendar        (lectura pública mediante enlace individual)
+
+GET    /api/participations         GET /api/participations/{eventId}
+PUT    /api/participations/{eventId}/response
+GET    /api/participations/{eventId}/calendar
+GET    /api/participations/{eventId}/comments   POST /api/participations/{eventId}/comments
+DELETE /api/participations/{eventId}/comments/{commentId}
 ```
 
 El [contrato OpenAPI versionado](openapi.json) recoge esquemas, seguridad y errores de estas rutas.
@@ -119,6 +125,8 @@ Archivos `.http` ejecutables con el cliente HTTP de IntelliJ, contra un servidor
   en el entorno privado de IntelliJ. El recorrido de correo envía un mensaje real en su paso de envío.
 - `rest-api-verify.http` comprueba registro 202, login 401 de una cuenta pendiente, activación con
   contraseña y primer login válido. Requiere un buzón controlado y SMTP real autorizado.
+- `rest-api-participations.http` comprueba lectura y escritura con sesión, ambos tipos de respuesta,
+  calendario y muro. Usa una cuenta activa con participaciones vinculadas. Pendiente para 8.4.6.
 - `rest-api-poll-notice.http`: manual con SMTP real, una cuenta anfitriona verificada y valores
   `realRecipient` y `pollNoticePassword` del entorno privado. Comprueba un aviso en el buzón,
   anticipado o al vencer el plazo según el enlace público. Preparado, pendiente de ejecución manual.
@@ -160,7 +168,7 @@ puede quedar vinculada a una cuenta pendiente o activa. Los requisitos de despli
 |---|---|
 | 8.4.1 | Aprobada y cerrada. Modelo de identidad en `Guest`, políticas de resolución y vinculación, persistencia y pruebas. |
 | 8.4.2 | Aprobada y cerrada técnicamente. Alta y respuesta conjunta, activación con nombre editable y CSRF en las escrituras de invitación con sesión. |
-| 8.4.3 | API de participaciones autenticadas, respuesta y muro con sesión. |
+| 8.4.3 | Aprobada y cerrada técnicamente. Listado, detalle, respuesta, calendario y muro con sesión. |
 | 8.4.4 y 8.4.5 | Integración en `gtog_app`. |
 | 8.4.6 | Validación integral, sincronización documental y pruebas manuales. |
 
@@ -209,12 +217,33 @@ Para adaptar `gtog_app` en 8.4.4 y 8.4.5, quedan identificados los documentos qu
 - [Definición funcional](definicion-funcional.md).
 - [Casos de uso y comprobaciones manuales](casos-de-uso.md).
 
-8.4.3 sigue pendiente de inicio. Se mantienen los riesgos aceptados de actualizar por correo una
+Se mantienen los riesgos aceptados de actualizar por correo una
 participación de cuenta pendiente y de enumeración indirecta de cuentas activas. Si el proceso cae
 entre la confirmación de la transacción y el encolado del correo, la participación queda registrada
 y el titular puede solicitar el reenvío. Los [requisitos previos a publicar del bloque 8.3](#bloque-83--requisitos-previos-a-publicar)
 incluyen la protección frente al abuso, el tratamiento de credenciales y la restricción de una única
 instancia.
+
+8.4.3 reúne la API de Participo bajo `/api/participations`. Autoriza por `Guest.userId`, añade
+el índice no único `event_participant_user` y consulta en lotes eventos, respuestas propias y
+nombres de anfitrión. Reutiliza respuesta, proyección de invitación, calendario y muro. Solo el
+detalle GET muestra votos de la ronda vigente tras el plazo. `PENDING` y `ANSWERED` se calculan
+sin historial adicional. Se conserva la ventana de una escritura de muro ya autorizada en
+paralelo con una baja o cancelación.
+
+El usuario aprobó íntegramente la implementación y la verificación técnica de 8.4.3. Con esta
+aprobación termina el desarrollo del backend del bloque 8.4.
+
+`mvn clean verify` de 8.4.3 pasó en Atlas sobre `gtog_test` con 1.345 pruebas, 0 fallos, 0 errores
+y 0 omitidas. Las ocho pruebas de integración dedicadas cubren listado por lotes, activación,
+planificación, calendario, privacidad, sesión, CSRF y muro compartido. Pasaron `git diff --check`
+y las comprobaciones de arquitectura y OpenAPI versionado y generado. Se usó correo de pruebas.
+
+Las fuentes acumuladas para sincronizar con `gtog_app` en 8.4.4 y 8.4.5 son el
+[OpenAPI versionado](openapi.json), la [definición funcional](definicion-funcional.md) y los
+[casos de uso](casos-de-uso.md). Cubren vínculo, alta, activación, respuesta y Participo.
+Las comprobaciones de ambos recorridos y del correo controlado quedan pendientes para
+[8.4.6](casos-de-uso.md#validación-manual-de-843-en-846).
 
 ### Eventos con fecha por definir — implementación cerrada
 
@@ -634,9 +663,9 @@ de rotación e invalidación, respectivamente; ambas condiciones se restauraron 
 Con servidor real se comprueba también el cambio A→B usando la misma cookie: el id antiguo deja de servir,
 invalidar A no afecta a B e invalidar B sí lo rechaza. Logout y expiración eliminan los ids del registro.
 
-**CSRF.** Login y registro lo conservan. Solo `/api/invitations/**` se excluye, porque su credencial es el
-token de la ruta y no una cookie que el navegador envíe solo. La cookie `XSRF-TOKEN` se emite en el primer
-`GET` y se compara el valor crudo con la cabecera. Un rechazo CSRF es 403.
+**CSRF.** Login y registro lo conservan. Solo se excluyen las peticiones a `/api/invitations/**` sin sesión
+autenticada. Cualquier escritura con sesión, incluidas las de Participo y las de invitación, exige el
+valor crudo de la cookie `XSRF-TOKEN` en la cabecera. Un rechazo CSRF es 403.
 
 **Rutas públicas:** `/api/invitations/**`, `GET /actuator/health` y los POST de registro, login,
 activación, reenvío de verificación y recuperación. Actuator solo expone salud y oculta sus detalles
@@ -644,7 +673,8 @@ y componentes. El OpenAPI generado y Swagger UI están habilitados únicamente c
 `local`. El contrato versionado sigue en `docs/openapi.json`.
 El resto de los controladores exige sesión. `POST /api/auth/logout` lo atiende un filtro antes
 de la autorización y responde 204 con CSRF válido incluso sin sesión previa.
-Las escrituras públicas siguen sujetas a CSRF salvo `/api/invitations/**`.
+Participo exige sesión y verifica el vínculo en el servidor. Un evento inexistente, ajeno, borrador o
+con participación eliminada devuelve el mismo 404.
 
 **El enlace de la sala se filtra en el servidor.** Si viajara en la respuesta confiando en que Angular no lo
 pinte, sería legible desde las herramientas del navegador. Solo se devuelve con el evento publicado y

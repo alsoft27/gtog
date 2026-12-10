@@ -3,8 +3,10 @@ package com.gtog.event.application;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
+import com.gtog.event.domain.model.Event;
+import com.gtog.event.domain.model.Guest;
 import com.gtog.event.domain.model.EventComment;
 import com.gtog.event.domain.model.GuestAccountLink;
 import com.gtog.event.domain.model.GuestIdentityConflictException;
@@ -52,7 +54,7 @@ public class EventWallService implements EventWallUseCase {
 	@Override
 	public Publication publish(Access access, UUID requestId, String input) {
 		var wall = authorize(access);
-		return write(access, wall, () -> publish(wall, requestId, input));
+		return write(access, wall, current -> publish(current, requestId, input));
 	}
 
 	private Publication publish(Wall wall, UUID requestId, String input) {
@@ -78,27 +80,29 @@ public class EventWallService implements EventWallUseCase {
 	@Override
 	public void delete(Access access, String commentId) {
 		var wall = authorize(access);
-		write(access, wall, () -> {
-			wall.policy().requireWrite();
-			if (!comments.delete(wall.eventId(), commentId, wall.policy().actor())) {
+		write(access, wall, current -> {
+			current.policy().requireWrite();
+			if (!comments.delete(current.eventId(), commentId, current.policy().actor())) {
 				throw new EventCommentException(NOT_FOUND);
 			}
 			return null;
 		});
 	}
 
-	private <T> T write(Access access, Wall wall, Supplier<T> operation) {
-		if (wall.link() == null) { return operation.get(); }
+	private <T> T write(Access access, Wall wall, Function<Wall, T> operation) {
+		if (wall.link() == null) { return operation.apply(wall); }
 		return accounts.withAccountLock(wall.link().userId(), () -> {
-			if (!accountAllowsWrite(access, wall.link())) {
+			var current = access instanceof Participation ? authorize(access) : wall;
+			if (!accountAllowsWrite(access, current.link())) {
 				throw new GuestIdentityConflictException(GuestIdentityConflictException.Reason.AUTHENTICATION_REQUIRED);
 			}
-			return operation.get();
+			return operation.apply(current);
 		});
 	}
 
 	private boolean accountAllowsWrite(Access access, GuestAccountLink link) {
 		if (link == null) { return true; }
+		if (access instanceof Participation) { return true; }
 		var invitation = (Invitation) access;
 		if (invitation.sessionUserId() != null && !link.userId().equals(invitation.sessionUserId())) { return false; }
 		return accounts.findByEmail(link.identityEmail()).filter(account -> link.equals(account.link()))
@@ -129,10 +133,18 @@ public class EventWallService implements EventWallUseCase {
 						.orElseThrow(InvitationNotFoundException::new);
 				var guest = event.getGuests().stream().filter(candidate -> candidate.getToken().equals(invitation.token()))
 						.findFirst().orElseThrow(InvitationNotFoundException::new);
-				yield new Wall(event.getId(), new EventCommentPolicy(event.getStatus(),
-						new EventComment.Author(EventComment.AuthorType.GUEST, guest.getId(), guest.getName())), guest.getAccountLink());
+				yield guestWall(event, guest);
+			}
+			case Participation participation -> {
+				var part = GuestParticipation.find(events, participation.eventId(), participation.userId());
+				yield guestWall(part.event(), part.guest());
 			}
 		};
+	}
+
+	private Wall guestWall(Event event, Guest guest) {
+		return new Wall(event.getId(), new EventCommentPolicy(event.getStatus(),
+				new EventComment.Author(EventComment.AuthorType.GUEST, guest.getId(), guest.getName())), guest.getAccountLink());
 	}
 
 	private record Wall(String eventId, EventCommentPolicy policy, GuestAccountLink link) {}

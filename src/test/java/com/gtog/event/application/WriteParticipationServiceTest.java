@@ -31,7 +31,7 @@ class WriteParticipationServiceTest {
 	private final WriteParticipationUseCase.Command command = command("secret-token", List.of("yes-id"));
 
 	@BeforeEach
-	void setUp() { service = new WriteParticipationService(events, null, responses, null, null, mock(com.gtog.event.domain.port.out.ParticipantAccountWritePort.class), DirectEventConsistency.INSTANCE, Clock.fixed(NOW, ZoneOffset.UTC)); }
+	void setUp() { service = new WriteParticipationService(events, null, responses, null, null, mock(com.gtog.event.domain.port.out.ParticipantAccountWritePort.class), DirectEventConsistency.INSTANCE, Clock.fixed(NOW, ZoneOffset.UTC), null); }
 
 	@Test
 	void unknownTokenDoesNotWrite() {

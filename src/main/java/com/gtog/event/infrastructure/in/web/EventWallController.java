@@ -11,6 +11,7 @@ import com.gtog.event.domain.port.out.EventCommentRepositoryPort.Position;
 import com.gtog.user.infrastructure.out.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -79,6 +80,48 @@ class EventWallController {
 	ResponseEntity<Void> deleteGuest(@PathVariable String token, @PathVariable String commentId,
 			@AuthenticationPrincipal AuthenticatedUser principal) {
 		return delete(invitation(token, principal), commentId);
+	}
+
+	@Operation(summary = "Consulta el muro de una participación propia", tags = "Participations",
+			security = @SecurityRequirement(name = "session"))
+	@ApiResponse(responseCode = "200", description = "Página del muro")
+	@ApiResponse(responseCode = "401", description = "Autenticación requerida")
+	@ApiResponse(responseCode = "404", description = "Participación no disponible")
+	@GetMapping("/api/participations/{eventId}/comments")
+	ResponseEntity<EventCommentPageResponse> listParticipationComments(@PathVariable String eventId,
+			@AuthenticationPrincipal AuthenticatedUser principal,
+			@RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) String cursor) {
+		return list(new EventWallUseCase.Participation(eventId, principal.getUserId()), cursor, limit);
+	}
+
+	@Operation(summary = "Publica con la identidad del invitado vinculado", tags = "Participations",
+			security = @SecurityRequirement(name = "session"))
+	@ApiResponse(responseCode = "201", description = "Comentario publicado")
+	@ApiResponse(responseCode = "200", description = "Reintento de la misma publicación")
+	@ApiResponse(responseCode = "401", description = "Autenticación requerida")
+	@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido")
+	@ApiResponse(responseCode = "404", description = "Participación no disponible")
+	@ApiResponse(responseCode = "409", description = "Muro de solo lectura o conflicto de idempotencia")
+	@ApiResponse(responseCode = "429", description = "Límite de frecuencia compartido con el enlace individual")
+	@PostMapping("/api/participations/{eventId}/comments")
+	ResponseEntity<EventCommentResponse> postParticipationComment(@PathVariable String eventId,
+			@AuthenticationPrincipal AuthenticatedUser principal, @RequestHeader("Idempotency-Key") String key,
+			@RequestBody EventCommentRequest request) {
+		return publish(new EventWallUseCase.Participation(eventId, principal.getUserId()), key, request,
+				"/api/participations/" + eventId + "/comments/");
+	}
+
+	@Operation(summary = "Elimina un comentario propio de la participación", tags = "Participations",
+			security = @SecurityRequirement(name = "session"))
+	@ApiResponse(responseCode = "204", description = "Comentario eliminado")
+	@ApiResponse(responseCode = "401", description = "Autenticación requerida")
+	@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido")
+	@ApiResponse(responseCode = "404", description = "Participación o comentario no disponibles")
+	@ApiResponse(responseCode = "409", description = "Muro de solo lectura")
+	@DeleteMapping("/api/participations/{eventId}/comments/{commentId}")
+	ResponseEntity<Void> deleteParticipationComment(@PathVariable String eventId, @PathVariable String commentId,
+			@AuthenticationPrincipal AuthenticatedUser principal) {
+		return delete(new EventWallUseCase.Participation(eventId, principal.getUserId()), commentId);
 	}
 
 	private EventWallUseCase.Invitation invitation(String token, AuthenticatedUser principal) {

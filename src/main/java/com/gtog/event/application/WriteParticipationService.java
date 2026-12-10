@@ -22,10 +22,11 @@ class WriteParticipationService implements WriteParticipationUseCase {
 	private final GuestIdentityPolicy identities;
 	private final EventConsistencyPort consistency;
 	private final Clock clock;
+	private final HostNamesPort hostNames;
 
 	WriteParticipationService(EventRepositoryPort events, EventGuestRepositoryPort guests, GuestResponseRepositoryPort responses,
 			PublicInvitationRepositoryPort invitations, PublicInvitationService publicGuests, ParticipantAccountWritePort accounts,
-			EventConsistencyPort consistency, Clock clock) {
+			EventConsistencyPort consistency, Clock clock, HostNamesPort hostNames) {
 		this.events = events;
 		this.guests = guests;
 		this.responses = responses;
@@ -35,6 +36,7 @@ class WriteParticipationService implements WriteParticipationUseCase {
 		this.identities = new GuestIdentityPolicy(accounts);
 		this.consistency = consistency;
 		this.clock = clock;
+		this.hostNames = hostNames;
 	}
 
 	@Override
@@ -48,6 +50,24 @@ class WriteParticipationService implements WriteParticipationUseCase {
 			}
 		}
 		return committed.result();
+	}
+
+	@Override
+	public ParticipationDetail respond(String eventId, String userId, Selection selection) {
+		return consistency.write(() -> {
+			var part = GuestParticipation.find(events, eventId, userId);
+			var event = part.event();
+			var now = clock.instant();
+			var availability = validateSelection(event, selection, now);
+			fenceEvent(event);
+			var result = store(event, part.guest(), selection, availability, now, false, true, false, null);
+			var hostName = hostNames.findNames(java.util.Set.of(event.getHostId())).get(event.getHostId());
+			return new ParticipationDetail(eventId, hostName, result.invitation());
+		});
+	}
+
+	private void fenceEvent(Event event) {
+		if (!events.fenceGuestResponse(event)) { throw new EventConcurrentModificationException(); }
 	}
 
 	private Committed persist(Command command) {
@@ -68,7 +88,7 @@ class WriteParticipationService implements WriteParticipationUseCase {
 		Guest guest = identity.guest();
 		boolean created = guest == null;
 		if (account != null && !accounts.fenceAccount(account)) { throw new ParticipantAccountRaceException(); }
-		if (!created && !events.fenceGuestResponse(event)) { throw new EventConcurrentModificationException(); }
+		if (!created) { fenceEvent(event); }
 		if (created) {
 			String name = command.session() == null ? command.name() : command.session().name();
 			guest = publicGuests.addPublicGuest(event, access.publicToken(), name, null, command.phone(), now);
