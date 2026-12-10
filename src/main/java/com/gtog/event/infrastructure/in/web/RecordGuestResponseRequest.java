@@ -14,7 +14,7 @@ public record RecordGuestResponseRequest(
 		@ArraySchema(minItems = 1, uniqueItems = true, arraySchema = @Schema(description = "Identificadores distintos de opciones del evento"))
 		List<String> responseOptionIds,
 		@Schema(description = "Formato anterior de entrada para una opción", deprecated = true) String responseOptionId,
-		@Schema(description = "Correo opcional, solo se almacena en la respuesta") String email,
+		@Schema(description = "Correo opcional para resolver la identidad de la participación") String email,
 		@Schema(description = "Versión leída de la invitación. Ausente equivale a cero.") Long scheduleVersion,
 		@Schema(hidden = true) boolean legacyCommentProvided) {
 

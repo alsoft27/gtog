@@ -15,8 +15,13 @@ el frontend Angular actualizado en `gtog_app`. Los requisitos de publicación si
 **Evolución aprobada para la primera publicación.** El
 [bloque 8.4](plan-iteracion-1.md#bloque-84--experiencia-del-invitado-y-participación-vinculada-a-cuentas)
 mantiene la participación sin cuenta cuando se omite el correo y añade la posibilidad de vincularla
-a una cuenta GTog. La etapa 8.4.1 prepara el modelo. Los flujos y el contrato HTTP descritos aquí
-siguen vigentes hasta que se integren las etapas siguientes.
+a una cuenta GTog. La etapa 8.4.2 registra el alta pública y la respuesta a la vez. Un participante
+sin correo conserva su enlace y cookie. Con correo, una cuenta pendiente puede recibir un enlace
+de activación y actualizar su respuesta en plazo. Una cuenta activa debe iniciar sesión para escribir.
+Conocer el correo de una cuenta pendiente permite actualizar su respuesta cuando el evento lo permite.
+Esa autorización devuelve solo un acuse y no otorga acceso a su enlace, al muro ni a la información
+privada del evento. Se mantiene la enumeración indirecta de cuentas activas como riesgo aceptado,
+pendiente de las medidas frente a abuso de 8.3.
 
 ---
 
@@ -253,7 +258,7 @@ canJoin=false y bloquea el alta; desactivar o revocar el enlace da el mismo 404 
 
 **Activar una cuenta.** El anfitrión indica nombre y correo. El registro responde 202 y solicita
 el envío del correo de activación en segundo plano. El titular abre el enlace y establece su
-contraseña. La aplicación envía el token del fragmento, la contraseña y la zona horaria con CSRF.
+contraseña. La aplicación consulta con CSRF los datos del token sin consumirlo. El titular puede editar el nombre y confirmar la contraseña. El correo se muestra como solo lectura. Al activar, la aplicación envía el token, nombre, contraseña y zona horaria con CSRF.
 La cuenta queda habilitada al guardar estos datos y consumir el token. Después, el anfitrión inicia
 sesión. Mientras la cuenta está pendiente, el login devuelve 401 y se puede solicitar un reenvío por
 correo, con respuesta uniforme y cuota propia.

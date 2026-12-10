@@ -79,6 +79,7 @@ class GuestResponseControllerIntegrationTest {
 	@BeforeEach
 	void setUp() {
 		eventDocuments.deleteAll();
+		mongo.remove(new Query(), com.gtog.user.infrastructure.out.persistence.UserDocument.class);
 		mongo.remove(new Query(), GuestResponseDocument.class);
 		fixed(NOW);
 		token = responseEvent(EventStatus.PUBLISHED, false, null).getGuests().getFirst().getToken();
@@ -90,8 +91,8 @@ class GuestResponseControllerIntegrationTest {
 		var result = respond("yes-id", null, "response-only@example.com");
 		assertThat(result.getResponse().getStatus()).isEqualTo(200);
 		assertThat(result.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
-		var stored = responses.find(event.getId(), token).orElseThrow();
-		assertThat(stored.email()).isEqualTo("response-only@example.com");
+		assertThat(events.findById(event.getId()).orElseThrow().getGuests().getFirst().getAccountLink().identityEmail())
+				.isEqualTo("response-only@example.com");
 		String body = result.getResponse().getContentAsString();
 		assertThat(body).contains("yes-id", "answeredAt", "updatedAt");
 		assertThat(body).doesNotContain(token, "response-only@example.com", "host-1",
@@ -106,14 +107,14 @@ class GuestResponseControllerIntegrationTest {
 		assertThat(getBody).doesNotContain(token, "response-only@example.com", "host-1",
 				event.getGuests().get(1).getToken(), event.getGuests().get(1).getEmail(), event.getGuests().get(1).getName());
 		assertThat(output.getAll()).doesNotContain(token, "Private comment", "response-only@example.com");
-		assertThat(events.findById(event.getId()).orElseThrow().getVersion()).isZero();
+		assertThat(events.findById(event.getId()).orElseThrow().getVersion()).isEqualTo(1L);
 	}
 
 	@Test
 	void aDuplicateReturns409WithoutLeakingItsTokenInTheBodyOrLogs(CapturedOutput output) throws Exception {
 		seed(EventStatus.PUBLISHED, false, null);
 		assertThat(respond("yes-id", null, "first-private@example.com").getResponse().getStatus()).isEqualTo(200);
-		var duplicate = respond("no-id", null, "second-private@example.com");
+		var duplicate = respond("no-id", null, "first-private@example.com");
 		assertProblem(duplicate, 409);
 		assertThat(duplicate.getResponse().getContentAsString()).contains("Response changes are not allowed")
 				.doesNotContain(token, "first-private@example.com", "second-private@example.com", "E11000");
@@ -215,7 +216,7 @@ class GuestResponseControllerIntegrationTest {
 	@Test
 	void duplicateTranslationDoesNotRetainTheDriverCauseOrItsMessage() {
 		Event event = seed(EventStatus.PUBLISHED, false, null);
-		var r = com.gtog.event.domain.model.GuestResponse.create(event, token, List.of("yes-id"), null, NOW);
+		var r = com.gtog.event.domain.model.GuestResponse.create(event, token, List.of("yes-id"), NOW);
 		responses.insert(r);
 		assertThatThrownBy(() -> responses.insert(r)).isInstanceOf(ResponseChangeNotAllowedException.class)
 				.hasNoCause().hasMessage("Response changes are not allowed");
@@ -244,7 +245,7 @@ class GuestResponseControllerIntegrationTest {
 		assertThat(respond("no-id", " ", null).getResponse().getStatus()).isEqualTo(200);
 		var stored = responses.find("event-id", token).orElseThrow();
 		assertThat(stored.responseOptionIds()).containsExactly("no-id");
-		assertThat(stored.email()).isNull();
+		assertThat(mongo.getCollection("responses").find(new org.bson.Document("guestToken", token)).first()).doesNotContainKey("email");
 		assertThat(stored.answeredAt()).isEqualTo(NOW);
 		assertThat(stored.updatedAt()).isEqualTo(NOW.plusSeconds(1));
 		assertThat(mongo.count(new Query(), GuestResponseDocument.class)).isEqualTo(1);
@@ -291,7 +292,7 @@ class GuestResponseControllerIntegrationTest {
 	@Test
 	void getTreatsAResponseToAnAbsentOptionAsUnconfirmedWithoutFailing() throws Exception {
 		events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
-		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", token, List.of("removed-option"), null, NOW, NOW));
+		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", token, List.of("removed-option"), NOW, NOW));
 		assertConfirmationAccess(false);
 		mvc.perform(get(invitationPath())).andExpect(status().isOk())
 				.andExpect(jsonPath("$.myResponse.responseOptionIds[0]").value("removed-option"));
@@ -305,7 +306,7 @@ class GuestResponseControllerIntegrationTest {
 	void anotherGuestsConfirmationDoesNotExposeTheMeetingOrTheirResponse() throws Exception {
 		Event event = events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
 		var other = event.getGuests().get(1);
-		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", other.getToken(), List.of("yes-id"), "other-response@example.com", NOW, NOW));
+		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", other.getToken(), List.of("yes-id"), NOW, NOW));
 		String body = mvc.perform(get(invitationPath())).andExpect(status().isOk())
 				.andExpect(jsonPath("$.myResponse").doesNotExist()).andReturn().getResponse().getContentAsString();
 		assertThat(body).doesNotContain(URL, PASSWORD, ROOM, INSTRUCTIONS, other.getName(), other.getEmail(),
@@ -318,7 +319,7 @@ class GuestResponseControllerIntegrationTest {
 	@EnumSource(value = EventStatus.class, names = {"CANCELLED", "FINISHED"})
 	void getHidesConfirmationAccessInClosedStatesEvenForAnAttendanceResponse(EventStatus state) throws Exception {
 		events.save(responseEvent(state, true, null, LinkVisibility.ON_CONFIRMATION));
-		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", token, List.of("yes-id"), null, NOW, NOW));
+		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", token, List.of("yes-id"), NOW, NOW));
 		assertConfirmationAccess(false);
 	}
 
@@ -378,7 +379,7 @@ class GuestResponseControllerIntegrationTest {
 			boolean allowChanges, LocalDateTime deadline, Instant now, boolean expected) throws Exception {
 		Event event = seed(state, allowChanges, deadline);
 		if (answered) {
-			responses.insert(com.gtog.event.domain.model.GuestResponse.create(event, token, List.of("yes-id"), null, NOW));
+			responses.insert(com.gtog.event.domain.model.GuestResponse.create(event, token, List.of("yes-id"), NOW));
 		}
 		fixed(now);
 		mvc.perform(get(invitationPath())).andExpect(status().isOk())
@@ -518,7 +519,10 @@ class GuestResponseControllerIntegrationTest {
 		mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
 				.andExpect(jsonPath("$.paths['/api/invitations/{token}/response'].put.responses['200']").exists())
 				.andExpect(jsonPath("$.paths['/api/invitations/{token}/response'].put.responses['409']").exists())
-				.andExpect(jsonPath("$.paths['/api/invitations/{token}/response'].put.responses['422']").exists());
+				.andExpect(jsonPath("$.paths['/api/invitations/{token}/response'].put.responses['422']").exists())
+				.andExpect(jsonPath("$.paths['/api/invitations/join/{joinToken}'].post.responses['401']").exists())
+				.andExpect(jsonPath("$.paths['/api/invitations/{token}/comments'].post.responses['403']").exists())
+				.andExpect(jsonPath("$.paths['/api/auth/verify-email/preview'].post.responses['200']").exists());
 	}
 
 	private Event seed(EventStatus state, boolean changes, LocalDateTime deadline) {

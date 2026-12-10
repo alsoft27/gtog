@@ -54,7 +54,8 @@ contrato observado para cada método y ruta. Los ejemplos son extractos con valo
 | 1 | `GET /api/auth/me` anónimo (primera carga) | 401 y cookie `XSRF-TOKEN` |
 | 2 | `POST /api/auth/register` con `{name,email}` | 202 sin cuerpo ni sesión. El correo se tramita en segundo plano |
 | 3 | Abrir `<base>/verify-email#token=…` | Formulario para establecer la contraseña |
-| 4 | `POST /api/auth/verify-email` con `{token,newPassword,timeZone}` | 200 sin cuerpo. Cuenta activada, sin sesión |
+| 4 | `POST /api/auth/verify-email/preview` con `{token}` | 200 con `{name,email}`. El token sigue disponible. El correo se muestra sin edición. |
+| 5 | `POST /api/auth/verify-email` con `{token,name,newPassword,timeZone}` | 200 sin cuerpo. Cuenta activada, sin sesión. |
 | 5 | `POST /api/auth/login` con `{email,password}` | 200 con el usuario y cookie de sesión |
 | 6 | `GET /api/auth/me` | 200 con `emailVerified=true` |
 
@@ -63,7 +64,7 @@ credenciales incorrectas. El registro repetido y el reenvío responden uniformem
 Para reenviar, usa `POST /api/auth/resend-verification` con `{email}`, sin sesión, y espera 204
 sin cuerpo. Se aplica una cuota de una emisión cada cinco minutos, con cinco por ventana de 24 horas.
 
-La verificación responde 400 para un token inválido, caducado o usado. Una contraseña o zona
+La verificación responde 400 para un token inválido, caducado o usado. Un nombre, contraseña o zona
 inválida responde 422 y permite corregir los datos con el mismo token. La contraseña debe tener
 al menos 8 unidades de longitud (UTF-16) y ocupar como máximo 72 bytes UTF-8.
 
@@ -98,7 +99,7 @@ Con el token leído del enlace y el par de cookie y cabecera CSRF:
 POST /api/auth/verify-email
 Content-Type: application/json
 
-{"token":"<token del fragmento>","newPassword":"contraseña de ejemplo","timeZone":"Europe/Madrid"}
+{"token":"<token del fragmento>","name":"Nombre definitivo","newPassword":"contraseña de ejemplo","timeZone":"Europe/Madrid"}
 ```
 
 ---
@@ -459,7 +460,7 @@ explícito por ninguna y un invitado pendiente se representan así:
 Solo se muestran nombres y votos de invitados actuales en la ronda vigente. La vista
 previa del enlace público omite el resultado.
 
-**Actor:** invitado con su enlace. **Sin sesión ni CSRF.** **Resultado:** respuesta registrada.
+**Actor:** invitado con su enlace. Para escribir, una cuenta activa debe iniciar sesión. Toda escritura con sesión exige CSRF.
 
 ### Flujo principal
 
@@ -507,7 +508,7 @@ previa del enlace público omite el resultado.
   singular `responseOptionId` aún se acepta en la entrada para una opción.
 - Copia `scheduleVersion` desde el GET de fecha fija. En caso de 409 `STALE_SCHEDULE`, recarga la
   invitación y enseña el nuevo horario antes de que el invitado vuelva a enviar.
-- **El correo opcional de la respuesta** se guarda sin uso: no se muestra al anfitrión ni se le escribe.
+- El correo opcional se usa para la identidad del participante. Nunca se muestra al anfitrión ni se copia al contacto.
 - `comment` ausente, nulo o en blanco se descarta. El contenido nuevo se publica explícitamente en
   el muro del evento (UC-6).
 - El calendario de fecha fija no incluye contactos ni token y respeta el filtro de sala. `FINISHED` devuelve 200 sin
@@ -700,68 +701,60 @@ su enlace individual, sin aprobación del anfitrión. Es otra credencial: nunca 
 | 1, anfitrión | POST /api/events con publicInvitationEnabled=true, o PUT /api/events/{id}/public-invitation `{enabled:true}` | En DRAFT expresa intención, `{enabled:true,path:null}`; publicar genera el token |
 | 2, anfitrión | GET /api/events/{id}/public-invitation | 200 `{enabled,path}`; path `/j/<token>` solo si existe; no-store exacto |
 | 3, invitado | GET /api/invitations/join/{joinToken} | 200 con vista previa, canJoin y alreadyJoined; no escribe |
-| 4, invitado | POST /api/invitations/join/{joinToken} `{name,email?,phone?}` | 201 `{invitationPath}` y cookie HttpOnly; no-store exacto |
-| 5, navegador propio | GET join con esa cookie | alreadyJoined=true y su invitationPath; redirigir a `/r/{token}` y continuar UC-3 |
+| 4, invitado | POST /api/invitations/join/{joinToken} con identidad opcional y respuesta | 201 con respuesta, enlace personal nuevo y cookie HttpOnly, o 200 con acuse al actualizar |
+| 5, navegador propio | GET join con la cookie de alta | Recupera únicamente el enlace propio. Con una cuenta activa, debe iniciar sesión para editar |
 
-El interruptor exige propiedad y sesión (404 si es ajeno), además CSRF en PUT. DRAFT solo cambia intención;
-PUBLISHED permite activar idempotentemente, desactivar y reactivar con un token distinto. PUT en CANCELLED
-o FINISHED da 409; GET sigue dando 200 y muestra el enlace conservado, inerte. EventResponse solo incluye
-publicInvitationEnabled, nunca el token. Revocar no borra invitados ni sus enlaces individuales.
+El interruptor del anfitrión exige sesión, propiedad y CSRF en PUT. Revocar el enlace público conserva
+las participaciones creadas. En la vista previa, `canJoin` indica si hay plaza y `acceptsResponses` si
+la ventana admite respuestas. Un evento lleno puede admitir actualizaciones.
 
-La vista previa no expone anfitrión, invitados ni contactos: título, descripción, estado, modalidad,
-fechas locales/UTC, zona, venue presencial o solo plataforma online. CANCELLED/FINISHED dan 200 con
-canJoin=false; POST devuelve JOIN_CLOSED. DRAFT, desactivado, revocado e inventado comparten el mismo 404.
+Para FIXED_DATE, se envía la selección completa y la versión de planificación vista en el GET:
 
-Nombre recortado, 1–100 caracteres sin controles; contactos opcionales, pero válidos si vienen. Si uno ya
-existe en cualquier invitado, se descartan ambos en silencio: nunca se revela el enlace de otra persona.
-La nueva respuesta es indistinguible de un alta sin conflicto. Máximo público 25 y total 500, configurables,
-comprobados atómicamente. La admisión reutiliza la política de primera respuesta, con Clock.
-
-**Orden de errores del POST** (JSON normal con @RequestBody):
-
-| Orden | Comprobación | Resultado |
-|---|---|---|
-| 1 | Cuerpo ilegible o ausente | 400 del framework |
-| 2 | Enlace desconocido, desactivado, revocado o DRAFT | 404 indistinguible |
-| 3 | Cookie de un PUBLIC_LINK vivo de este evento | 409, code=ALREADY_JOINED, incluso si cerró |
-| 4 | Evento no admite una primera respuesta | 409, code=JOIN_CLOSED, antes de validar campos |
-| 5 | Nombre/contactos inválidos | 422, errors `[{field,code}]`, antes de comprobar plazas |
-| 6 | Plazas públicas agotadas | 409, code=PUBLIC_LINK_FULL |
-| 7 | Capacidad total agotada | 409, code=CAPACITY_EXCEEDED |
-
-No se repiten datos personales ni credenciales en errores o logs. Instance `/api/invitations`, detalle fijo,
-no-store exacto y sin Set-Cookie en todos los errores; las extensiones se validan mediante lista blanca.
-Un Accept incompatible da 406 antes del alta, sin escribir. También se aplican 405, 415 y 500 saneados.
-
-Cookie solo en el 201: nombre `gtog_join_<16 hex SHA-256(joinToken)>`, valor guestToken, HttpOnly,
-Path=/api/invitations/join, Max-Age 30 días, SameSite=Lax por defecto. Secure se deduce de la URL pública
-(https=true) y es configurable, igual que SameSite y duración. Solo reconoce PUBLIC_LINK de ESTE evento;
-cookie ajena, HOST, borrada o con otro nombre se ignora. Es fricción: otro navegador o quitar la cookie
-permite otra alta. Frontend con withCredentials y política SameSite/Secure adecuada al despliegue.
-
-PUBLIC_LINK no recibe correo de gtog: UNVERIFIED_CONTACT sin reservas ni cuota, también tras editarlo.
-WhatsApp sí genera enlace si hay teléfono; sin él, NO_PHONE. Cuenta en el panel igual que HOST y conserva
-la cascada confirmada si se elimina tras responder. La conversión a invitado normal queda pendiente.
-Los nombres son texto de un anónimo: nunca HTML; neutralizar prefijos =, +, - o @ en futuras exportaciones CSV.
-
-### Ejemplo UC-5
-
-```http
-POST /api/invitations/join/{joinToken}
-Content-Type: application/json
-
-{"name":"Elena"}
+```json
+{"name":"Elena","response":{"scheduleVersion":0,"responseOptionIds":["yes-id"]}}
 ```
 
-```http
-HTTP/1.1 201 Created
-Cache-Control: no-store
+Para DATE_POLL, se envía la revisión y las candidatas seleccionadas. Una lista vacía significa ninguna:
 
-{"invitationPath":"/r/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"}
+```json
+{"name":"Elena","email":"elena@example.com","response":{"pollRevision":2,"candidateDateIds":[]}}
 ```
 
-Se emite además la cookie descrita, sin sesión ni CSRF. El recorrido manual completo está en
-`rest-api-join.http`, con jar real para el navegador A y otro cliente sin jar como navegador B.
+La primera inscripción correcta devuelve 201, `Set-Cookie` y un enlace personal nuevo. Un 200 debido a
+la coincidencia de correo de una cuenta pendiente, sin credencial propia, devuelve solo el acuse:
+
+```json
+{"response":{"pollRevision":2,"candidateDateIds":[]}}
+```
+
+El correo es opcional, solo se solicita una vez y nunca se copia como contacto del anfitrión. Si el
+invitado ya tenía una participación sin correo, solo puede vincularla desde su enlace individual.
+Con sesión se usa la identidad autenticada y se exige CSRF. Una cuenta activa sin su sesión devuelve
+401 con `code=PARTICIPANT_AUTHENTICATION_REQUIRED`; después del login, puede repetirse la petición
+con cookie de sesión y cabecera CSRF. El código 403 indica CSRF inválido o ausente. Un conflicto de
+estado, de revisión, de identidad o de cupo devuelve 409; un cuerpo o selección inválidos devuelve
+400 o 422. Los errores se sanean, y todas las respuestas llevan `Cache-Control: no-store`.
+
+El POST y ambos PUT personales aceptan el correo opcional como identidad. El PUT devuelve la vista
+del invitado cuando su credencial acredita la participación elegida. Si actualiza otra participación
+pendiente por correo, solo devuelve el acuse. El recorrido local está en `rest-api-join.http`.
+
+### Validación manual de 8.4.2 con gtog_app
+
+1. Abrir dos perfiles de navegador. En fecha fija, inscribirse sin correo y comprobar que la misma
+   cookie recupera el enlace propio. En una consulta, enviar varias candidatas y después ninguna.
+2. Inscribirse con un buzón controlado. Tras recibir el enlace, consultar nombre y correo, editar el
+   nombre, confirmar la contraseña y activar. Comprobar que solo un login posterior abre sesión.
+3. Antes de activar, actualizar por correo desde el segundo perfil. Debe verse el acuse sin enlace
+   ni acceso a datos privados. Tras activar, comprobar el 401 sin sesión, el 403 con sesión sin CSRF y
+   el éxito al repetir la petición con la cuenta y la cabecera correctas.
+4. En un evento con el cupo lleno, editar una respuesta existente. Desde el enlace personal de un
+   invitado activo, comprobar lectura de respuesta y muro sin sesión, y publicar y borrar con sesión.
+5. Tras disociar las cookies entre perfiles, confirmar que aportar correo no toma una participación
+   anónima anterior. La vinculación posterior de esa participación requiere su enlace personal.
+
+Las pruebas de integración cubren estos permisos y escrituras con transporte falso. El recorrido
+de interfaz y el envío real de correo se reservan para la validación autorizada posterior.
 
 ## UC-6 · Muro de texto
 
@@ -776,7 +769,7 @@ al finalizar y es de solo lectura al cancelar. No se exige haber respondido ni c
 | Publicar | `POST /api/events/{id}/comments` | `POST /api/invitations/{token}/comments` | `{text}` e `Idempotency-Key`. 201 al crear, 200 al repetir |
 | Borrar | `DELETE /api/events/{id}/comments/{commentId}` | `DELETE /api/invitations/{token}/comments/{commentId}` | 204 |
 
-El anfitrión necesita CSRF al publicar o borrar. Las respuestas de invitación mantienen `no-store`.
+Publicar y borrar con sesión exige CSRF. Una cuenta activa con enlace individual mantiene la lectura, y sus escrituras requieren su propia sesión. Las respuestas de invitación mantienen `no-store`.
 Un visitante de `/j/:joinToken` usa el muro desde la invitación individual tras el alta. El texto se
 muestra a los participantes como texto plano. El límite es una publicación por intervalo fijo de
 diez segundos por autor y evento, con 429 y `Retry-After` al superarlo. Los ejemplos completos, los
@@ -826,7 +819,8 @@ GlobalExceptionHandler y los tests de autenticación, recuperación y sesión co
 |---|---|---|---|---|
 | POST /api/auth/register | No | Sí | 202 sin cuerpo uniforme | 400, 403, 422 |
 | POST /api/auth/login | No | Sí | 200 + AuthUserResponse + sesión | 400, 401 credenciales, 403 |
-| POST /api/auth/verify-email | No | Sí | 200 sin cuerpo y sin sesión | 400 token, 403, 422 contraseña o zona |
+| POST /api/auth/verify-email/preview | No | Sí | 200 con `{name,email}` y token reutilizable | 400 token, 403 |
+| POST /api/auth/verify-email | No | Sí | 200 sin cuerpo y sin sesión | 400 token, 403, 422 nombre, contraseña o zona |
 | POST /api/auth/resend-verification | No | Sí | 204 sin cuerpo uniforme | 400, 403, 422 formato de correo |
 | GET /api/auth/me | Sí | No | 200 + AuthUserResponse vigente | 401; el anónimo recibe XSRF-TOKEN |
 | POST /api/auth/forgot-password | No | Sí | 202 sin cuerpo uniforme | 400 cuerpo, 403, 422 formato de correo |
@@ -872,8 +866,8 @@ DownloadInvitationCalendarService, ResponseAcceptancePolicy y sus tests de integ
 | Método y ruta completos | Sesión | CSRF | Éxito | Errores |
 |---|---|---|---|---|
 | GET /api/invitations/{token} | No | No | 200 + InvitationResponse, también CANCELLED/FINISHED; pollResults en DATE_POLL tras el plazo, no-store exacto | 404 mismo detalle para DRAFT y token desconocido; 500 datos almacenados inválidos |
-| PUT /api/invitations/{token}/response | No | No | Fecha fija: 200 + InvitationResponse actualizada, no-store exacto | 400 cuerpo, 404, 409 tipo/estado/plazo/fin/cambio bloqueado, 422 opción/correo/campo antiguo comment, 500 datos almacenados inválidos |
-| PUT /api/invitations/{token}/availability | No | No | Consulta: 200 + InvitationResponse con myAvailability, no-store exacto | 400 cuerpo, 404, 409 tipo/estado/plazo/revisión/cambio bloqueado, 422 revisión o candidatas inválidas, 500 almacenamiento |
+| PUT /api/invitations/{token}/response | Si la cuenta está activa | Con sesión | Fecha fija: 200 + InvitationResponse actualizada, no-store exacto | 400 cuerpo, 404, 409 tipo/estado/plazo/fin/cambio bloqueado, 422 opción/correo/campo antiguo comment, 500 datos almacenados inválidos |
+| PUT /api/invitations/{token}/availability | Si la cuenta está activa | Con sesión | Consulta: 200 + InvitationResponse con myAvailability, no-store exacto | 400 cuerpo, 404, 409 tipo/estado/plazo/revisión/cambio bloqueado, 422 revisión o candidatas inválidas, 500 almacenamiento |
 | GET /api/invitations/{token}/calendar | No | No | Fecha fija: 200 text/calendar, attachment, no-store exacto; también FINISHED | 404 DRAFT/token desconocido, 409 CANCELLED o DATE_POLL, 500 generación o datos almacenados inválidos |
 
 ### UC-4: consultas del anfitrión
@@ -897,7 +891,7 @@ PreviewPublicInvitationService, PublicInvitationRepositoryAdapter y sus tests co
 | GET /api/events/{id}/public-invitation | Sí | No | 200 `{enabled,path}`, todos los estados, no-store exacto | 401, 404 |
 | PUT /api/events/{id}/public-invitation | Sí | Sí | 200 `{enabled,path}`, DRAFT/PUBLISHED, no-store exacto | 400, 401 con CSRF válido sin sesión, 403 CSRF, 404, 409 estado/carrera |
 | GET /api/invitations/join/{joinToken} | No | No | 200 vista previa; CANCELLED/FINISHED con canJoin=false; no-store exacto | 404; 405, 406, 500 saneados |
-| POST /api/invitations/join/{joinToken} | No | No | 201 `{invitationPath}` y cookie, no-store exacto | 400, 404, 409 ALREADY_JOINED/JOIN_CLOSED/PUBLIC_LINK_FULL/CAPACITY_EXCEEDED, 422 errors por campo; 405, 406, 415, 500 saneados |
+| POST /api/invitations/join/{joinToken} | Si la cuenta está activa | Con sesión | 201 con respuesta, enlace y cookie, o 200 con acuse | 400, 401, 403, 404, 409, 422. Errores saneados. |
 
 ### UC-6: muro de texto
 
@@ -910,5 +904,5 @@ Fuentes: `EventWallController`, `EventWallService`, `EventCommentRepositoryAdapt
 | POST /api/events/{id}/comments | Sí | Sí | 201 con comentario y Location, 200 al repetir | 400, 401, 403, 404, 409, 422, 429 |
 | DELETE /api/events/{id}/comments/{commentId} | Sí | Sí | 204 | 401, 403, 404, 409 |
 | GET /api/invitations/{token}/comments | No | No | 200 con página | 400, 404 |
-| POST /api/invitations/{token}/comments | No | No | 201 con comentario y Location relativa, 200 al repetir | 400, 404, 409, 422, 429 |
-| DELETE /api/invitations/{token}/comments/{commentId} | No | No | 204 | 404, 409 |
+| POST /api/invitations/{token}/comments | Si la cuenta está activa | Con sesión | 201 con comentario y Location relativa, 200 al repetir | 400, 404, 409, 422, 429 |
+| DELETE /api/invitations/{token}/comments/{commentId} | Si la cuenta está activa | Con sesión | 204 | 404, 409 |

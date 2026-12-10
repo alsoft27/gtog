@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
-import org.junit.jupiter.params.provider.ValueSource;
 import static com.gtog.event.InvitationTestFixtures.NOW;
 import static com.gtog.event.ResponseTestFixtures.responseEvent;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,7 +15,7 @@ class GuestResponseTest {
 	@Test
 	void acceptsDistinctOptionsAndCopiesTheSelection() {
 		var selected = new java.util.ArrayList<>(List.of("no-id", "yes-id"));
-		var response = GuestResponse.create(event(), "secret", selected, null, NOW);
+		var response = GuestResponse.create(event(), "secret", selected, NOW);
 		selected.clear();
 		assertThat(response.responseOptionIds()).containsExactly("no-id", "yes-id");
 	}
@@ -24,35 +23,27 @@ class GuestResponseTest {
 	@Test
 	void rejectsAnEmptySelectionAndDuplicates() {
 		for (List<String> selection : List.of(List.<String>of(), List.of("yes-id", "yes-id"))) {
-			assertThatThrownBy(() -> GuestResponse.create(event(), "secret", selection, null, NOW))
+			assertThatThrownBy(() -> GuestResponse.create(event(), "secret", selection, NOW))
 					.isInstanceOf(InvalidResponseOptionException.class);
 		}
 	}
 
 	@Test
 	void rejectsAnOptionThatDoesNotBelongToTheEvent() {
-		assertThatThrownBy(() -> GuestResponse.create(event(), "secret", List.of("foreign-option"), null, NOW))
+		assertThatThrownBy(() -> GuestResponse.create(event(), "secret", List.of("foreign-option"), NOW))
 				.isInstanceOf(InvalidResponseOptionException.class);
 	}
 
 	@Test
 	void rejectsAMissingOption() {
-		assertThatThrownBy(() -> GuestResponse.create(event(), "secret", null, null, NOW))
+		assertThatThrownBy(() -> GuestResponse.create(event(), "secret", null, NOW))
 				.isInstanceOf(InvalidResponseOptionException.class);
 	}
 
 
-	@ParameterizedTest
-	@ValueSource(strings = {"invalid", "a@b", "a b@example.com", "a\t@example.com"})
-	void rejectsInvalidEmail(String email) {
-		assertThatThrownBy(() -> GuestResponse.create(event(), "secret", List.of("yes-id"), email, NOW))
-				.isInstanceOf(InvalidResponseEmailException.class);
-	}
-
 	@Test
-	void normalizesValidEmailAndUsesTheSuppliedInstant() {
-		var response = GuestResponse.create(event(), "secret", List.of("yes-id"), " Guest@Example.com ", NOW);
-		assertThat(response.email()).isEqualTo("guest@example.com");
+	void usesTheSuppliedInstant() {
+		var response = GuestResponse.create(event(), "secret", List.of("yes-id"), NOW);
 		assertThat(response.answeredAt()).isEqualTo(NOW);
 		assertThat(response.updatedAt()).isEqualTo(NOW);
 		assertThat(response.toString()).doesNotContain("secret", "comment", "guest@example.com");
@@ -61,7 +52,7 @@ class GuestResponseTest {
 	@ParameterizedTest
 	@EnumSource(value = EventStatus.class, names = {"DRAFT", "CANCELLED", "FINISHED"})
 	void rejectsStatesOtherThanPublished(EventStatus status) {
-		assertThatThrownBy(() -> GuestResponse.create(responseEvent(status, true, null), "secret", List.of("yes-id"), null, NOW))
+		assertThatThrownBy(() -> GuestResponse.create(responseEvent(status, true, null), "secret", List.of("yes-id"), NOW))
 				.isInstanceOf(ResponseNotAcceptedException.class);
 	}
 

@@ -220,11 +220,11 @@ class EventWallIntegrationTest {
 		assertThat(send("GET", "/api/invitations/" + key + "/comments", null, Map.of()).statusCode()).isEqualTo(404);
 		assertThat(send("POST", "/api/invitations/" + key + "/comments", "{\"text\":\"No inscrito\"}",
 				Map.of("Idempotency-Key", UUID.randomUUID().toString())).statusCode()).isEqualTo(404);
-		var joined = send("POST", join, "{\"name\":\"Nueva invitada\"}", Map.of());
+		var joined = send("POST", join, "{\"name\":\"Nueva invitada\",\"response\":{\"responseOptionIds\":[\"yes-id\"]}}", Map.of());
 		assertThat(joined.statusCode()).isEqualTo(201);
 		String path = JsonPath.parse(joined.body()).read("$.invitationPath");
 		String wall = "/api/invitations/" + path.substring(3) + "/comments";
-		assertThat(code(send("POST", join, "{\"name\":\"Sin plaza\"}", Map.of()))).isEqualTo("PUBLIC_LINK_FULL");
+		assertThat(code(send("POST", join, "{\"name\":\"Sin plaza\",\"response\":{\"responseOptionIds\":[\"yes-id\"]}}", Map.of()))).isEqualTo("PUBLIC_LINK_FULL");
 		assertThat(send("GET", wall, null, Map.of()).statusCode()).isEqualTo(200);
 		assertThat(send("PUT", "/api/events/event-id/public-invitation", "{\"enabled\":false}", host).statusCode()).isEqualTo(200);
 		assertThat(post(wall, Map.of(), UUID.randomUUID(), "Sigo invitada").statusCode()).isEqualTo(201);

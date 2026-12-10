@@ -3,8 +3,11 @@ package com.gtog.event.application;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.gtog.event.domain.model.EventComment;
+import com.gtog.event.domain.model.GuestAccountLink;
+import com.gtog.event.domain.model.GuestIdentityConflictException;
 import com.gtog.event.domain.model.EventCommentException;
 import com.gtog.event.domain.model.EventCommentPolicy;
 import com.gtog.event.domain.model.InvitationNotFoundException;
@@ -12,6 +15,7 @@ import com.gtog.event.domain.port.in.EventWallUseCase;
 import com.gtog.event.domain.port.out.EventCommentRepositoryPort;
 import com.gtog.event.domain.port.out.EventCommentRepositoryPort.Position;
 import com.gtog.event.domain.port.out.EventRepositoryPort;
+import com.gtog.event.domain.port.out.ParticipantAccountWritePort;
 import org.springframework.stereotype.Service;
 
 import static com.gtog.event.domain.model.EventCommentException.Reason.*;
@@ -21,11 +25,13 @@ public class EventWallService implements EventWallUseCase {
 	private final EventRepositoryPort events;
 	private final EventCommentRepositoryPort comments;
 	private final Clock clock;
+	private final ParticipantAccountWritePort accounts;
 
-	public EventWallService(EventRepositoryPort events, EventCommentRepositoryPort comments, Clock clock) {
+	public EventWallService(EventRepositoryPort events, EventCommentRepositoryPort comments, Clock clock, ParticipantAccountWritePort accounts) {
 		this.events = events;
 		this.comments = comments;
 		this.clock = clock;
+		this.accounts = accounts;
 	}
 
 	@Override
@@ -38,12 +44,18 @@ public class EventWallService implements EventWallUseCase {
 			var last = visible.getLast();
 			cursor = new Position(last.createdAt(), last.id());
 		}
-		return new Page(visible.stream().map(comment -> view(comment, wall.policy())).toList(), cursor, wall.policy().canPost());
+		boolean canWrite = wall.policy().canPost() && accountAllowsWrite(access, wall.link());
+		return new Page(visible.stream().map(comment -> new View(comment, canWrite && wall.policy().canDelete(comment)))
+				.toList(), cursor, canWrite);
 	}
 
 	@Override
 	public Publication publish(Access access, UUID requestId, String input) {
 		var wall = authorize(access);
+		return write(access, wall, () -> publish(wall, requestId, input));
+	}
+
+	private Publication publish(Wall wall, UUID requestId, String input) {
 		var policy = wall.policy();
 		policy.requireWrite();
 		String text = EventComment.normalizeText(input);
@@ -66,10 +78,31 @@ public class EventWallService implements EventWallUseCase {
 	@Override
 	public void delete(Access access, String commentId) {
 		var wall = authorize(access);
-		wall.policy().requireWrite();
-		if (!comments.delete(wall.eventId(), commentId, wall.policy().actor())) {
-			throw new EventCommentException(NOT_FOUND);
-		}
+		write(access, wall, () -> {
+			wall.policy().requireWrite();
+			if (!comments.delete(wall.eventId(), commentId, wall.policy().actor())) {
+				throw new EventCommentException(NOT_FOUND);
+			}
+			return null;
+		});
+	}
+
+	private <T> T write(Access access, Wall wall, Supplier<T> operation) {
+		if (wall.link() == null) { return operation.get(); }
+		return accounts.withAccountLock(wall.link().userId(), () -> {
+			if (!accountAllowsWrite(access, wall.link())) {
+				throw new GuestIdentityConflictException(GuestIdentityConflictException.Reason.AUTHENTICATION_REQUIRED);
+			}
+			return operation.get();
+		});
+	}
+
+	private boolean accountAllowsWrite(Access access, GuestAccountLink link) {
+		if (link == null) { return true; }
+		var invitation = (Invitation) access;
+		if (invitation.sessionUserId() != null && !link.userId().equals(invitation.sessionUserId())) { return false; }
+		return accounts.findByEmail(link.identityEmail()).filter(account -> link.equals(account.link()))
+				.map(account -> !account.active() || link.userId().equals(invitation.sessionUserId())).orElse(false);
 	}
 
 	private Publication replay(EventCommentRepositoryPort.Stored previous, String text, EventCommentPolicy policy) {
@@ -88,7 +121,7 @@ public class EventWallService implements EventWallUseCase {
 				var event = events.findById(host.eventId()).filter(candidate -> candidate.getHostId().equals(host.userId()))
 						.orElseThrow(() -> new EventCommentException(NOT_FOUND));
 				yield new Wall(event.getId(), new EventCommentPolicy(event.getStatus(),
-						new EventComment.Author(EventComment.AuthorType.HOST, host.userId(), host.name())));
+						new EventComment.Author(EventComment.AuthorType.HOST, host.userId(), host.name())), null);
 			}
 			case Invitation invitation -> {
 				var event = events.findByGuestToken(invitation.token())
@@ -97,10 +130,10 @@ public class EventWallService implements EventWallUseCase {
 				var guest = event.getGuests().stream().filter(candidate -> candidate.getToken().equals(invitation.token()))
 						.findFirst().orElseThrow(InvitationNotFoundException::new);
 				yield new Wall(event.getId(), new EventCommentPolicy(event.getStatus(),
-						new EventComment.Author(EventComment.AuthorType.GUEST, guest.getId(), guest.getName())));
+						new EventComment.Author(EventComment.AuthorType.GUEST, guest.getId(), guest.getName())), guest.getAccountLink());
 			}
 		};
 	}
 
-	private record Wall(String eventId, EventCommentPolicy policy) {}
+	private record Wall(String eventId, EventCommentPolicy policy, GuestAccountLink link) {}
 }

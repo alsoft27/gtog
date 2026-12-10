@@ -257,7 +257,7 @@ class InvitationSendingIntegrationTest {
 	}
 	@Test void aResponseAppearingAfterTheBatchReadIsRecheckedAndCompensated() throws Exception {
 		Guest guest = currentGuest();
-		doReturn(Optional.of(new com.gtog.event.domain.model.GuestResponse(event.getId(), guest.getToken(), java.util.List.of(event.getResponseOptions().getFirst().id()), null, NOW, NOW)))
+		doReturn(Optional.of(new com.gtog.event.domain.model.GuestResponse(event.getId(), guest.getToken(), java.util.List.of(event.getResponseOptions().getFirst().id()), NOW, NOW)))
 				.when(responses).find(event.getId(), guest.getToken());
 		var result = batch("{}");
 		assertThat(read(result, "$.results[0].reason")).isEqualTo("ALREADY_ANSWERED");
@@ -269,7 +269,7 @@ class InvitationSendingIntegrationTest {
 		event = events.save(event("event-id", EventStatus.PUBLISHED, event.getVersion(), guests));
 	}
 	private void answer(Guest guest) {
-		responses.insert(new com.gtog.event.domain.model.GuestResponse(event.getId(), guest.getToken(), java.util.List.of(event.getResponseOptions().getFirst().id()), "respuesta-privada@example.com", NOW, NOW));
+		responses.insert(new com.gtog.event.domain.model.GuestResponse(event.getId(), guest.getToken(), java.util.List.of(event.getResponseOptions().getFirst().id()), NOW, NOW));
 	}
 	private void quota(int count) {
 		mongo.updateFirst(Query.query(Criteria.where("id").is("host-1")), new Update().set("emailSendsInWindow", count).set("windowStartedAt", NOW), UserDocument.class);

@@ -52,6 +52,12 @@ public class SessionInvalidationAdapter implements SessionInvalidationPort {
 		}
 	}
 
+	public <T> T withAccountLock(String userId, java.util.function.Supplier<T> operation) {
+		synchronized (lock(userId)) {
+			return operation.get();
+		}
+	}
+
 	private Object lock(String userId) {
 		return locks[Math.floorMod(userId.hashCode(), locks.length)];
 	}

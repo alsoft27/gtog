@@ -88,7 +88,9 @@ class PublicJoinIntegrationTest {
 		Guest guest = currentGuests().getFirst();
 		assertThat(guest.getName()).isEqualTo("Ana"); assertThat(guest.getSource()).isEqualTo(GuestSource.PUBLIC_LINK);
 		assertThat(guest.getJoinedAt()).isEqualTo(NOW); assertThat(guest.getInvitationStatus()).isEqualTo(InvitationStatus.NOT_SENT);
-		assertThat(guest.getEmail()).isEqualTo(contacts.contains("email") ? "ana@example.com" : null);
+		assertThat(guest.getEmail()).isNull();
+		assertThat(guest.getAccountLink() == null ? null : guest.getAccountLink().identityEmail())
+				.isEqualTo(contacts.contains("email") ? "ana@example.com" : null);
 		assertThat(guest.getPhoneE164()).isEqualTo(contacts.contains("phone") ? "+34612345678" : null);
 		assertThat(guestToken(created)).isEqualTo(guest.getToken()).matches("[A-Za-z0-9_-]{43}").isNotEqualTo(event.getPublicInvitation().token());
 		assertThat(created.headers().firstValue("Location")).contains(path());
@@ -101,25 +103,25 @@ class PublicJoinIntegrationTest {
 				.modality(Modality.ONLINE).publicInvitationEnabled(true).onlineAccess(new OnlineAccess("Jitsi", "https://secret.example/room", "room-secret", "password-secret", "instructions-secret", LinkVisibility.ALWAYS, null)).build());
 		event = publisher.publish("host-1", online.getId()); Document before = bson();
 		var response = get(); assertThat(response.statusCode()).isEqualTo(200); noStore(response);
-		assertThat(response.body()).doesNotContain("host-1", "secret.example", "room-secret", "password-secret", "instructions-secret", "guest", "countsAsAttendance", event.getPublicInvitation().token());
+		assertThat(response.body()).doesNotContain("host-1", "secret.example", "room-secret", "password-secret", "instructions-secret", "guest", event.getPublicInvitation().token());
 		var json = JsonPath.parse(response.body());
 		assertThat(json.read("$.onlineAccessInfo.platform", String.class)).isEqualTo("Jitsi");
 		assertThat(json.read("$.canJoin", Boolean.class)).isTrue(); assertThat(json.read("$.alreadyJoined", Boolean.class)).isFalse();
 		assertThat(json.read("$.startsAtInstant", String.class)).isEqualTo("2027-01-01T18:00:00Z");
 		assertThat(bson()).isEqualTo(before);
 	}
-	@Test void duplicatedContactDiscardsBothAndIsIndistinguishableFromANonConflictingRegistration() throws Exception {
+	@Test void anEmailOnlyUpdateReturnsAnAcknowledgementWithoutAGuestCredential() throws Exception {
+		mongo.updateFirst(Query.query(org.springframework.data.mongodb.core.query.Criteria.where("id").is(event.getId())),
+				new org.springframework.data.mongodb.core.query.Update().set("allowResponseChange", true), EventDocument.class);
 		var existing = post("{\"name\":\"Original\",\"email\":\"ana@example.com\"}");
 		var duplicate = post("{\"name\":\"Otra\",\"email\":\" ANA@EXAMPLE.COM \",\"phone\":\"+34 612 345 678\"}");
-		var normal = post("{\"name\":\"Nueva\",\"email\":\"new@example.com\"}");
-		assertThat(duplicate.statusCode()).isEqualTo(normal.statusCode()).isEqualTo(201);
-		assertThat(headersWithoutDateAndCookie(duplicate)).isEqualTo(headersWithoutDateAndCookie(normal));
-		assertThat(JsonPath.parse(duplicate.body()).read("$", Map.class).keySet()).containsExactlyElementsOf(JsonPath.parse(normal.body()).read("$", Map.class).keySet());
-		assertThat(invitationPath(duplicate)).startsWith("/r/").isNotEqualTo(invitationPath(existing)).isNotEqualTo(invitationPath(normal));
-		Guest discarded = currentGuests().get(1); assertThat(discarded.getEmail()).isNull(); assertThat(discarded.getPhoneE164()).isNull();
-	}
-	private Map<String, List<String>> headersWithoutDateAndCookie(HttpResponse<?> response) {
-		var headers = new TreeMap<>(response.headers().map()); headers.remove("date"); headers.remove("set-cookie"); return headers;
+		assertThat(existing.statusCode()).isEqualTo(201);
+		assertThat(duplicate.statusCode()).isEqualTo(200);
+		assertThat(duplicate.headers().allValues("Set-Cookie")).isEmpty();
+		assertThat(duplicate.headers().allValues("Location")).isEmpty();
+		assertThat(duplicate.body()).contains("responseOptionIds").doesNotContain("invitationPath", guestToken(existing), "ana@example.com", "Original");
+		assertThat(currentGuests()).hasSize(1);
+		assertThat(currentGuests().getFirst().getPhoneE164()).isNull();
 	}
 	@Test void cookieIsHttpOnlyScopedHashedAndIssuedOnlyOnCreationAndRecognizesOnlyItsOwnGuest(CapturedOutput output) throws Exception {
 		var created = post("{\"name\":\"Ana\"}");
@@ -130,11 +132,13 @@ class PublicJoinIntegrationTest {
 		assertThat(cookie.getPath()).isEqualTo("/api/invitations/join"); assertThat(cookie.getMaxAge()).isEqualTo(2592000L);
 		assertThat(rawCookie).contains("SameSite=Lax"); assertThat(cookie.getSecure()).isFalse();
 		Map<String, String> headers = Map.of("Content-Type", "application/json", "Cookie", cookie.getName() + "=" + cookie.getValue());
-		error(send("POST", path(), "{\"name\":\"Otra\"}", headers), 409, "ALREADY_JOINED");
+		var repeated = send("POST", path(), "{\"name\":\"Otra\"}", headers);
+		assertThat(repeated.statusCode()).isEqualTo(200);
+		assertThat(repeated.headers().allValues("Set-Cookie")).isEmpty();
 		var preview = send("GET", path(), "", headers); noStore(preview);
 		assertThat(preview.headers().allValues("Set-Cookie")).isEmpty();
 		assertThat(JsonPath.parse(preview.body()).read("$.alreadyJoined", Boolean.class)).isTrue();
-		assertThat(JsonPath.parse(preview.body()).read("$.canJoin", Boolean.class)).isFalse();
+		assertThat(JsonPath.parse(preview.body()).read("$.canJoin", Boolean.class)).isTrue();
 		assertThat(invitationPath(preview)).isEqualTo(invitationPath(created));
 		assertThat(post("{\"name\":\"Sin cookie\"}").statusCode()).isEqualTo(201);
 		assertThat(send("POST", path(), "{\"name\":\"Otro nombre de cookie\"}", Map.of("Content-Type", "application/json", "Cookie", "wrong=" + cookie.getValue())).statusCode()).isEqualTo(201);
@@ -148,7 +152,7 @@ class PublicJoinIntegrationTest {
 	static Stream<Arguments> precedenceCases() {
 		return Stream.of(Arguments.of("malformedUnknown", 400, null), Arguments.of("unknown", 404, null),
 				Arguments.of("disabled", 404, null), Arguments.of("draft", 404, null),
-				Arguments.of("cookieClosed", 409, "ALREADY_JOINED"), Arguments.of("closedInvalid", 409, "JOIN_CLOSED"),
+				Arguments.of("cookieClosed", 409, "JOIN_CLOSED"), Arguments.of("closedInvalid", 409, "JOIN_CLOSED"),
 				Arguments.of("fullInvalid", 422, null));
 	}
 	@ParameterizedTest @MethodSource("precedenceCases")
@@ -211,7 +215,7 @@ class PublicJoinIntegrationTest {
 		assertThat(JsonPath.parse(preview.body()).read("$.canJoin", Boolean.class)).isFalse();
 		error(post("{\"name\":\"Otra\"}"), 409, "JOIN_CLOSED");
 		error(send("POST", path(), "{\"name\":\"Otra\"}", Map.of("Content-Type", "application/json", "Cookie",
-				cookies.name(event.getPublicInvitation().token()) + "=" + guestToken(created))), 409, "ALREADY_JOINED");
+				cookies.name(event.getPublicInvitation().token()) + "=" + guestToken(created))), 409, "JOIN_CLOSED");
 		var invitation = send("GET", "/api/invitations/" + guestToken(created), "", Map.of());
 		assertThat(invitation.statusCode()).isEqualTo(200);
 		assertThat(JsonPath.parse(invitation.body()).read("$.status", String.class)).isEqualTo(status.name());
@@ -245,6 +249,23 @@ class PublicJoinIntegrationTest {
 		seedGuests(24, true); assertThat(post("{\"name\":\"Última\"}").statusCode()).isEqualTo(201);
 		Document before = bson(); error(post("{\"name\":\"Exceso\"}"), 409, "PUBLIC_LINK_FULL"); assertThat(bson()).isEqualTo(before);
 	}
+	@Test void anExistingParticipationCanChangeItsResponseWhenThePublicCapacityIsFull() throws Exception {
+		seedGuests(24, true);
+		mongo.updateFirst(Query.query(org.springframework.data.mongodb.core.query.Criteria.where("id").is(event.getId())),
+				new org.springframework.data.mongodb.core.query.Update().set("allowResponseChange", true), EventDocument.class);
+		var created = post("{\"name\":\"Última\",\"email\":\"full@example.com\"}");
+		assertThat(created.statusCode()).isEqualTo(201);
+		var preview = JsonPath.parse(get().body());
+		assertThat(preview.read("$.canJoin", Boolean.class)).isFalse();
+		assertThat(preview.read("$.acceptsResponses", Boolean.class)).isTrue();
+		var selection = event.getResponseOptions().getLast().id();
+		var changed = post("{\"email\":\"full@example.com\",\"response\":{\"responseOptionIds\":[\"" + selection + "\"]}}");
+		assertThat(changed.statusCode()).isEqualTo(200);
+		assertThat(JsonPath.parse(changed.body()).read("$.response.responseOptionIds[0]", String.class)).isEqualTo(selection);
+		assertThat(changed.body()).doesNotContain("invitationPath", guestToken(created));
+		assertThat(currentGuests()).hasSize(25);
+	}
+
 	@Test void totalCapacityAcceptsThe500thAndRejectsThe501st() throws Exception {
 		seedGuests(499, false); assertThat(post("{\"name\":\"Última\"}").statusCode()).isEqualTo(201);
 		Document before = bson(); error(post("{\"name\":\"Exceso\"}"), 409, "CAPACITY_EXCEEDED"); assertThat(bson()).isEqualTo(before);
@@ -287,7 +308,7 @@ class PublicJoinIntegrationTest {
 	@Test void aJoinedGuestCanRespondAppearInThePanelAndBeDeletedWithTheExistingConfirmedCascade() throws Exception {
 		var created = post("{\"name\":\"Ana\"}"); String token = guestToken(created); Guest guest = currentGuests().getFirst();
 		String option = event.getResponseOptions().getFirst().id();
-		var response = send("PUT", "/api/invitations/" + token + "/response", "{\"responseOptionId\":\"" + option + "\"}", Map.of("Content-Type", "application/json"));
+		var response = send("GET", "/api/invitations/" + token, "", Map.of());
 		assertThat(response.statusCode()).isEqualTo(200);
 		Map<String, String> auth = login(); String base = "/api/events/" + event.getId();
 		var dashboard = send("GET", base + "/dashboard", "", auth);
@@ -305,6 +326,14 @@ class PublicJoinIntegrationTest {
 		return Map.of("Content-Type", "application/json", "Cookie", "JSESSIONID=" + session + "; XSRF-TOKEN=" + csrf, "X-XSRF-TOKEN", csrf);
 	}
 	private HttpResponse<String> send(String method, String path, String body, Map<String, String> headers) throws Exception {
+		if (method.equals("POST") && path.startsWith("/api/invitations/join/") && body.endsWith("}") && !body.contains("\"response\"")) {
+			String joinToken = path.substring(path.lastIndexOf('/') + 1);
+			var target = mongo.getCollection("events").find(new Document("publicInvitation.token", joinToken)).first();
+			var option = target == null ? event.getResponseOptions().getFirst().id()
+					: events.findById(target.getString("_id")).orElseThrow().getResponseOptions().getFirst().id();
+			body = body.substring(0, body.length() - 1) + ",\"response\":{\"responseOptionIds\":[\"" + option + "\"]}}";
+		}
+
 		var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)); headers.forEach(request::header);
 		return client.send(request.method(method, body.isEmpty() ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
 	}

@@ -200,10 +200,10 @@ class FixedDateCompatibilityIntegrationTest {
 		Instant close = Instant.parse("2027-03-28T22:00:00Z");
 		when(clock.instant()).thenReturn(close.minusNanos(1));
 		assertThat(send("PUT", invitation + "/response", answer, headers).statusCode()).isEqualTo(200);
-		assertThat(send("POST", join, new Document("name", "Invitada").toJson(), headers).statusCode()).isEqualTo(201);
+		assertThat(send("POST", join, new Document("name", "Invitada").append("response", new Document("responseOptionIds", List.of(option))).toJson(), headers).statusCode()).isEqualTo(201);
 		when(clock.instant()).thenReturn(close);
 		assertThat(send("PUT", invitation + "/response", answer, headers).statusCode()).isEqualTo(409);
-		var denied = send("POST", join, new Document("name", "Otra").toJson(), headers);
+		var denied = send("POST", join, new Document("name", "Otra").append("response", new Document("responseOptionIds", List.of(option))).toJson(), headers);
 		assertThat(denied.statusCode()).isEqualTo(409);
 		assertThat(JsonPath.parse(denied.body()).<String>read("$.code")).isEqualTo("JOIN_CLOSED");
 		assertThat(bson(id).getString("status")).isEqualTo("PUBLISHED");

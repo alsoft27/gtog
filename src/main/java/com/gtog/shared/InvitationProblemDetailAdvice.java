@@ -29,7 +29,7 @@ public class InvitationProblemDetailAdvice implements ResponseBodyAdvice<Object>
 			"Comment posting limit reached", "Event wall is read-only", "The original comment was deleted",
 			"The publication key already belongs to another comment", "Publish comments in the event wall",
 			"Response option does not belong to this event", "Comments are not allowed for this event",
-			"Response comment must not exceed 500 characters", "Response email is invalid",
+			"Response comment must not exceed 500 characters",
 			"Invalid request body", "Authentication required", "Access denied", "Resource not found",
 			"Method not allowed", "Not acceptable", "Request body too large", "Unsupported media type",
 			"Internal server error", "Service temporarily unavailable", "Invalid request");
@@ -67,8 +67,9 @@ public class InvitationProblemDetailAdvice implements ResponseBodyAdvice<Object>
 		if (properties == null) { return; }
 		// Lista blanca de valores, no solo de claves: una extensión no puede transportar datos arbitrarios.
 		if (properties.get("code") instanceof String code && Set.of("ALREADY_JOINED", "JOIN_CLOSED", "PUBLIC_LINK_FULL",
-				"CAPACITY_EXCEEDED", "STALE_SCHEDULE", "INVALID_TEXT", "COMMENT_RATE_LIMIT", "WALL_READ_ONLY",
-				"COMMENT_DELETED", "COMMENT_IDEMPOTENCY_CONFLICT", "RESPONSE_COMMENT_REMOVED").contains(code)) {
+				"CAPACITY_EXCEEDED", "STALE_SCHEDULE", "STALE_POLL_REVISION", "INVALID_TEXT", "COMMENT_RATE_LIMIT", "WALL_READ_ONLY",
+				"COMMENT_DELETED", "COMMENT_IDEMPOTENCY_CONFLICT", "RESPONSE_COMMENT_REMOVED",
+				"PARTICIPANT_AUTHENTICATION_REQUIRED", "PARTICIPANT_IDENTITY_CONFLICT").contains(code)) {
 			sanitized.setProperty("code", code);
 		}
 		if (properties.get("errors") instanceof java.util.List<?> errors && !errors.isEmpty()) {

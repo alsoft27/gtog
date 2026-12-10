@@ -61,8 +61,8 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
 	}
 
 	@Override
-	public boolean activate(String userId, String tokenHash, Instant now, String passwordHash, String timeZone) {
-		var activation = new Update().set("passwordHash", passwordHash).set("timeZone", timeZone)
+	public boolean activate(String userId, String tokenHash, Instant now, String passwordHash, String timeZone, String name) {
+		var activation = new Update().set("passwordHash", passwordHash).set("timeZone", timeZone).set("name", name)
 				.set("emailVerified", true).set("activatedAt", now)
 				.unset("verificationHash").unset("verificationExpiresAt");
 		return updateUser(currentVerification(tokenHash, now).and("id").is(userId), activation)

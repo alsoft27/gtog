@@ -134,10 +134,12 @@ class GuestAccountLinkIntegrationTest {
 	@Test
 	void bindingPreservesTheExistingResponseAndCommentDocuments() {
 		var option = current().getResponseOptions().getFirst();
-		var response = new GuestResponseDocument(EVENT, first.getToken(), List.of(option.id()), "legacy@example.com", NOW, NOW);
+		var response = new GuestResponseDocument(EVENT, first.getToken(), List.of(option.id()), NOW, NOW);
 		var comment = new EventCommentDocument("existing-comment", EVENT, EventComment.AuthorType.GUEST,
 				first.getId(), first.getName(), "Existing text", NOW, "existing-request", 1, true);
 		mongo.insert(response);
+		mongo.getCollection("responses").updateOne(new Document("guestToken", first.getToken()),
+				new Document("$set", new Document("email", "legacy@example.com")));
 		mongo.insert(comment);
 		var responsesBefore = mongo.getCollection("responses").find().first();
 		var commentsBefore = mongo.getCollection("event_comments").find().first();

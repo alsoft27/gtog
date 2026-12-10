@@ -146,7 +146,7 @@ class EmailVerificationIntegrationTest {
 		register();
 		String raw = token();
 		doThrow(new IllegalStateException(raw)).doCallRealMethod()
-				.when(userPort).activate(eq(userId), eq(AuthToken.hash(raw)), any(), anyString(), eq("Europe/Madrid"));
+				.when(userPort).activate(eq(userId), eq(AuthToken.hash(raw)), any(), anyString(), eq("Europe/Madrid"), eq("Confirmed Name"));
 		var failed = verify(raw, anonymous());
 		assertThat(failed.statusCode()).isEqualTo(500);
 		assertThat(failed.body()).doesNotContain(raw);
@@ -310,7 +310,7 @@ class EmailVerificationIntegrationTest {
 
 	private HttpResponse<String> verify(String raw, String password, String zone, Map<String, String> headers) throws Exception {
 		return send("POST", "/api/auth/verify-email",
-				"{\"token\":\"%s\",\"newPassword\":\"%s\",\"timeZone\":\"%s\"}".formatted(raw, password, zone), headers);
+				"{\"token\":\"%s\",\"name\":\"Confirmed Name\",\"newPassword\":\"%s\",\"timeZone\":\"%s\"}".formatted(raw, password, zone), headers);
 	}
 
 	private String token() { return mail.messages().getLast().body().lines().filter(line -> line.startsWith("http")).map(URI::create).findFirst().orElseThrow().getFragment().substring("token=".length()); }

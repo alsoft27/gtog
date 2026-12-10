@@ -93,7 +93,7 @@ class WhatsAppLinksIntegrationTest {
 		assertSkippedWithoutWrites("NO_PHONE");
 	}
 	@Test void answeredGuestsAreSkippedWithoutAnyWrite() throws Exception {
-		responses.insert(new com.gtog.event.domain.model.GuestResponse(event.getId(), token(101), java.util.List.of("yes-id"), "response-private@example.com", NOW, NOW));
+		responses.insert(new com.gtog.event.domain.model.GuestResponse(event.getId(), token(101), java.util.List.of("yes-id"), NOW, NOW));
 		assertSkippedWithoutWrites("ALREADY_ANSWERED");
 	}
 	@Test void aPhoneCorruptedDirectlyInMongoIsSkippedAndTheBatchContinues() throws Exception {

@@ -15,6 +15,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -54,8 +56,7 @@ public class SecurityConfig {
 		http
 			.cors(cors -> cors.configurationSource(corsConfigurationSource()))
 			.csrf(csrf -> csrf
-				// La credencial publica es el token de la ruta, no una cookie: no hay credencial ambiental aprovechable.
-				.ignoringRequestMatchers("/api/invitations/**")
+				.ignoringRequestMatchers(anonymousInvitation())
 				.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
 				.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
 				// Se conserva el valor crudo y la cookie existente: autenticar no ejecuta CsrfAuthenticationStrategy.
@@ -65,7 +66,7 @@ public class SecurityConfig {
 			.addFilterAt(new ConcurrentSessionFilter(sessionRegistry, expiredStrategy), ConcurrentSessionFilter.class)
 			.authorizeHttpRequests(auth -> {
 				auth.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
-						"/api/auth/verify-email", "/api/auth/resend-verification",
+						"/api/auth/verify-email", "/api/auth/verify-email/preview", "/api/auth/resend-verification",
 						"/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
 					.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
 					.requestMatchers("/api/invitations/**").permitAll();
@@ -83,6 +84,13 @@ public class SecurityConfig {
 				.deleteCookies("JSESSIONID")
 				.logoutSuccessHandler((req, res, auth) -> res.setStatus(HttpStatus.NO_CONTENT.value())));
 		return http.build();
+	}
+
+	private static RequestMatcher anonymousInvitation() {
+		var invitations = PathPatternRequestMatcher.pathPattern("/api/invitations/**");
+		var trust = new AuthenticationTrustResolverImpl();
+		return request -> invitations.matches(request)
+				&& !trust.isAuthenticated(SecurityContextHolder.getContext().getAuthentication());
 	}
 
 	// Solo se registra en la cadena de seguridad, no como filtro adicional del contenedor.

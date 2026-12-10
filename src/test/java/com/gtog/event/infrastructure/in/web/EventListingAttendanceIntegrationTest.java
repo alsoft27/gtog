@@ -84,7 +84,7 @@ class EventListingAttendanceIntegrationTest {
 	void listingTotalsMatchTheDashboardAndIgnoreADirectlySeededOrphan() throws Exception {
 		seedResponse(event, 1, "yes-id");
 		seedResponse(event, 2, "no-id");
-		mongo.insert(new GuestResponseDocument(event.getId(), "orphan-token", java.util.List.of("yes-id"), null, NOW, NOW));
+		mongo.insert(new GuestResponseDocument(event.getId(), "orphan-token", java.util.List.of("yes-id"), NOW, NOW));
 		String dashboard = mvc.perform(get("/api/events/" + event.getId() + "/dashboard"))
 				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
 				.andReturn().getResponse().getContentAsString();
@@ -174,6 +174,9 @@ class EventListingAttendanceIntegrationTest {
 
 	private void seedResponse(Event source, int guestIndex, String optionId) {
 		var response = response(source, guestIndex, optionId);
-		mongo.insert(new GuestResponseDocument(response.eventId(), response.guestToken(), response.responseOptionIds(), response.email(), response.answeredAt(), response.updatedAt()));
+		mongo.insert(new GuestResponseDocument(response.eventId(), response.guestToken(), response.responseOptionIds(), response.answeredAt(), response.updatedAt()));
+		mongo.getCollection("responses").updateOne(new org.bson.Document("eventId", response.eventId())
+				.append("guestToken", response.guestToken()), new org.bson.Document("$set",
+				new org.bson.Document("email", "private-response-" + guestIndex + "@example.com")));
 	}
 }

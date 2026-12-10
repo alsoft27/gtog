@@ -12,6 +12,6 @@ public interface UserRepositoryPort {
 	void insertPendingIfAbsent(User user);
 	boolean storeVerificationToken(String userId, String tokenHash, Instant expiresAt);
 	Optional<String> findPendingVerification(String tokenHash, Instant now);
-	boolean activate(String userId, String tokenHash, Instant now, String passwordHash, String timeZone);
+	boolean activate(String userId, String tokenHash, Instant now, String passwordHash, String timeZone, String name);
 	boolean updatePassword(String userId, String passwordHash, Instant tokenIssuedAt);
 }

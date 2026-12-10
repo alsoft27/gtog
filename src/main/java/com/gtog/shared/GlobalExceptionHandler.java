@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.gtog.event.domain.model.EventDomainException;
+import com.gtog.event.domain.model.GuestIdentityConflictException;
 import com.gtog.event.domain.model.EventScheduleConflictException;
 import com.gtog.event.domain.model.StalePollRevisionException;
 import com.gtog.event.domain.model.EventInvitationSendingNotAllowedException;
@@ -127,6 +128,16 @@ public class GlobalExceptionHandler {
 		if (exception instanceof ResponseCommentRemovedException) {
 			java.util.Objects.requireNonNull(response.getBody()).setProperty("code", "RESPONSE_COMMENT_REMOVED");
 		}
+		return response;
+	}
+
+	@ExceptionHandler(GuestIdentityConflictException.class)
+	public ResponseEntity<ProblemDetail> handleGuestIdentity(GuestIdentityConflictException exception) {
+		boolean requiresAuthentication = exception.reason() == GuestIdentityConflictException.Reason.AUTHENTICATION_REQUIRED;
+		var response = invitationProblem(requiresAuthentication ? HttpStatus.UNAUTHORIZED : HttpStatus.CONFLICT,
+				requiresAuthentication ? "Authentication required" : "Guest identity conflict");
+		java.util.Objects.requireNonNull(response.getBody()).setProperty("code",
+				requiresAuthentication ? "PARTICIPANT_AUTHENTICATION_REQUIRED" : "PARTICIPANT_IDENTITY_CONFLICT");
 		return response;
 	}
 
@@ -241,7 +252,14 @@ public class GlobalExceptionHandler {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage()));
 	}
 
-	@ExceptionHandler({StalePollRevisionException.class, EventScheduleConflictException.class, PublicInvitationNotEditableException.class, EventInvitationSendingNotAllowedException.class, ResponseDeadlineNotEditableException.class, ResponseOptionDeletionNotAllowedException.class,
+	@ExceptionHandler(StalePollRevisionException.class)
+	public ProblemDetail handleStalePoll(StalePollRevisionException exception) {
+		var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+		problem.setProperty("code", "STALE_POLL_REVISION");
+		return problem;
+	}
+
+	@ExceptionHandler({EventScheduleConflictException.class, PublicInvitationNotEditableException.class, EventInvitationSendingNotAllowedException.class, ResponseDeadlineNotEditableException.class, ResponseOptionDeletionNotAllowedException.class,
 			ResponseOptionAttendanceChangeNotAllowedException.class})
 	public ProblemDetail handleEventConfigurationConflict(EventDomainException exception) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());

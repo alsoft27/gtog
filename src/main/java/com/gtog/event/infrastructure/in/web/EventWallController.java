@@ -35,8 +35,9 @@ class EventWallController {
 	@Operation(summary = "Consulta el muro con el token individual")
 	@GetMapping("/api/invitations/{token}/comments")
 	ResponseEntity<EventCommentPageResponse> listGuest(@PathVariable String token,
-			@RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) String cursor) {
-		return list(new EventWallUseCase.Invitation(token), cursor, limit);
+			@RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) String cursor,
+			@AuthenticationPrincipal AuthenticatedUser principal) {
+		return list(invitation(token, principal), cursor, limit);
 	}
 
 	@Operation(summary = "Publica en el muro como anfitrión")
@@ -49,13 +50,16 @@ class EventWallController {
 		return publish(host(id, principal), key, request, "/api/events/" + id + "/comments/");
 	}
 
-	@Operation(summary = "Publica en el muro con el token individual")
+	@Operation(summary = "Publica en el muro con el token individual",
+			description = "Una cuenta activa vinculada exige su propia sesión. Toda escritura con sesión exige CSRF.")
+	@ApiResponse(responseCode = "401", description = "PARTICIPANT_AUTHENTICATION_REQUIRED")
+	@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido")
 	@ApiResponse(responseCode = "201", description = "Comentario publicado")
 	@ApiResponse(responseCode = "200", description = "Reintento de la misma publicación")
 	@PostMapping("/api/invitations/{token}/comments")
 	ResponseEntity<EventCommentResponse> postGuest(@PathVariable String token, @RequestHeader("Idempotency-Key") String key,
-			@RequestBody EventCommentRequest request) {
-		return publish(new EventWallUseCase.Invitation(token), key, request, "comments/");
+			@RequestBody EventCommentRequest request, @AuthenticationPrincipal AuthenticatedUser principal) {
+		return publish(invitation(token, principal), key, request, "comments/");
 	}
 
 	@Operation(summary = "El anfitrión puede moderar cualquier comentario de su evento")
@@ -66,11 +70,19 @@ class EventWallController {
 		return delete(host(id, principal), commentId);
 	}
 
-	@Operation(summary = "El invitado puede eliminar un comentario propio")
+	@Operation(summary = "El invitado puede eliminar un comentario propio",
+			description = "Una cuenta activa vinculada exige su propia sesión. Toda escritura con sesión exige CSRF.")
+	@ApiResponse(responseCode = "401", description = "PARTICIPANT_AUTHENTICATION_REQUIRED")
+	@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido")
 	@ApiResponse(responseCode = "204", description = "Comentario eliminado")
 	@DeleteMapping("/api/invitations/{token}/comments/{commentId}")
-	ResponseEntity<Void> deleteGuest(@PathVariable String token, @PathVariable String commentId) {
-		return delete(new EventWallUseCase.Invitation(token), commentId);
+	ResponseEntity<Void> deleteGuest(@PathVariable String token, @PathVariable String commentId,
+			@AuthenticationPrincipal AuthenticatedUser principal) {
+		return delete(invitation(token, principal), commentId);
+	}
+
+	private EventWallUseCase.Invitation invitation(String token, AuthenticatedUser principal) {
+		return new EventWallUseCase.Invitation(token, principal == null ? null : principal.getUserId());
 	}
 
 	private EventWallUseCase.Host host(String id, AuthenticatedUser principal) {

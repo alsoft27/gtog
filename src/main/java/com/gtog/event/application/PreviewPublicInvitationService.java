@@ -19,7 +19,8 @@ public class PreviewPublicInvitationService implements PreviewPublicInvitationUs
 				.orElseThrow(InvitationNotFoundException::new);
 		var previous = event.getGuests().stream().filter(guest -> guest.getSource() == GuestSource.PUBLIC_LINK
 				&& guest.getToken().equals(previousGuestToken)).findFirst();
-		return new PublicInvitationPreview(event, previous.isEmpty() && event.canJoinPublicInvitation(clock.instant(), limits),
+		var now = clock.instant();
+		return new PublicInvitationPreview(event, event.canJoinPublicInvitation(now, limits), event.acceptsResponses(now),
 				previous.isPresent(), previous.map(guest -> "/r/" + guest.getToken()).orElse(null));
 	}
 }

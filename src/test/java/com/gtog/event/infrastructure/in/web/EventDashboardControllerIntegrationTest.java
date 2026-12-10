@@ -113,7 +113,7 @@ class EventDashboardControllerIntegrationTest {
 		seedResponse(1, "yes-id");
 		seedResponse(2, "no-id");
 		String before = body();
-		mongo.insert(new GuestResponseDocument(event.getId(), "orphan-secret", java.util.List.of("yes-id"), "orphan@example.com", NOW, NOW));
+		mongo.insert(new GuestResponseDocument(event.getId(), "orphan-secret", java.util.List.of("yes-id"), NOW, NOW));
 		assertThat(body()).isEqualTo(before).doesNotContain("orphan-secret", "orphan comment", "orphan@example.com");
 	}
 
@@ -133,7 +133,7 @@ class EventDashboardControllerIntegrationTest {
 	void countsRespondentsOnceAndRecomputesSelectionsAfterReplacementAndDeletion() throws Exception {
 		var first = event.getGuests().getFirst();
 		var second = event.getGuests().get(1);
-		mongo.insert(new GuestResponseDocument(event.getId(), first.getToken(), java.util.List.of("yes-id", "no-id"), null, NOW, NOW));
+		mongo.insert(new GuestResponseDocument(event.getId(), first.getToken(), java.util.List.of("yes-id", "no-id"), NOW, NOW));
 		seedResponse(1, "no-id");
 
 		mvc.perform(get(PATH)).andExpect(status().isOk())
@@ -221,8 +221,8 @@ class EventDashboardControllerIntegrationTest {
 	@Test
 	void batchResponseReadIncludesOnlyRequestedEventsAndSupportsAnEmptySet() {
 		seedResponse(1, "yes-id");
-		mongo.insert(new GuestResponseDocument("other-event", "other-secret", java.util.List.of("other-option"), null, NOW, NOW));
-		mongo.insert(new GuestResponseDocument("excluded-event", "excluded-secret", java.util.List.of("excluded-option"), null, NOW, NOW));
+		mongo.insert(new GuestResponseDocument("other-event", "other-secret", java.util.List.of("other-option"), NOW, NOW));
+		mongo.insert(new GuestResponseDocument("excluded-event", "excluded-secret", java.util.List.of("excluded-option"), NOW, NOW));
 		assertThat(responses.findByEventIds(Set.of("event-id", "other-event")))
 				.extracting(com.gtog.event.domain.model.GuestResponse::eventId).containsExactlyInAnyOrder("event-id", "other-event");
 		assertThat(responses.findByEventIds(Set.of())).isEmpty();
@@ -237,7 +237,10 @@ class EventDashboardControllerIntegrationTest {
 
 	private void seedResponse(int guestIndex, String option) {
 		var response = response(event, guestIndex, option);
-		mongo.insert(new GuestResponseDocument(response.eventId(), response.guestToken(), response.responseOptionIds(), response.email(), response.answeredAt(), response.updatedAt()));
+		mongo.insert(new GuestResponseDocument(response.eventId(), response.guestToken(), response.responseOptionIds(), response.answeredAt(), response.updatedAt()));
+		mongo.getCollection("responses").updateOne(new org.bson.Document("eventId", response.eventId())
+				.append("guestToken", response.guestToken()), new org.bson.Document("$set",
+				new org.bson.Document("email", "private-response-" + guestIndex + "@example.com")));
 	}
 	private String body() throws Exception {
 		return mvc.perform(get(PATH)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))

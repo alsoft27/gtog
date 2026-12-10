@@ -10,7 +10,8 @@ public interface EventWallUseCase {
 	record Host(String eventId, String userId, String name) implements Access {
 		@Override public String toString() { return "Host[redacted]"; }
 	}
-	record Invitation(String token) implements Access {
+	record Invitation(String token, String sessionUserId) implements Access {
+		public Invitation(String token) { this(token, null); }
 		@Override public String toString() { return "Invitation[redacted]"; }
 	}
 	record View(EventComment comment, boolean canDelete) {}

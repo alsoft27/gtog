@@ -27,15 +27,17 @@ Para activar o recuperar una cuenta, `Password.validateRaw` exige el mínimo de 
 en el mismo BCrypt de Spring Security que comprueba las credenciales en login. Los hashes de cuentas
 verificadas existentes se leen sin revalidar la contraseña que los originó.
 
-## Participación vinculada (8.4.1)
+## Participación vinculada (8.4)
 
 Las referencias a participaciones viven en los invitados embebidos del evento. `User` conserva su
 identificador, su correo normalizado con índice único y el estado de activación. El adaptador de
 `ParticipantAccountLookupPort` proyecta estos datos y el nombre a partir del correo normalizado.
 La consulta no crea ni modifica cuentas, no devuelve credenciales y no envía correo.
 
-La creación de pendientes al responder, los recordatorios y el nombre editable en la activación
-corresponden a 8.4.2. El contrato de registro y activación de 8.2 sigue vigente durante 8.4.1.
+`ParticipantAccountWritePort` inserta la cuenta pendiente en la misma transacción de la respuesta.
+Si otro registro gana el índice único, se vuelve a resolver la identidad. Una actualización
+condicionada al estado leído incrementa `participationWriteFence` y coordina la respuesta con
+la activación. El campo interno puede faltar en documentos antiguos y no se devuelve en la API.
 
 ## API HTTP
 
@@ -46,7 +48,8 @@ La primera carga anónima de `GET /api/auth/me` puede emitir la cookie junto con
 |---|---|---|
 | `POST /api/auth/register` | `{name,email}` | 202 sin cuerpo y sin sesión. Uniforme para direcciones nuevas, pendientes y verificadas. Nombre o correo inválidos → 422 |
 | `POST /api/auth/resend-verification` | `{email}` | Público. 204 sin cuerpo uniforme. Correo inválido → 422 |
-| `POST /api/auth/verify-email` | `{token,newPassword,timeZone}` | 200 sin cuerpo y sin sesión. Token inválido, caducado o usado → 400. Contraseña o zona inválidas → 422 y el token sigue disponible |
+| `POST /api/auth/verify-email/preview` | `{token}` | 200 con `{name,email}`. No consume el token. Token inválido, caducado o usado → 400 |
+| `POST /api/auth/verify-email` | `{token,name,newPassword,timeZone}` | 200 sin cuerpo y sin sesión. Token inválido, caducado o usado → 400. Nombre, contraseña o zona inválidos → 422 y el token sigue disponible |
 | `POST /api/auth/login` | `{email,password}` | 200, perfil y cookie de sesión. Cuenta pendiente, inexistente o credenciales incorrectas → 401 |
 | `GET /api/auth/me` | Sesión | 200 con `id`, `name`, `email`, `timeZone` y `emailVerified` actual |
 | `POST /api/auth/forgot-password` | `{email}` | 202 sin cuerpo uniforme. Solo envía a cuentas verificadas dentro de su cuota. Correo inválido → 422 |
@@ -63,6 +66,11 @@ el trabajo. Cuentas inexistentes, verificadas o limitadas no reciben correo. La 
 permite una emisión cada cinco minutos y cinco por ventana de 24 horas, contando la inicial. El ejecutor
 tiene 2 hilos base, 4 como máximo y cola de 100. Saturación y fallos se registran con clase y correlación.
 Se conserva la reserva ante fallo de transporte y no hay reintento automático.
+La primera participación vinculada de una cuenta pendiente en cada evento solicita el mismo correo
+tras confirmar el commit. Una edición de respuesta no lo solicita. Las cuotas pueden impedir un
+recordatorio. Si el proceso cae entre el commit y el encolado, la participación queda registrada. Si MongoDB
+no confirma el commit tras los reintentos, tampoco se encola el correo. En ambos casos queda disponible
+el reenvío para la cuenta pendiente. El correo del formulario de activación es de solo lectura.
 
 El mensaje fijo GTog Fresh lleva `/verify-email#token=…`. El valor se genera con 32 bytes de
 `SecureRandom` codificados en base64url. Se guarda únicamente su hash SHA-256. La emisión reemplaza
@@ -71,7 +79,7 @@ el hash en el mismo documento pendiente. La vigencia predeterminada es 24 horas.
 
 La entrada se valida antes de escribir. Tras resolver el token, el caso de uso calcula el hash BCrypt
 y comprueba de nuevo la caducidad al aplicar la operación. Una sola actualización condicionada al id,
-estado pendiente y token vigente establece contraseña, zona y verificación, y retira el hash y la
+estado pendiente y token vigente establece nombre, contraseña, zona y verificación, y retira el hash y la
 caducidad del token. Dos solicitudes concurrentes solo pueden activar una vez. Si la escritura no se
 aplica, el enlace vigente permite reintentar. Si el cliente recibe un error después de que Mongo ya haya
 aplicado la activación, puede iniciar sesión con la contraseña que estableció.
@@ -138,9 +146,7 @@ de registro se mantiene. R12 actualiza emailVerified y la contraseña de esta fo
 El endpoint de R10 devuelve dailyLimit desde esta lectura después de todo el lote, no desde una estimación
 en memoria. Un fallo SMTP (incluido EMAIL_NOT_CONFIGURED) compensa primero la cuota del anfitrión y luego
 la reserva del invitado. La aceptación SMTP seguida de fallo al registrar SENT conserva ambas; no reenvía.
-Las cuotas no sustituyen el límite de registro/login, aún bloqueador del despliegue público. El email
-opcional de GuestResponse no modifica User ni se usa para enviar nada;
-cualquier uso futuro requiere aprobación expresa y doble confirmación de su dueño.
+Las cuotas no sustituyen el límite de registro/login, aún bloqueador del despliegue público. La identidad de la participación se vincula mediante el flujo transaccional anterior.
 
 ## Fuera de alcance por ahora
 

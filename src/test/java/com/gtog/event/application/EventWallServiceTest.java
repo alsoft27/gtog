@@ -36,7 +36,7 @@ class EventWallServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		wall = new EventWallService(events, comments, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+		wall = new EventWallService(events, comments, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), org.mockito.Mockito.mock(com.gtog.event.domain.port.out.ParticipantAccountWritePort.class));
 	}
 
 	@Test

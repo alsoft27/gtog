@@ -1,5 +1,10 @@
 package com.gtog.user.domain.port.in;
 
 public interface VerifyEmailUseCase {
-	void verify(String token, String newPassword, String timeZone);
+	Preview preview(String token);
+	void verify(String token, String name, String newPassword, String timeZone);
+
+	record Preview(String name, String email) {
+		@Override public String toString() { return "VerificationPreview[redacted]"; }
+	}
 }

@@ -104,7 +104,7 @@ GET {{baseUrl}}/api/invitations/join/{{gtogJoinJoinToken}}
 POST {{baseUrl}}/api/invitations/join/{{gtogJoinJoinToken}}
 Content-Type: application/json
 
-{ "name": "Invitada enlace" }
+{ "name": "Invitada enlace", "response": { "scheduleVersion": 0, "responseOptionIds": ["{{gtogJoinOptionYes}}"] } }
 
 > {%
     client.assert(response.status === 201 && /^\/r\/[A-Za-z0-9_-]{43}$/.test(response.body.invitationPath), "Alta A debe devolver 201 y enlace individual");
@@ -117,15 +117,15 @@ Content-Type: application/json
 POST {{baseUrl}}/api/invitations/join/{{gtogJoinJoinToken}}
 Content-Type: application/json
 
-{ "name": "Repetición A" }
+{ "name": "Repetición A", "response": { "scheduleVersion": 0, "responseOptionIds": ["{{gtogJoinOptionYes}}"] } }
 
-> {% client.assert(response.status === 409 && response.body.code === "ALREADY_JOINED", "La cookie real debe producir ALREADY_JOINED"); %}
+> {% client.assert(response.status === 200 && !response.headers.valueOf("Set-Cookie"), "La cookie permite repetir la misma respuesta sin ocupar plaza"); %}
 
 ### 05b — Mismo navegador A: recupera solo su enlace
 GET {{baseUrl}}/api/invitations/join/{{gtogJoinJoinToken}}
 
 > {%
-    client.assert(response.status === 200 && response.body.alreadyJoined === true && response.body.canJoin === false, "El jar debe reconocer al navegador A");
+    client.assert(response.status === 200 && response.body.alreadyJoined === true, "El jar debe reconocer al navegador A");
     client.assert(response.body.invitationPath === client.global.get("gtogJoinInvitationPathA"), "Se espera el enlace propio de A");
 %}
 
@@ -134,7 +134,7 @@ GET {{baseUrl}}/api/invitations/join/{{gtogJoinJoinToken}}
 POST {{baseUrl}}/api/invitations/join/{{gtogJoinJoinToken}}
 Content-Type: application/json
 
-{ "name": "Otra persona" }
+{ "name": "Otra persona", "response": { "scheduleVersion": 0, "responseOptionIds": ["{{gtogJoinOptionYes}}"] } }
 
 > {%
     client.assert(response.status === 201 && /^\/r\/[A-Za-z0-9_-]{43}$/.test(response.body.invitationPath), "Alta B debe devolver 201");
@@ -148,15 +148,6 @@ GET {{baseUrl}}/api/invitations/{{gtogJoinGuestTokenA}}
 
 > {% client.assert(response.status === 200 && response.body.guest.name === "Invitada enlace", "Debe abrir la invitación de A"); %}
 
-### 07b — A responde sin sesión ni CSRF
-# @no-cookie-jar
-PUT {{baseUrl}}/api/invitations/{{gtogJoinGuestTokenA}}/response
-Content-Type: application/json
-
-{ "responseOptionIds": ["{{gtogJoinOptionYes}}"] }
-
-> {% client.assert(response.status === 200 && response.body.myResponse.responseOptionIds[0] === client.global.get("gtogJoinOptionYes"), "Debe guardar la respuesta de A"); %}
-
 ### 08 — Panel del anfitrión: dos invitados por enlace
 # @no-cookie-jar
 GET {{baseUrl}}/api/events/{{gtogJoinEventId}}/dashboard
@@ -165,7 +156,7 @@ Cookie: XSRF-TOKEN={{gtogJoinCsrf}}; JSESSIONID={{gtogJoinSession}}
 > {%
     client.assert(response.status === 200 && response.body.guests.length === 2, "Se esperan dos invitados");
     client.assert(response.body.guests.every(function (guest) { return guest.source === "PUBLIC_LINK"; }), "Ambos deben ser PUBLIC_LINK");
-    client.assert(response.body.publicInvitation.joined === 2 && response.body.totals.answered === 1, "Joined=2 y una respuesta");
+    client.assert(response.body.publicInvitation.joined === 2 && response.body.totals.answered === 2, "Joined=2 y dos respuestas");
 %}
 
 ### 09a — Desactivar el enlace
@@ -228,7 +219,7 @@ GET {{baseUrl}}/api/invitations/join/{{gtogJoinNewJoinToken}}
 POST {{baseUrl}}/api/invitations/join/{{gtogJoinNewJoinToken}}
 Content-Type: application/json
 
-{ "name": "Alta tras cancelar" }
+{ "name": "Alta tras cancelar", "response": { "scheduleVersion": 0, "responseOptionIds": ["{{gtogJoinOptionYes}}"] } }
 
 > {% client.assert(response.status === 409 && response.body.code === "JOIN_CLOSED", "Evento cancelado debe rechazar con JOIN_CLOSED"); %}
 

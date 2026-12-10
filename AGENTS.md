@@ -173,7 +173,7 @@ Los campos, documentos e índices se detallan en [modelo-evento.md](docs/modelo-
 - `event_comments` referencia `eventId`. El muro es texto plano de participantes y es independiente de las respuestas. No embeber en el evento ni publicar textos históricos. Ver [modelo-comentario-evento.md](docs/modelo-comentario-evento.md).
 
 Autenticación (bloque 8.2): registro 202 uniforme con nombre y correo. Solo las cuentas
-activadas pueden iniciar sesión. La verificación establece la contraseña y zona y consume el hash en una
+activadas pueden iniciar sesión. La verificación establece el nombre definitivo, la contraseña y zona y consume el hash en una
 escritura condicional sobre `users`. Se aceptan enlaces legados vigentes en cuentas pendientes sin hash
 nuevo. `auth_tokens` conserva la recuperación con hash SHA-256, propósito, índices únicos y TTL.
 El reenvío por correo y la recuperación son públicos con CSRF y respuesta uniforme. Mantén la cuota
@@ -220,7 +220,7 @@ En DATE_POLL, `pollRevision` identifica la ronda, no la versión del documento. 
 - Marcas de tiempo en UTC. La zona horaria del evento es un campo aparte.
 - Teléfonos en formato **E.164**, normalizados al escribir.
 - **Sin integridad referencial nativa.** Para borrar un invitado, exige confirmación si ya respondió, retíralo primero y después limpia su respuesta en aplicación. Si falla la retirada, no borres la respuesta. Conserva sus publicaciones. Un futuro borrado del evento debe limpiar también `event_comments`. Nunca delegues la cascada al dominio ni a MongoDB.
-- Transacciones multidocumento: solo al reprogramar y responder en FIXED_DATE y para sus lecturas coherentes. Pide aprobación para otros usos. Ver [modelo-evento.md](docs/modelo-evento.md#edición-de-eventos-publicados).
+- Transacciones multidocumento: reprogramación y respuestas de FIXED_DATE con sus lecturas coherentes, y alta, vínculo y respuesta conjunta de 8.4.2 para ambos tipos de evento. Pide aprobación para otros usos. Ver [modelo-evento.md](docs/modelo-evento.md#edición-de-eventos-publicados).
 
 ---
 
@@ -257,7 +257,7 @@ y la URL ya filtrada; UID basado en el evento, nunca en el token; DTSTAMP obteni
 - Errores con **`ProblemDetail`** (RFC 7807), gestionados en `shared`: advice de dominio con prioridad alta y advice MVC con menor prioridad para errores de framework y fallback. Los filtros de seguridad escriben el mismo formato directamente. No inventes un formato de error propio.
 - En `/api/invitations/**`, instancia constante `/api/invitations`, detalle fijo y `no-store` exacto: `InvitationProblemDetailAdvice` sanea todo ProblemDetail después de que Spring rellene instance; solo admite `code` y `errors` con valores de lista blanca, nunca datos de la petición. Seguridad y advice MVC también usan instancia constante y detalle fijo. Solo los errores de dominio del anfitrión admiten detalle variable e instancia derivada de la ruta; nunca contactos de otras personas.
 - El enlace público del evento es una credencial como el token del invitado; nunca lo registres. Nace al publicar, no en borrador. Ver [modelo-evento.md](docs/modelo-evento.md#enlace-público-de-alta).
-- Nunca devuelvas el enlace de un invitado existente al dar de alta por enlace público. Los invitados `PUBLIC_LINK` no reciben correo de gtog, tampoco después de editar su contacto. Sus nombres son texto no confiable: nunca HTML y neutralizar prefijos `=`, `+`, `-`, `@` en futuras exportaciones CSV. Ver [modelo-invitado.md](docs/modelo-invitado.md#alta-por-enlace-público).
+- En el alta pública se devuelve un enlace nuevo o el del mismo invitado si la cookie ya acredita esa participación. El correo para localizar una cuenta pendiente solo autoriza un acuse. `PUBLIC_LINK` sigue excluido de envíos de invitación del anfitrión, también tras editar su contacto. Sus nombres son texto no confiable: nunca HTML y neutralizar prefijos `=`, `+`, `-`, `@` en futuras exportaciones CSV. Ver [modelo-invitado.md](docs/modelo-invitado.md#alta-por-enlace-público).
 
 - En DATE_POLL, muestra nombres y votos de la ronda vigente solo en el GET de invitación personal después del plazo inclusivo. No expongas id de invitado, contactos ni tokens en los resultados.
 
@@ -268,9 +268,9 @@ no emite ni renueva XSRF-TOKEN. No añadas CsrfAuthenticationStrategy a esa comp
 se compara por userId. SessionInvalidationPort expira las sesiones del usuario; el filtro invalida HttpSession
 en el siguiente acceso y escribe 401 ProblemDetail con instance constante y no-store exacto. Solo una instancia.
 
-Desde R8, **solo `/api/invitations/**` está excluido de CSRF**: su credencial es el token de la ruta, no una cookie; no hay credencial ambiental que un tercero pueda aprovechar. No amplíes la exclusión a `/api/**`. Los errores de invitación usan instancia constante `/api/invitations` y `Cache-Control: no-store`; nunca conserves mensajes ni causas de errores Mongo que incluyan tokens.
+Desde 8.4.2, **solo las peticiones sin sesión autenticada a `/api/invitations/**` están excluidas de CSRF**. Las escrituras con sesión exigen CSRF incluso si llegan por un enlace de invitación. Los errores de invitación usan instancia constante `/api/invitations` y `Cache-Control: no-store`; nunca conserves mensajes ni causas de errores Mongo que incluyan tokens.
 
-El email opcional de GuestResponse se mantiene almacenado, sin mostrarlo al anfitrión ni a otros invitados y sin usarlo para envíos en R10. No debilites el test de privacidad del panel de R9. Cualquier uso futuro exige aprobación expresa y doble confirmación de la dirección antes de escribirle: el PUT público acepta direcciones sin conocimiento de su dueño. RF-2.15 (plantilla editable) queda fuera del MVP; el correo de invitación usa estructura fija en español y contenido del evento debidamente escapado.
+El correo opcional de participación es `Guest.identityEmail`, separado del contacto `Guest.email`. Los documentos históricos de respuestas pueden conservar un campo `email` que la aplicación ignora. El vínculo pendiente puede generar correo de activación con las cuotas de autenticación después del commit. Conserva la privacidad del panel de R9. RF-2.15 (plantilla editable) queda fuera del MVP; el correo de invitación usa estructura fija en español y contenido del evento debidamente escapado.
 
 **Enums**
 

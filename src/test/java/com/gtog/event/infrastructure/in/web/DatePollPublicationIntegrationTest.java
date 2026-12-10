@@ -46,9 +46,9 @@ import com.gtog.UserTestFixtures;
 import com.gtog.event.domain.model.EventType;
 import com.gtog.event.domain.model.FixedDateSchedule;
 import com.gtog.event.domain.port.out.EventRepositoryPort;
+import com.gtog.event.domain.port.out.GuestResponseRepositoryPort;
 import com.gtog.event.domain.port.in.SendPollNoticesUseCase;
 import com.gtog.event.domain.port.out.PollNoticeRepositoryPort;
-import com.gtog.event.domain.port.out.GuestResponseRepositoryPort;
 import com.gtog.event.infrastructure.out.persistence.EventDocument;
 import com.gtog.user.infrastructure.out.persistence.UserDocument;
 import com.jayway.jsonpath.JsonPath;
@@ -79,6 +79,7 @@ class DatePollPublicationIntegrationTest {
 	private Map<String, String> auth;
 	@MockitoBean private Clock clock;
 	@MockitoSpyBean private PublicInvitationRepositoryPort joinRepository;
+	@MockitoSpyBean private EventRepositoryPort eventWrites;
 	@MockitoSpyBean private GuestResponseRepositoryPort responseRepository;
 
 	DatePollPublicationIntegrationTest(@Value("${local.server.port}") int port, MongoTemplate mongo,
@@ -178,7 +179,7 @@ class DatePollPublicationIntegrationTest {
 		var preview = send("GET", join(token), "", Map.of()); assertThat(preview.statusCode()).isEqualTo(200); noStore(preview);
 		assertThat(JsonPath.parse(preview.body()).read("$.canJoin", Boolean.class)).isFalse();
 		assertThat(JsonPath.parse(preview.body()).read("$.datePoll.candidateDates", List.class)).hasSize(3);
-		var rejected = send("POST", join(token), "{\"name\":\"Otra persona\"}", Map.of("Content-Type", "application/json")); problem(rejected, token);
+		var rejected = send("POST", join(token), "{\"name\":\"Otra persona\",\"response\":{\"pollRevision\":0,\"candidateDateIds\":[]}}", Map.of("Content-Type", "application/json")); problem(rejected, token);
 		assertThat(JsonPath.parse(rejected.body()).read("$.code", String.class)).isEqualTo("JOIN_CLOSED");
 		problem(send("GET", invitation(guest) + "/calendar", "", Map.of()), guestToken(guest));
 		assertThat(bson(id)).isEqualTo(before);
@@ -188,13 +189,14 @@ class DatePollPublicationIntegrationTest {
 		var preview = send("GET", join(token), "", Map.of()); assertThat(preview.statusCode()).isEqualTo(200); noStore(preview);
 		assertThat(JsonPath.parse(preview.body()).read("$.canJoin", Boolean.class)).isTrue();
 		assertThat(preview.body()).doesNotContain("host-id-1", token, "\"guest\"", "\"startsAt\"", "\"endsAt\"", "\"startsAtInstant\"");
-		var joined = send("POST", join(token), "{\"name\":\"Invitada enlace\"}", Map.of("Content-Type", "application/json"));
+		var joined = send("POST", join(token), "{\"name\":\"Invitada enlace\",\"response\":{\"pollRevision\":0,\"candidateDateIds\":[]}}", Map.of("Content-Type", "application/json"));
 		assertThat(joined.statusCode()).isEqualTo(201); noStore(joined);
 		String path = JsonPath.parse(joined.body()).read("$.invitationPath");
 		String cookie = joined.headers().allValues("Set-Cookie").stream().flatMap(value -> HttpCookie.parse(value).stream())
 				.filter(value -> value.getName().startsWith("gtog_join_")).map(value -> value.getName() + "=" + value.getValue()).findFirst().orElseThrow();
-		var repeat = send("POST", join(token), "{\"name\":\"Otra\"}", Map.of("Content-Type", "application/json", "Cookie", cookie)); problem(repeat, token);
-		assertThat(JsonPath.parse(repeat.body()).read("$.code", String.class)).isEqualTo("ALREADY_JOINED");
+		var repeat = send("POST", join(token), "{\"name\":\"Otra\",\"response\":{\"pollRevision\":0,\"candidateDateIds\":[]}}", Map.of("Content-Type", "application/json", "Cookie", cookie));
+		assertThat(repeat.statusCode()).isEqualTo(200);
+		assertThat(repeat.headers().allValues("Set-Cookie")).isEmpty();
 		var previous = send("GET", join(token), "", Map.of("Cookie", cookie));
 		assertThat(JsonPath.parse(previous.body()).read("$.alreadyJoined", Boolean.class)).isTrue();
 		assertThat(JsonPath.parse(previous.body()).read("$.invitationPath", String.class)).isEqualTo(path);
@@ -209,7 +211,7 @@ class DatePollPublicationIntegrationTest {
 		when(clock.instant()).thenReturn(threshold.plusNanos(offset));
 		var preview = send("GET", join(token), "", Map.of()); assertThat(preview.statusCode()).isEqualTo(200);
 		assertThat(JsonPath.parse(preview.body()).read("$.canJoin", Boolean.class)).isEqualTo(offset <= 0);
-		var result = send("POST", join(token), "{\"name\":\"Invitada\"}", Map.of("Content-Type", "application/json"));
+		var result = send("POST", join(token), "{\"name\":\"Invitada\",\"response\":{\"pollRevision\":0,\"candidateDateIds\":[]}}", Map.of("Content-Type", "application/json"));
 		assertThat(result.statusCode()).isEqualTo(offset <= 0 ? 201 : 409); noStore(result);
 	}
 	@Test void emailAndWhatsappIncludeThePollScheduleButNeverTheRoomOrAnotherGuestsContact() throws Exception {
@@ -231,19 +233,30 @@ class DatePollPublicationIntegrationTest {
 	}
 	@Test void aPublicContactsEmailIsStillUnverifiedWhileWhatsappRemainsAvailable() throws Exception {
 		String id = create(null); publish(id); String token = joinToken(id);
-		var joined = send("POST", join(token), "{\"name\":\"Invitada\",\"email\":\"public@example.com\",\"phone\":\"+34612345678\"}", Map.of("Content-Type", "application/json"));
+		var joined = send("POST", join(token), "{\"name\":\"Invitada\",\"email\":\"public@example.com\",\"phone\":\"+34612345678\",\"response\":{\"pollRevision\":0,\"candidateDateIds\":[]}}", Map.of("Content-Type", "application/json"));
 		assertThat(joined.statusCode()).isEqualTo(201); Document before = bson(id);
 		var skipped = send("POST", "/api/events/" + id + "/invitations/send", "", auth); assertThat(skipped.statusCode()).isEqualTo(200);
 		assertThat(JsonPath.parse(skipped.body()).read("$.results[0].reason", String.class)).isEqualTo("UNVERIFIED_CONTACT");
-		assertThat(mail.attempts()).isEmpty(); assertThat(bson(id)).isEqualTo(before);
+		assertThat(mail.attempts()).hasSize(1);
+		assertThat(mail.messages().getFirst().subject()).isEqualTo("Verifica tu correo en GTog");
+		assertThat(bson(id)).isEqualTo(before);
 		var links = send("POST", "/api/events/" + id + "/invitations/whatsapp-links", "", auth);
-		assertThat(links.statusCode()).isEqualTo(200); assertThat(JsonPath.parse(links.body()).read("$.results[0].status", String.class)).isEqualTo("READY");
+		assertThat(links.statusCode()).isEqualTo(200);
+		assertThat(JsonPath.parse(links.body()).read("$.results[0].reason", String.class)).isEqualTo("ALREADY_ANSWERED");
+		String replacement = """
+				{"pollRevision":0,"candidateDates":[{"date":"2027-05-20"},{"date":"2027-05-21"}]}
+				""";
+		assertThat(send("PUT", "/api/events/" + id + "/candidate-dates", replacement, auth).statusCode()).isEqualTo(200);
+		var newRound = send("POST", "/api/events/" + id + "/invitations/whatsapp-links", "", auth);
+		assertThat(JsonPath.parse(newRound.body()).read("$.results[0].status", String.class)).isEqualTo("READY");
 	}
 	@ParameterizedTest @ValueSource(strings = {"revision", "selection", "deadline"})
 	void admissionRejectsAConfigurationChangedBetweenReadingAndWriting(String changed) throws Exception {
 		String id = create(null); publish(id); String token = joinToken(id);
 		var candidateList = JsonPath.parse(send("GET", "/api/events/" + id, "", auth).body()).read("$.datePoll.candidateDates", List.class);
+		var firstAttempt = new java.util.concurrent.atomic.AtomicBoolean(true);
 		doAnswer(invocation -> {
+			if (!firstAttempt.getAndSet(false)) { return invocation.callRealMethod(); }
 			if (changed.equals("revision")) {
 				var values = new java.util.ArrayList<java.util.Map<String, Object>>();
 				for (Object value : candidateList) { values.add(new java.util.HashMap<>((Map<String, Object>) value)); }
@@ -257,22 +270,22 @@ class DatePollPublicationIntegrationTest {
 			}
 			return invocation.callRealMethod();
 		}).when(joinRepository).tryAddGuest(any(), eq(token), any(), any());
-		var result = send("POST", join(token), "{\"name\":\"Invitada\"}", Map.of("Content-Type", "application/json")); problem(result, token);
-		assertThat(JsonPath.parse(result.body()).read("$.code", String.class)).isEqualTo("JOIN_CLOSED");
+		var result = send("POST", join(token), "{\"name\":\"Invitada\",\"response\":{\"pollRevision\":0,\"candidateDateIds\":[]}}", Map.of("Content-Type", "application/json")); problem(result, token);
+		assertThat(JsonPath.parse(result.body()).read("$.code", String.class)).isEqualTo(changed.equals("revision") ? "STALE_POLL_REVISION" : "JOIN_CLOSED");
 		assertThat(events.findById(id).orElseThrow().getGuests()).isEmpty();
 	}
 	@Test void admissionDoesNotLoseAnOpeningAndDoesNotCompareTheAggregateVersion() throws Exception {
 		String id = create(null); var guest = add(id, "Ana", "ana@example.com", null); publish(id); String token = joinToken(id);
 		doAnswer(invocation -> { assertThat(send("GET", invitation(guest), "", Map.of()).statusCode()).isEqualTo(200); return invocation.callRealMethod(); })
 				.when(joinRepository).tryAddGuest(any(), eq(token), any(), any());
-		assertThat(send("POST", join(token), "{\"name\":\"Nueva\"}", Map.of("Content-Type", "application/json")).statusCode()).isEqualTo(201);
+		assertThat(send("POST", join(token), "{\"name\":\"Nueva\",\"response\":{\"pollRevision\":0,\"candidateDateIds\":[]}}", Map.of("Content-Type", "application/json")).statusCode()).isEqualTo(201);
 		var event = events.findById(id).orElseThrow(); assertThat(event.getGuests()).hasSize(2);
 		assertThat(event.getGuest(guest.getString("id")).getInvitationStatus()).isEqualTo(InvitationStatus.OPENED);
 	}
 	@Test void legacyZeroRevisionStillAllowsPublicJoiningWithoutMigratingTheSchedule() throws Exception {
 		String id = create(null); publish(id); String token = joinToken(id);
 		mongo.getCollection("events").updateOne(new Document("_id", id), new Document("$unset", new Document("datePoll.pollRevision", "")));
-		assertThat(send("POST", join(token), "{\"name\":\"Invitada\"}", Map.of("Content-Type", "application/json")).statusCode()).isEqualTo(201);
+		assertThat(send("POST", join(token), "{\"name\":\"Invitada\",\"response\":{\"pollRevision\":0,\"candidateDateIds\":[]}}", Map.of("Content-Type", "application/json")).statusCode()).isEqualTo(201);
 		assertThat(bson(id).get("datePoll", Document.class)).doesNotContainKey("pollRevision");
 	}
 	@Test void availabilityStoresMultipleDatesAndThenExplicitNoneWithoutCreatingAnotherDocument(CapturedOutput output) throws Exception {
@@ -361,7 +374,8 @@ class DatePollPublicationIntegrationTest {
 			assertThat(send("PUT", "/api/events/" + id + "/candidate-dates", replacement, auth).statusCode()).isEqualTo(200);
 			assertThat(availability(guest, 1, List.of()).statusCode()).isEqualTo(200);
 			return invocation.callRealMethod();
-		}).when(responseRepository).saveAvailability(eq(id), eq(token), argThat(value -> value.pollRevision() == 0), eq(true));
+		}).when(eventWrites).fenceGuestResponse(argThat(value -> value.getId().equals(id)
+				&& value.getSchedule() instanceof DatePollSchedule poll && poll.pollRevision() == 0));
 
 		problem(availability(guest, 0, List.of()), token);
 		var response = mongo.getCollection("responses").find(new Document("eventId", id)).first();

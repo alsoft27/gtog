@@ -174,7 +174,7 @@ class PasswordRecoveryIntegrationTest {
 		tokens.replace(new AuthToken("other-user", AuthTokenPurpose.EMAIL_VERIFICATION, AuthToken.hash(otherToken), NOW.plusSeconds(86400)));
 		mongo.updateFirst(Query.query(Criteria.where("id").is("reset-user")), new Update().set("emailSendsInWindow", 9).set("windowStartedAt", NOW), UserDocument.class);
 		forgot(EMAIL); String raw = token();
-		assertThat(send("POST", "/api/auth/verify-email", "{\"token\":\"" + raw + "\",\"newPassword\":\"new-password12\",\"timeZone\":\"UTC\"}", headers(csrf)).statusCode()).isEqualTo(400);
+		assertThat(send("POST", "/api/auth/verify-email", "{\"token\":\"" + raw + "\",\"name\":\"Confirmed Name\",\"newPassword\":\"new-password12\",\"timeZone\":\"UTC\"}", headers(csrf)).statusCode()).isEqualTo(400);
 		assertThat(reset(verification, NEW).statusCode()).isEqualTo(400); assertThat(tokenExists(verification)).isTrue(); assertThat(tokenExists(raw)).isTrue();
 		clearInvocations(hasher); var result = reset(raw, NEW); assertThat(result.statusCode()).isEqualTo(200); noStore(result);
 		verify(hasher).hash(NEW);

@@ -52,17 +52,21 @@ public class PublicInvitationService implements ChangePublicInvitationUseCase, J
 		}
 		var now = clock.instant();
 		if (!event.responseAcceptancePolicy(now).canRespond(false)) { throw new PublicJoinConflictException(PublicJoinCode.JOIN_CLOSED); }
-		Guest guest = Guest.joinPublicInvitation(command.name(), command.email(), command.phone(), guestTokens.generate(), phones, now);
-		if (guest.getToken().equals(command.joinToken()) || guest.getToken().equals(event.getId())
+		return addPublicGuest(event, command.joinToken(), command.name(), command.email(), command.phone(), now);
+	}
+
+	Guest addPublicGuest(Event event, String joinToken, String name, String email, String phone, java.time.Instant now) {
+		Guest guest = Guest.joinPublicInvitation(name, email, phone, guestTokens.generate(), phones, now);
+		if (guest.getToken().equals(joinToken) || guest.getToken().equals(event.getId())
 				|| event.getGuests().stream().anyMatch(existing -> existing.getToken().equals(guest.getToken()))) {
 			throw new DuplicateGuestTokenException();
 		}
 		// Mismo camino de E/S con y sin contacto duplicado en esta lectura; Mongo conserva la autoridad.
 		Guest candidate = event.discardConflictingPublicContact(guest);
-		PublicJoinWriteResult result = invitations.tryAddGuest(event, command.joinToken(), candidate, now);
+		PublicJoinWriteResult result = invitations.tryAddGuest(event, joinToken, candidate, now);
 		if (result == PublicJoinWriteResult.CONTACT_CONFLICT) {
 			candidate = candidate.withoutContact();
-			result = invitations.tryAddGuest(event, command.joinToken(), candidate, now);
+			result = invitations.tryAddGuest(event, joinToken, candidate, now);
 		}
 		if (result == PublicJoinWriteResult.CREATED) { return candidate; }
 		if (result == PublicJoinWriteResult.NOT_FOUND) { throw new InvitationNotFoundException(); }

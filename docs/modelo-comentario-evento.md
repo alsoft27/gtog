@@ -6,6 +6,11 @@ inscribirse mediante el enlace público. La API toma la identidad del anfitrión
 invitado del token individual. El enlace de alta da acceso al muro solo después de obtener una invitación
 individual.
 
+Un enlace individual sigue autorizando la lectura del muro. Si el invitado está vinculado a una cuenta activa,
+publicar y borrar exigen la sesión de esa cuenta. `canPost` y `canDelete` reflejan esa restricción.
+Toda escritura con sesión exige CSRF. El muro reutiliza el bloqueo por cuenta de la activación y comprueba
+el estado actual dentro del bloqueo. El autor sigue siendo el identificador de invitado.
+
 ## Dominio y ciclo de vida
 
 `EventComment` es una entidad independiente del hexágono `event`. Contiene identificador opaco, evento,

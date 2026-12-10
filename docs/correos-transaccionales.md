@@ -7,7 +7,7 @@ Las pruebas manuales con envíos reales fueron satisfactorias.
 
 | Flujo | Asunto | Contenido y acción |
 |---|---|---|
-| Registro y reenvío de verificación | Verifica tu correo en GTog | Motivo, vigencia e indicación de ignorarlo si no se solicitó. «Establecer mi contraseña» abre `/verify-email#token=…` para activar la cuenta. Ambos flujos usan el mismo compositor. |
+| Registro, reenvío e incorporación de una cuenta pendiente a un evento | Verifica tu correo en GTog | Motivo, vigencia e indicación de ignorarlo si no se solicitó. «Establecer mi contraseña» abre `/verify-email#token=…` para activar la cuenta. Los tres recorridos usan el mismo compositor GTog Fresh. |
 | Recuperación | Restablece tu contraseña en GTog | Motivo, vigencia e indicación de ignorarlo si no se solicitó. «Restablecer mi contraseña» abre `/reset-password#token=…`. |
 | Invitación presencial con fecha definida | Título del evento | Anfitrión, invitado, descripción si existe, fechas y horas informadas, zona, lugar, dirección y plazo si existe. «Ver invitación» abre `/r/{token}`. |
 | Invitación en línea con fecha definida | Título del evento | Mismo compositor. Muestra la plataforma en lugar de la ubicación. |

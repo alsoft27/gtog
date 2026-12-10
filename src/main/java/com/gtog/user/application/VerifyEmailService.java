@@ -27,17 +27,33 @@ public class VerifyEmailService implements VerifyEmailUseCase {
 	}
 
 	@Override
-	public void verify(String raw, String newPassword, String timeZone) {
-		if (!AuthToken.isWellFormed(raw)) { throw new InvalidAuthTokenException(); }
+	public Preview preview(String raw) {
+		String userId = pendingUserId(verificationHash(raw));
+		return users.findById(userId).filter(user -> !user.isEmailVerified())
+				.map(user -> new Preview(user.getName(), user.getEmail())).orElseThrow(InvalidAuthTokenException::new);
+	}
+
+	@Override
+	public void verify(String raw, String name, String newPassword, String timeZone) {
+		String hash = verificationHash(raw);
+		User.validateName(name);
 		Password.validateRaw(newPassword);
 		User.validateTimeZone(timeZone);
-		String hash = AuthToken.hash(raw);
-		String userId = users.findPendingVerification(hash, clock.instant()).orElseThrow(InvalidAuthTokenException::new);
+		String userId = pendingUserId(hash);
 		String passwordHash = hasher.hash(newPassword);
 		sessions.changeCredentials(userId, () -> {
-			if (!users.activate(userId, hash, clock.instant(), passwordHash, timeZone)) {
+			if (!users.activate(userId, hash, clock.instant(), passwordHash, timeZone, name)) {
 				throw new InvalidAuthTokenException();
 			}
 		});
+	}
+
+	private String pendingUserId(String hash) {
+		return users.findPendingVerification(hash, clock.instant()).orElseThrow(InvalidAuthTokenException::new);
+	}
+
+	private String verificationHash(String raw) {
+		if (!AuthToken.isWellFormed(raw)) { throw new InvalidAuthTokenException(); }
+		return AuthToken.hash(raw);
 	}
 }

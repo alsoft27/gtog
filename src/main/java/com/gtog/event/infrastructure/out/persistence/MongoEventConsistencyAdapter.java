@@ -3,6 +3,7 @@ package com.gtog.event.infrastructure.out.persistence;
 import java.util.function.Supplier;
 
 import com.gtog.event.domain.model.EventConcurrentModificationException;
+import com.gtog.event.domain.model.ParticipantAccountRaceException;
 import com.gtog.event.domain.port.out.EventConsistencyPort;
 import com.mongodb.MongoException;
 import com.mongodb.ReadConcern;
@@ -49,7 +50,7 @@ class MongoEventConsistencyAdapter implements EventConsistencyPort {
 			try {
 				return writes.execute(status -> operation.get());
 			} catch (RuntimeException failure) {
-				if (!isTransient(failure)) { throw failure; }
+				if (!(failure instanceof ParticipantAccountRaceException) && !isTransient(failure)) { throw failure; }
 				if (attempt == MAX_ATTEMPTS) { throw new EventConcurrentModificationException(); }
 				try {
 					Thread.sleep(25L * attempt);

@@ -99,7 +99,7 @@ class InvitationErrorPrivacyIntegrationTest {
 			case "finished" -> mongo.updateFirst(query, new Update().set("status", "FINISHED"), EventDocument.class);
 			case "invalidVenue" -> mongo.updateFirst(query, new Update().set("venue.placeName", ""), EventDocument.class);
 			case "deadline" -> mongo.updateFirst(query, new Update().set("responseDeadline", java.time.LocalDateTime.of(2027, 1, 1, 15, 0)), EventDocument.class);
-			case "answered" -> mongo.insert(new GuestResponseDocument("event-id", TOKEN, List.of("yes-id"), null, NOW, NOW));
+			case "answered" -> mongo.insert(new GuestResponseDocument("event-id", TOKEN, List.of("yes-id"), NOW, NOW));
 			case "unexpected" -> doThrow(new RuntimeException("Private " + TOKEN)).when(events).findByGuestToken(TOKEN);
 			case "domain" -> doThrow(new ModalityConflictException("Private " + TOKEN)).when(events).findByGuestToken(TOKEN);
 			case "rendering" -> doThrow(new InvitationCalendarGenerationException()).when(calendar).render(any());
@@ -134,18 +134,18 @@ class InvitationErrorPrivacyIntegrationTest {
 		var cases = new ArrayList<ErrorCase>();
 		for (String method : List.of("GET", "POST")) {
 			for (String setup : List.of("unknown", "draft", "revoked")) {
-				cases.add(new ErrorCase(method + " join " + setup, method, "", "{\"name\":\"Ana\"}", "application/json", "*/*", setup, 404));
+				cases.add(new ErrorCase(method + " join " + setup, method, "", "{\"name\":\"Ana\",\"response\":{\"responseOptionIds\":[\"yes-id\"]}}", "application/json", "*/*", setup, 404));
 			}
-			cases.add(new ErrorCase(method + " join accept", method, "", "{\"name\":\"Ana\"}", "application/json", "application/xml", "none", 406));
-			cases.add(new ErrorCase(method + " join unexpected", method, "", "{\"name\":\"Ana\"}", "application/json", "*/*", "unexpected", 500));
-			cases.add(new ErrorCase(method + " join domain", method, "", "{\"name\":\"Ana\"}", "application/json", "*/*", "domain", 409));
+			cases.add(new ErrorCase(method + " join accept", method, "", "{\"name\":\"Ana\",\"response\":{\"responseOptionIds\":[\"yes-id\"]}}", "application/json", "application/xml", "none", 406));
+			cases.add(new ErrorCase(method + " join unexpected", method, "", "{\"name\":\"Ana\",\"response\":{\"responseOptionIds\":[\"yes-id\"]}}", "application/json", "*/*", "unexpected", 500));
+			cases.add(new ErrorCase(method + " join domain", method, "", "{\"name\":\"Ana\",\"response\":{\"responseOptionIds\":[\"yes-id\"]}}", "application/json", "*/*", "domain", 409));
 		}
 		cases.add(new ErrorCase("join unsupported method", "DELETE", "", "", "application/json", "*/*", "none", 405));
-		cases.add(new ErrorCase("join media type", "POST", "", "{\"name\":\"Ana\"}", "text/plain", "*/*", "none", 415));
+		cases.add(new ErrorCase("join media type", "POST", "", "{\"name\":\"Ana\",\"response\":{\"responseOptionIds\":[\"yes-id\"]}}", "text/plain", "*/*", "none", 415));
 		cases.add(new ErrorCase("join malformed", "POST", "", "{\"name\":\"" + TOKEN, "application/json", "*/*", "none", 400));
-		cases.add(new ErrorCase("join invalid", "POST", "", "{\"name\":\"\",\"email\":\"" + TOKEN + "@@\"}", "application/json", "*/*", "none", 422));
-		cases.add(new ErrorCase("join cancelled", "POST", "", "{\"name\":\"Ana\"}", "application/json", "*/*", "cancelled", 409));
-		cases.add(new ErrorCase("join finished", "POST", "", "{\"name\":\"Ana\"}", "application/json", "*/*", "finished", 409));
+		cases.add(new ErrorCase("join invalid", "POST", "", "{\"name\":\"\",\"email\":\"" + TOKEN + "@@\",\"response\":{\"responseOptionIds\":[\"yes-id\"]}}", "application/json", "*/*", "none", 422));
+		cases.add(new ErrorCase("join cancelled", "POST", "", "{\"name\":\"Ana\",\"response\":{\"responseOptionIds\":[\"yes-id\"]}}", "application/json", "*/*", "cancelled", 409));
+		cases.add(new ErrorCase("join finished", "POST", "", "{\"name\":\"Ana\",\"response\":{\"responseOptionIds\":[\"yes-id\"]}}", "application/json", "*/*", "finished", 409));
 		return cases.stream();
 	}
 	@ParameterizedTest(name = "{0}") @MethodSource("joinCases")

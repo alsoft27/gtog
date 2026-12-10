@@ -12,7 +12,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.gtog.event.domain.model.Event;
 import com.gtog.event.domain.model.EventStatus;
 import com.gtog.event.domain.model.InvitationNotFoundException;
-import com.gtog.event.domain.port.in.RecordGuestResponseCommand;
+import com.gtog.event.domain.port.in.WriteParticipationUseCase;
+import com.gtog.event.domain.model.GuestIdentityPolicy;
 import com.gtog.event.domain.port.out.EventRepositoryPort;
 import com.gtog.event.domain.port.out.GuestResponseRepositoryPort;
 import static com.gtog.event.InvitationTestFixtures.NOW;
@@ -23,25 +24,25 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.any;
 
 @ExtendWith(MockitoExtension.class)
-class RecordGuestResponseServiceTest {
+class WriteParticipationServiceTest {
 	@Mock private EventRepositoryPort events;
 	@Mock private GuestResponseRepositoryPort responses;
-	private RecordGuestResponseService service;
-	private final RecordGuestResponseCommand command = new RecordGuestResponseCommand("secret-token", List.of("yes-id"), null, null, false);
+	private WriteParticipationService service;
+	private final WriteParticipationUseCase.Command command = command("secret-token", List.of("yes-id"));
 
 	@BeforeEach
-	void setUp() { service = new RecordGuestResponseService(events, responses, Clock.fixed(NOW, ZoneOffset.UTC), DirectEventConsistency.INSTANCE); }
+	void setUp() { service = new WriteParticipationService(events, null, responses, null, null, mock(com.gtog.event.domain.port.out.ParticipantAccountWritePort.class), DirectEventConsistency.INSTANCE, Clock.fixed(NOW, ZoneOffset.UTC)); }
 
 	@Test
 	void unknownTokenDoesNotWrite() {
-		assertThatThrownBy(() -> service.recordResponse(command)).isInstanceOf(InvitationNotFoundException.class);
+		assertThatThrownBy(() -> service.write(command)).isInstanceOf(InvitationNotFoundException.class);
 		verifyNoInteractions(responses);
 	}
 
 	@Test
 	void draftIsIndistinguishableFromUnknownAndDoesNotWrite() {
-		when(events.findByGuestToken(command.token())).thenReturn(Optional.of(responseEvent(EventStatus.DRAFT, false, null)));
-		assertThatThrownBy(() -> service.recordResponse(command)).isInstanceOf(InvitationNotFoundException.class).hasMessage("Invitation not found");
+		when(events.findByGuestToken(command.access().individualToken())).thenReturn(Optional.of(responseEvent(EventStatus.DRAFT, false, null)));
+		assertThatThrownBy(() -> service.write(command)).isInstanceOf(InvitationNotFoundException.class).hasMessage("Invitation not found");
 		verifyNoInteractions(responses);
 	}
 
@@ -49,10 +50,10 @@ class RecordGuestResponseServiceTest {
 	void insertsWithoutCheckingExistenceWhenChangesAreDisabled() {
 		Event event = responseEvent(EventStatus.PUBLISHED, false, null);
 		var cmd = commandFor(event);
-		when(events.findByGuestToken(cmd.token())).thenReturn(Optional.of(event));
+		when(events.findByGuestToken(cmd.access().individualToken())).thenReturn(Optional.of(event));
 		when(events.fenceGuestResponse(event)).thenReturn(true);
 		when(responses.insert(any())).thenAnswer(invocation -> invocation.getArgument(0));
-		var view = service.recordResponse(cmd);
+		var view = service.write(cmd).invitation();
 		assertThat(view.myResponse().answeredAt()).isEqualTo(NOW);
 		assertThat(view.myResponse().responseOptionIds()).containsExactly("yes-id", "no-id");
 		verify(responses).insert(any());
@@ -65,10 +66,10 @@ class RecordGuestResponseServiceTest {
 	void upsertsWithoutCheckingExistenceWhenChangesAreEnabled() {
 		Event event = responseEvent(EventStatus.PUBLISHED, true, null);
 		var cmd = commandFor(event);
-		when(events.findByGuestToken(cmd.token())).thenReturn(Optional.of(event));
+		when(events.findByGuestToken(cmd.access().individualToken())).thenReturn(Optional.of(event));
 		when(events.fenceGuestResponse(event)).thenReturn(true);
 		when(responses.upsert(any())).thenAnswer(invocation -> invocation.getArgument(0));
-		var view = service.recordResponse(cmd);
+		var view = service.write(cmd).invitation();
 		assertThat(view.canChangeResponse()).isTrue();
 		assertThat(view.myResponse().responseOptionIds()).containsExactly("yes-id", "no-id");
 		verify(responses).upsert(any());
@@ -76,7 +77,13 @@ class RecordGuestResponseServiceTest {
 		verify(responses, never()).insert(any());
 	}
 
-	private RecordGuestResponseCommand commandFor(Event event) {
-		return new RecordGuestResponseCommand(event.getGuests().getFirst().getToken(), List.of("yes-id", "no-id"), null, null, false);
+	private WriteParticipationUseCase.Command commandFor(Event event) {
+		return command(event.getGuests().getFirst().getToken(), List.of("yes-id", "no-id"));
 	}
+
+	private static WriteParticipationUseCase.Command command(String token, List<String> options) {
+		return new WriteParticipationUseCase.Command(new GuestIdentityPolicy.Access(token, null, null), null,
+				null, null, null, new WriteParticipationUseCase.Selection.FixedDate(null, options, false));
+	}
+
 }

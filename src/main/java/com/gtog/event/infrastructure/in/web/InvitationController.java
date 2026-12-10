@@ -19,14 +19,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import com.gtog.event.domain.port.in.RecordGuestResponseUseCase;
-import com.gtog.event.domain.port.in.RecordGuestResponseCommand;
+import com.gtog.event.domain.port.in.WriteParticipationUseCase;
+import com.gtog.event.domain.model.GuestIdentityPolicy;
+import com.gtog.user.infrastructure.out.security.AuthenticatedUser;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.gtog.event.domain.port.in.GetInvitationUseCase;
-import com.gtog.event.domain.port.in.RecordAvailabilityUseCase;
 
 @RestController
 @RequestMapping("/api/invitations")
@@ -34,16 +35,14 @@ import com.gtog.event.domain.port.in.RecordAvailabilityUseCase;
 public class InvitationController {
 
 	private final GetInvitationUseCase getInvitation;
-	private final RecordGuestResponseUseCase recordResponse;
+	private final WriteParticipationUseCase participation;
 	private final DownloadInvitationCalendarUseCase downloadCalendar;
-	private final RecordAvailabilityUseCase recordAvailability;
 
-	public InvitationController(GetInvitationUseCase getInvitation, RecordGuestResponseUseCase recordResponse,
-			DownloadInvitationCalendarUseCase downloadCalendar, RecordAvailabilityUseCase recordAvailability) {
+	public InvitationController(GetInvitationUseCase getInvitation, WriteParticipationUseCase participation,
+			DownloadInvitationCalendarUseCase downloadCalendar) {
 		this.getInvitation = getInvitation;
-		this.recordResponse = recordResponse;
+		this.participation = participation;
 		this.downloadCalendar = downloadCalendar;
-		this.recordAvailability = recordAvailability;
 	}
 
 	@Operation(summary = "Consulta una invitacion", description = "Sin sesion ni CSRF. Publicado, cancelado y finalizado "
@@ -60,33 +59,47 @@ public class InvitationController {
 				.body(InvitationResponse.from(getInvitation.getInvitation(token)));
 	}
 
-	@Operation(summary = "Registra o sustituye las opciones elegidas en fecha fija", description = "Publico, sin sesion ni CSRF. Solo PUBLISHED, "
-			+ "hasta el plazo inclusive y antes del fin. El PUT sustituye todas las selecciones. Los cambios requieren permiso. DATE_POLL devuelve 409; la disponibilidad se incorpora por separado. El correo se guarda sin enviar nada.")
+	@Operation(summary = "Registra o sustituye las opciones elegidas en fecha fija", description = "Solo PUBLISHED, "
+			+ "hasta el plazo inclusive y antes del fin. El PUT sustituye todas las selecciones. Los cambios requieren permiso. DATE_POLL devuelve 409; la disponibilidad se incorpora por separado. El correo opcional resuelve la identidad. Requiere CSRF si hay sesión.")
 	@ApiResponses({
-		@ApiResponse(responseCode = "200", description = "Invitacion con la respuesta actualizada",
-			content = @Content(schema = @Schema(implementation = InvitationResponse.class))),
+		@ApiResponse(responseCode = "200", description = "Invitación propia o acuse sin datos privados",
+			content = @Content(schema = @Schema(oneOf = {InvitationResponse.class, ParticipationReceipt.class}))),
+		@ApiResponse(responseCode = "401", description = "PARTICIPANT_AUTHENTICATION_REQUIRED"),
+		@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido"),
 		@ApiResponse(responseCode = "400", description = "JSON inválido o ambos formatos de selección presentes", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 		@ApiResponse(responseCode = "404", description = "Invitacion no disponible", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 		@ApiResponse(responseCode = "409", description = "Estado, tipo, plazo, fin, cambios no permitidos o STALE_SCHEDULE", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 		@ApiResponse(responseCode = "422", description = "Selección inválida, correo inválido o campo comment retirado", content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
 	@PutMapping("/{token}/response")
-	public ResponseEntity<InvitationResponse> respond(@PathVariable String token, @RequestBody RecordGuestResponseRequest request) {
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(InvitationResponse.from(
-				recordResponse.recordResponse(new RecordGuestResponseCommand(token, request.selectedOptionIds(),
-						request.email(), request.scheduleVersion(), request.legacyCommentProvided()))));
+	public ResponseEntity<?> respond(@PathVariable String token, @RequestBody RecordGuestResponseRequest request,
+			@AuthenticationPrincipal AuthenticatedUser principal) {
+		return write(token, principal, request.email(), new WriteParticipationUseCase.Selection.FixedDate(
+				request.scheduleVersion(), request.selectedOptionIds(), request.legacyCommentProvided()));
 	}
 
-	@Operation(summary = "Registra disponibilidad para la ronda actual", description = "Público, sin sesión ni CSRF. Solo DATE_POLL publicado dentro del plazo. Una lista vacía indica ninguna candidata.")
+	@Operation(summary = "Registra disponibilidad para la ronda actual", description = "Solo DATE_POLL publicado dentro del plazo. Requiere CSRF si hay sesión. Una lista vacía indica ninguna candidata.")
 	@ApiResponses({
-		@ApiResponse(responseCode = "200", description = "Invitación con la disponibilidad registrada"),
+		@ApiResponse(responseCode = "200", description = "Invitación propia o acuse sin datos privados",
+			content = @Content(schema = @Schema(oneOf = {InvitationResponse.class, ParticipationReceipt.class}))),
+		@ApiResponse(responseCode = "401", description = "PARTICIPANT_AUTHENTICATION_REQUIRED"),
+		@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido"),
 		@ApiResponse(responseCode = "400", description = "JSON inválido"),
 		@ApiResponse(responseCode = "404", description = "Invitación no disponible"),
 		@ApiResponse(responseCode = "409", description = "Tipo, estado, plazo, ronda o cambio no permitido"),
 		@ApiResponse(responseCode = "422", description = "Revisión o candidatas inválidas") })
 	@PutMapping("/{token}/availability")
-	public ResponseEntity<InvitationResponse> availability(@PathVariable String token, @RequestBody RecordAvailabilityRequest request) {
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(InvitationResponse.from(
-				recordAvailability.recordAvailability(token, request.pollRevision(), request.candidateDateIds())));
+	public ResponseEntity<?> availability(@PathVariable String token, @RequestBody RecordAvailabilityRequest request,
+			@AuthenticationPrincipal AuthenticatedUser principal) {
+		return write(token, principal, request.email(), new WriteParticipationUseCase.Selection.DatePoll(
+				request.pollRevision(), request.candidateDateIds()));
+	}
+
+	private ResponseEntity<?> write(String token, AuthenticatedUser principal, String email,
+			WriteParticipationUseCase.Selection selection) {
+		var result = participation.write(new WriteParticipationUseCase.Command(new GuestIdentityPolicy.Access(token, null, null),
+				ParticipationSession.from(principal), null, email, null, selection));
+		Object body = result.invitation() == null ? ParticipationReceipt.from(result) : InvitationResponse.from(result.invitation());
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
 	}
 
 	@Operation(summary = "Descarga el calendario del evento", description = "Publico, sin sesion ni CSRF. Archivo iCalendar "

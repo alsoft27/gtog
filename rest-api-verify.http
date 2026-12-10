@@ -53,6 +53,17 @@ X-XSRF-TOKEN: {{gtogVerifyCsrf}}
 
 > {% client.assert(response.status === 204, "El reenvío debe devolver 204"); %}
 
+### 03b — Consultar los datos del formulario sin consumir el enlace
+# @no-cookie-jar
+POST {{baseUrl}}/api/auth/verify-email/preview
+Content-Type: application/json
+Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}
+X-XSRF-TOKEN: {{gtogVerifyCsrf}}
+
+{ "token": "{{verificationToken}}" }
+
+> {% client.assert(response.status === 200 && !!response.body.name && !!response.body.email, "Debe mostrar nombre y correo"); %}
+
 ### 04 — Probar una contraseña inválida sin gastar el token
 # @no-cookie-jar
 POST {{baseUrl}}/api/auth/verify-email
@@ -60,7 +71,7 @@ Content-Type: application/json
 Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}
 X-XSRF-TOKEN: {{gtogVerifyCsrf}}
 
-{ "token": "{{verificationToken}}", "newPassword": "corta", "timeZone": "Europe/Madrid" }
+{ "token": "{{verificationToken}}", "name": "Cuenta de prueba", "newPassword": "corta", "timeZone": "Europe/Madrid" }
 
 > {% client.assert(response.status === 422, "Una contraseña inválida debe devolver 422"); %}
 
@@ -71,7 +82,7 @@ Content-Type: application/json
 Cookie: XSRF-TOKEN={{gtogVerifyCsrf}}
 X-XSRF-TOKEN: {{gtogVerifyCsrf}}
 
-{ "token": "{{verificationToken}}", "newPassword": "{{verificationPassword}}", "timeZone": "Europe/Madrid" }
+{ "token": "{{verificationToken}}", "name": "Cuenta de prueba", "newPassword": "{{verificationPassword}}", "timeZone": "Europe/Madrid" }
 
 > {%
     client.assert(response.status === 200, "La activación debe devolver 200");

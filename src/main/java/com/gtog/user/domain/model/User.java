@@ -61,7 +61,7 @@ public class User {
 		return new User(UUID.randomUUID().toString(), name, normalizeEmail(rawEmail), null, null);
 	}
 
-	private static void validateName(String name) {
+	public static void validateName(String name) {
 		if (name == null || name.isBlank()) {
 			throw new BlankUserNameException();
 		}

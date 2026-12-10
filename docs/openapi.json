@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "gtog API",
-    "description": "Contrato HTTP de gtog. Las rutas del anfitrión usan la cookie JSESSIONID. Las escrituras fuera de\n/api/invitations/** requieren enviar la cookie XSRF-TOKEN y su valor crudo en X-XSRF-TOKEN.\nObtén la cookie con GET /api/auth/me (también la devuelve en el primer 401) o GET /actuator/health.\nLas rutas /api/invitations/** usan la credencial de la ruta. Trata como secretos los tokens, los\nenlaces personales y públicos, sus cookies y las URLs de WhatsApp. Los errores usan\napplication/problem+json. Un método no soportado devuelve 405 con Allow cuando alcanza Spring MVC.\nLa salud operativa y Swagger se documentan en README.md y quedan fuera del contrato funcional /api.\nLas respuestas previas al controlador, como un rechazo CORS, se rigen por la infraestructura HTTP.\nFIXED_DATE cierra respuestas y altas en la fecha y hora de fin, o al comenzar el día siguiente a endDate (o a startDate si falta endDate) en timeZone. El plazo inclusivo puede cerrar antes. No se modifica el estado. HOURS_BEFORE requiere hora de inicio en FIXED_DATE.",
+    "description": "Contrato HTTP de gtog. Las rutas del anfitrión usan la cookie JSESSIONID. Las escrituras con sesión, incluidas las de invitación, y las escrituras fuera de /api/invitations/** requieren enviar la cookie XSRF-TOKEN y su valor crudo en X-XSRF-TOKEN.\nObtén la cookie con GET /api/auth/me (también la devuelve en el primer 401) o GET /actuator/health.\nLas rutas /api/invitations/** usan la credencial de la ruta. Trata como secretos los tokens, los\nenlaces personales y públicos, sus cookies y las URLs de WhatsApp. Los errores usan\napplication/problem+json. Un método no soportado devuelve 405 con Allow cuando alcanza Spring MVC.\nLa salud operativa y Swagger se documentan en README.md y quedan fuera del contrato funcional /api.\nLas respuestas previas al controlador, como un rechazo CORS, se rigen por la infraestructura HTTP.\nFIXED_DATE cierra respuestas y altas en la fecha y hora de fin, o al comenzar el día siguiente a endDate (o a startDate si falta endDate) en timeZone. El plazo inclusivo puede cerrar antes. No se modifica el estado. HOURS_BEFORE requiere hora de inicio en FIXED_DATE.",
     "version": "v1"
   },
   "tags": [
@@ -156,8 +156,12 @@
         },
         "security": [
           {
-            "csrfCookie": [],
-            "csrfHeader": []
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
           }
         ]
       }
@@ -289,8 +293,12 @@
         },
         "security": [
           {
-            "csrfCookie": [],
-            "csrfHeader": []
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
           }
         ]
       }
@@ -560,8 +568,12 @@
         },
         "security": [
           {
-            "csrfCookie": [],
-            "csrfHeader": []
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
           }
         ]
       }
@@ -676,8 +688,12 @@
         },
         "security": [
           {
-            "csrfCookie": [],
-            "csrfHeader": []
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
           }
         ],
         "requestBody": {
@@ -812,8 +828,12 @@
         },
         "security": [
           {
-            "csrfCookie": [],
-            "csrfHeader": []
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
           }
         ]
       }
@@ -824,7 +844,7 @@
           "Authentication"
         ],
         "summary": "Activa la cuenta y establece su contraseña",
-        "description": "Público con CSRF. Usa el token del fragmento del enlace para establecer la contraseña y zona horaria en la misma escritura que activa la cuenta. No inicia sesión. Las validaciones se ejecutan antes de consumir el token.",
+        "description": "Completa la activación con nombre definitivo, contraseña y zona horaria. El correo se obtiene del token y es inmutable. El token se consume solo si se activa la cuenta. No crea una sesión.",
         "operationId": "verify",
         "requestBody": {
           "content": {
@@ -907,7 +927,7 @@
             }
           },
           "422": {
-            "description": "Contraseña o zona horaria inválida; el token sigue disponible.",
+            "description": "Nombre, contraseña o zona horaria inválidos. El token sigue disponible.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -938,8 +958,12 @@
         },
         "security": [
           {
-            "csrfCookie": [],
-            "csrfHeader": []
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
           }
         ]
       }
@@ -4315,9 +4339,15 @@
         },
         "security": [
           {
-            "session": [],
-            "csrfCookie": [],
-            "csrfHeader": []
+            "session": [
+
+            ],
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
           }
         ]
       }
@@ -4509,7 +4539,7 @@
           "Invitations"
         ],
         "summary": "Vista previa para darse de alta por enlace",
-        "description": "Sin sesión ni CSRF. No escribe. Un evento cancelado o finalizado conserva la vista, con canJoin=false. La cookie es fricción, no una barrera.",
+        "description": "Vista previa sin datos privados. canJoin indica si hay plaza para una participación nueva. acceptsResponses indica si la ventana admite respuestas de participaciones existentes. Si la cookie acredita un invitado del enlace público, la vista permite recuperar su enlace.",
         "operationId": "get_1",
         "parameters": [
           {
@@ -4599,16 +4629,14 @@
             }
           }
         },
-        "security": [
-
-        ]
+        "security": []
       },
       "post": {
         "tags": [
           "Invitations"
         ],
-        "summary": "Alta inmediata de un invitado por enlace",
-        "description": "Sin sesión ni CSRF. Contacto opcional; los contactos ya presentes se descartan sin revelar a sus titulares. Solo emite cookie en el 201.",
+        "summary": "Inscripción pública y respuesta en una petición",
+        "description": "Registra la selección completa y, si corresponde, crea una cuenta pendiente y vincula al invitado. Actualizar una participación existente no ocupa plaza. El correo sin credencial solo permite un acuse. Una cuenta activa vinculada exige su propia sesión. Toda escritura con sesión requiere CSRF.",
         "operationId": "post",
         "parameters": [
           {
@@ -4632,7 +4660,7 @@
         },
         "responses": {
           "201": {
-            "description": "Credencial nueva y cookie HttpOnly",
+            "description": "Alta y respuesta registradas. Devuelve enlace personal nuevo y cookie HttpOnly.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4721,7 +4749,7 @@
             }
           },
           "409": {
-            "description": "ALREADY_JOINED, JOIN_CLOSED, PUBLIC_LINK_FULL o CAPACITY_EXCEEDED",
+            "description": "Inscripción o respuesta cerrada, cupo agotado para una inscripción nueva, respuesta no editable, revisión obsoleta, conflicto concurrente o de identidad.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4759,7 +4787,7 @@
             }
           },
           "422": {
-            "description": "errors con field y code, sin datos aportados",
+            "description": "Datos o selección inválidos. No se registra el alta ni la respuesta.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4795,10 +4823,75 @@
                 }
               }
             }
+          },
+          "200": {
+            "description": "Respuesta registrada o repetición válida. Solo devuelve enlace personal si la cookie ya acredita esa misma participación.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipationReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "La escritura exige iniciar sesión en la cuenta correspondiente. Código PARTICIPANT_AUTHENTICATION_REQUIRED.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Petición con sesión y CSRF ausente o inválido.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           }
         },
         "security": [
+          {},
+          {
+            "session": [
 
+            ],
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
+          }
         ]
       }
     },
@@ -4899,9 +4992,7 @@
             }
           }
         },
-        "security": [
-
-        ]
+        "security": []
       }
     },
     "/api/invitations/{token}/availability": {
@@ -4910,7 +5001,7 @@
           "Invitations"
         ],
         "summary": "Registra disponibilidad para la ronda actual",
-        "description": "Público, sin sesión ni CSRF. Solo DATE_POLL publicado dentro del plazo. Una lista vacía indica ninguna candidata.",
+        "description": "Solo DATE_POLL publicado dentro del plazo. Una lista vacía indica ninguna candidata. Si la petición incluye sesión autenticada, se exige CSRF. Una cuenta activa vinculada exige su propia sesión para escribir. El correo tiene prioridad sobre el enlace para elegir la participación. Si el enlace no acredita la participación elegida, se devuelve solo un acuse.",
         "operationId": "availability",
         "parameters": [
           {
@@ -4934,11 +5025,18 @@
         },
         "responses": {
           "200": {
-            "description": "Invitación con la disponibilidad registrada",
+            "description": "Vista personal si la credencial acredita la participación. Acuse si solo se autoriza registrar la respuesta.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvitationResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvitationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ParticipationReceipt"
+                    }
+                  ]
                 }
               }
             },
@@ -5010,7 +5108,7 @@
             }
           },
           "409": {
-            "description": "Tipo, estado, plazo, ronda o cambio no permitido",
+            "description": "Tipo, estado, plazo, cambio no permitido o STALE_POLL_REVISION. Recarga las candidatas antes de volver a enviar.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5084,10 +5182,57 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "La escritura exige iniciar sesión en la cuenta correspondiente. Código PARTICIPANT_AUTHENTICATION_REQUIRED.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Petición con sesión y CSRF ausente o inválido.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           }
         },
         "security": [
+          {},
+          {
+            "session": [
 
+            ],
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
+          }
         ]
       }
     },
@@ -5213,9 +5358,7 @@
             }
           }
         },
-        "security": [
-
-        ]
+        "security": []
       }
     },
     "/api/invitations/{token}/response": {
@@ -5224,7 +5367,7 @@
           "Invitations"
         ],
         "summary": "Registra o sustituye las opciones elegidas en fecha fija",
-        "description": "Publico, sin sesion ni CSRF. Solo PUBLISHED, hasta el plazo inclusive y antes del fin. El PUT sustituye todas las selecciones. Los cambios requieren permiso. DATE_POLL devuelve 409; la disponibilidad se incorpora por separado. El correo se guarda sin enviar nada. El campo anterior comment se acepta solo ausente, nulo o en blanco; con texto devuelve RESPONSE_COMMENT_REMOVED. Publica los comentarios en el muro.",
+        "description": "Solo FIXED_DATE publicado, hasta el plazo inclusivo y antes del fin. El PUT sustituye todas las selecciones. Los cambios requieren permiso. DATE_POLL devuelve 409; la disponibilidad se incorpora por separado. El campo anterior comment se acepta solo ausente, nulo o en blanco; con texto devuelve RESPONSE_COMMENT_REMOVED. Publica los comentarios en el muro. Si la petición incluye sesión autenticada, se exige CSRF. Una cuenta activa vinculada exige su propia sesión para escribir. El correo tiene prioridad sobre el enlace para elegir la participación. Si el enlace no acredita la participación elegida, se devuelve solo un acuse.",
         "operationId": "respond",
         "parameters": [
           {
@@ -5248,11 +5391,18 @@
         },
         "responses": {
           "200": {
-            "description": "Invitacion con la respuesta actualizada",
+            "description": "Vista personal si la credencial acredita la participación. Acuse si solo se autoriza registrar la respuesta.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvitationResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvitationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ParticipationReceipt"
+                    }
+                  ]
                 }
               }
             },
@@ -5410,9 +5560,58 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "La escritura exige iniciar sesión en la cuenta correspondiente. Código PARTICIPANT_AUTHENTICATION_REQUIRED.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Petición con sesión y CSRF ausente o inválido.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           }
         },
-        "security": []
+        "security": [
+          {},
+          {
+            "session": [
+
+            ],
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
+          }
+        ]
       }
     },
     "/api/events/{id}/comments": {
@@ -5424,7 +5623,9 @@
         "summary": "Consulta el muro del evento",
         "security": [
           {
-            "session": []
+            "session": [
+
+            ]
           }
         ],
         "parameters": [
@@ -5555,9 +5756,15 @@
         "summary": "Publica texto en el muro",
         "security": [
           {
-            "session": [],
-            "csrfCookie": [],
-            "csrfHeader": []
+            "session": [
+
+            ],
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
           }
         ],
         "parameters": [
@@ -5815,9 +6022,15 @@
         "summary": "Elimina cualquier comentario del evento propio",
         "security": [
           {
-            "session": [],
-            "csrfCookie": [],
-            "csrfHeader": []
+            "session": [
+
+            ],
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
           }
         ],
         "parameters": [
@@ -6077,7 +6290,20 @@
         ],
         "operationId": "postGuest",
         "summary": "Publica texto en el muro",
-        "security": [],
+        "security": [
+          {},
+          {
+            "session": [
+
+            ],
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
+          }
+        ],
         "parameters": [
           {
             "name": "token",
@@ -6284,8 +6510,45 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "La escritura exige iniciar sesión en la cuenta correspondiente. Código PARTICIPANT_AUTHENTICATION_REQUIRED.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Petición con sesión y CSRF ausente o inválido.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Si la petición incluye sesión autenticada, se exige CSRF. Una cuenta activa vinculada exige su propia sesión para escribir."
       }
     },
     "/api/invitations/{token}/comments/{commentId}": {
@@ -6295,7 +6558,20 @@
         ],
         "operationId": "deleteGuest",
         "summary": "Elimina un comentario propio",
-        "security": [],
+        "security": [
+          {},
+          {
+            "session": [
+
+            ],
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
+          }
+        ],
         "parameters": [
           {
             "name": "token",
@@ -6390,6 +6666,160 @@
                 }
               }
             },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "La escritura exige iniciar sesión en la cuenta correspondiente. Código PARTICIPANT_AUTHENTICATION_REQUIRED.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Petición con sesión y CSRF ausente o inválido.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "description": "Si la petición incluye sesión autenticada, se exige CSRF. Una cuenta activa vinculada exige su propia sesión para escribir."
+      }
+    },
+    "/api/auth/verify-email/preview": {
+      "post": {
+        "summary": "Consulta los datos de activación",
+        "operationId": "preview",
+        "description": "El token válido permite leer el nombre preliminar y el correo asociado sin consumir el enlace. El token se envía en el cuerpo.",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [
+          {
+            "csrfCookie": [
+
+            ],
+            "csrfHeader": [
+
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerificationPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Datos del formulario de activación",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Token inválido, caducado o usado; detalle genérico",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Valor exacto.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF ausente o inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Valor exacto.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no admitido.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Valor exacto.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Fallo interno. Si no se aplicó la activación, el token sigue disponible.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7967,7 +8397,9 @@
             "description": "Porcentaje entre quienes respondieron, con dos decimales como máximo; cero sin respuestas."
           }
         },
-        "required": ["percentage"]
+        "required": [
+          "percentage"
+        ]
       },
       "PollResults": {
         "type": "object",
@@ -8151,10 +8583,14 @@
           "invitationPath": {
             "type": "string",
             "description": "Credencial individual nueva, nunca la de otro invitado"
+          },
+          "response": {
+            "$ref": "#/components/schemas/ParticipationAnswer"
           }
         },
         "required": [
-          "invitationPath"
+          "invitationPath",
+          "response"
         ]
       },
       "PublicJoinPreviewResponse": {
@@ -8257,6 +8693,21 @@
             "pattern": "^\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
             "example": "18:30:00",
             "description": "Hora local de fin opcional. Requiere endDate."
+          },
+          "acceptsResponses": {
+            "type": "boolean",
+            "description": "Ventana abierta para responder, con independencia del cupo."
+          },
+          "responseOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            }
+          },
+          "scheduleVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -8267,23 +8718,100 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100,
-            "description": "Nombre recortado, sin caracteres de control."
+            "description": "Obligatorio solo para crear una participación sin sesión. Recortado, sin controles. Con sesión se usa el nombre de la cuenta."
           },
           "email": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Correo opcional de identidad. Con sesión se usa el correo de la cuenta. El contacto del anfitrión es independiente."
           },
           "phone": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "response": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "responseOptionIds"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "pollRevision"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "candidateDateIds"
+                      ]
+                    }
+                  ]
+                },
+                "properties": {
+                  "responseOptionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "uniqueItems": true,
+                    "minItems": 1
+                  },
+                  "scheduleVersion": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0,
+                    "default": 0
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "pollRevision",
+                  "candidateDateIds"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "scheduleVersion"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "responseOptionIds"
+                      ]
+                    }
+                  ]
+                },
+                "properties": {
+                  "pollRevision": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  },
+                  "candidateDateIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "uniqueItems": true,
+                    "description": "Una lista vacía indica ninguna candidata."
+                  }
+                }
+              }
+            ]
           }
         },
         "required": [
-          "name"
+          "response"
         ]
       },
       "RecordAvailabilityRequest": {
@@ -8301,6 +8829,13 @@
               "type": "string"
             },
             "uniqueItems": true
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Correo opcional de identidad. Con sesión se usa el correo de la cuenta. El contacto del anfitrión es independiente."
           }
         },
         "required": [
@@ -8310,7 +8845,7 @@
       },
       "RecordGuestResponseRequest": {
         "type": "object",
-        "description": "Selección completa para FIXED_DATE. Envía exactamente uno de los dos campos de selección. El correo solo se almacena.",
+        "description": "Selección completa para FIXED_DATE. Envía exactamente uno de los dos campos de selección. El correo opcional se usa para la identidad del invitado.",
         "properties": {
           "responseOptionIds": {
             "type": "array",
@@ -8341,7 +8876,7 @@
               "string",
               "null"
             ],
-            "description": "Correo opcional, solo se almacena en la respuesta"
+            "description": "Correo opcional de identidad. Con sesión se usa el correo de la cuenta. El contacto del anfitrión es independiente."
           },
           "scheduleVersion": {
             "type": [
@@ -8471,11 +9006,25 @@
       "SelectedOption": {
         "type": "object",
         "properties": {
-          "optionId": { "type": "string" },
-          "label": { "type": ["string", "null"] },
-          "known": { "type": "boolean", "description": "La opción sigue vigente en el evento." }
+          "optionId": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "known": {
+            "type": "boolean",
+            "description": "La opción sigue vigente en el evento."
+          }
         },
-        "required": ["optionId", "label", "known"]
+        "required": [
+          "optionId",
+          "label",
+          "known"
+        ]
       },
       "ResponseOptionRequest": {
         "type": "object",
@@ -9194,12 +9743,18 @@
             "type": "string",
             "description": "Zona IANA del anfitrión.",
             "example": "Europe/Madrid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Nombre definitivo, previamente confirmado o editado."
           }
         },
         "required": [
           "token",
           "newPassword",
-          "timeZone"
+          "timeZone",
+          "name"
         ]
       },
       "Vote": {
@@ -9406,6 +9961,92 @@
             "type": "boolean"
           }
         }
+      },
+      "VerificationPreviewRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "Token del fragmento del enlace de activación."
+          }
+        }
+      },
+      "VerificationPreviewResponse": {
+        "type": "object",
+        "required": [
+          "name",
+          "email"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "readOnly": true
+          }
+        }
+      },
+      "ParticipationReceipt": {
+        "type": "object",
+        "description": "Acuse sin información privada. invitationPath requiere una credencial propia o una participación recién creada.",
+        "required": [
+          "response"
+        ],
+        "properties": {
+          "invitationPath": {
+            "type": "string"
+          },
+          "response": {
+            "$ref": "#/components/schemas/ParticipationAnswer"
+          }
+        }
+      },
+      "ParticipationAnswer": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "responseOptionIds"
+            ],
+            "properties": {
+              "responseOptionIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "uniqueItems": true,
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "pollRevision",
+              "candidateDateIds"
+            ],
+            "properties": {
+              "pollRevision": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "candidateDateIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "uniqueItems": true
+              }
+            }
+          }
+        ]
       }
     },
     "securitySchemes": {
@@ -9413,7 +10054,7 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "JSESSIONID",
-        "description": "Sesión HttpOnly del anfitrión."
+        "description": "Sesión HttpOnly de una cuenta GTog."
       },
       "csrfCookie": {
         "type": "apiKey",

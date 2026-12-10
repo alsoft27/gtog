@@ -104,7 +104,7 @@ class InvitationCalendarControllerIntegrationTest {
 	@Test
 	void finishedStillDownloadsWithoutAnOnlineMeetingLink() throws Exception {
 		events.save(responseEvent(EventStatus.FINISHED, true, null, LinkVisibility.ALWAYS));
-		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", token, java.util.List.of("yes-id"), null, NOW, NOW));
+		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", token, java.util.List.of("yes-id"), NOW, NOW));
 		assertThat(download()).contains("UID:event-id@gtog").doesNotContain(URL, PASSWORD, ROOM, INSTRUCTIONS);
 	}
 
@@ -145,7 +145,7 @@ class InvitationCalendarControllerIntegrationTest {
 	@Test
 	void anAbsentResponseOptionDoesNotConfirmOrBreakTheCalendar() throws Exception {
 		events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
-		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", token, java.util.List.of("removed-option"), null, NOW, NOW));
+		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", token, java.util.List.of("removed-option"), NOW, NOW));
 		assertVisibility(false);
 	}
 

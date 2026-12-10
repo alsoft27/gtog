@@ -37,6 +37,7 @@ import static com.gtog.event.InvitationTestFixtures.URL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -130,7 +131,7 @@ class ResponseOptionsAndCascadeIntegrationTest {
 
 	@Test
 	void protectsAnOptionSelectedAlongsideAnotherOption() throws Exception {
-		mvc.perform(put(invitation() + "/response").contentType(MediaType.APPLICATION_JSON)
+		mvc.perform(put(invitation() + "/response").with(anonymous()).contentType(MediaType.APPLICATION_JSON)
 				.content("""
 						{"responseOptionIds":["yes-id","no-id"]}
 						""")).andExpect(status().isOk());
@@ -217,7 +218,7 @@ class ResponseOptionsAndCascadeIntegrationTest {
 
 	@Test
 	void confirmedDeletionRemovesTheGuestBeforeTheirResponseAndPreservesTheOtherResponse() throws Exception {
-		mvc.perform(put(invitation() + "/response").contentType(MediaType.APPLICATION_JSON)
+		mvc.perform(put(invitation() + "/response").with(anonymous()).contentType(MediaType.APPLICATION_JSON)
 				.content("""
 						{"responseOptionIds":["yes-id","no-id"]}
 						""")).andExpect(status().isOk());
@@ -233,7 +234,7 @@ class ResponseOptionsAndCascadeIntegrationTest {
 		mvc.perform(get(invitation())).andExpect(status().isNotFound())
 				.andExpect(header().string("Cache-Control", "no-store"))
 				.andExpect(jsonPath("$.instance").value("/api/invitations"));
-		mvc.perform(put(invitation() + "/response").contentType(MediaType.APPLICATION_JSON)
+		mvc.perform(put(invitation() + "/response").with(anonymous()).contentType(MediaType.APPLICATION_JSON)
 				.content("""
 						{"responseOptionIds":["yes-id","no-id"]}
 						""")).andExpect(status().isNotFound());
@@ -284,11 +285,11 @@ class ResponseOptionsAndCascadeIntegrationTest {
 		otherToken = event.getGuests().get(1).getToken();
 	}
 	private void answer() throws Exception {
-		mvc.perform(put(invitation() + "/response").contentType(MediaType.APPLICATION_JSON)
+		mvc.perform(put(invitation() + "/response").with(anonymous()).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"responseOptionId\":\"yes-id\"}")).andExpect(status().isOk());
 	}
 	private void insertResponse(String eventId, String guestToken, String optionId) {
-		responses.insert(new com.gtog.event.domain.model.GuestResponse(eventId, guestToken, java.util.List.of(optionId), null, NOW, NOW));
+		responses.insert(new com.gtog.event.domain.model.GuestResponse(eventId, guestToken, java.util.List.of(optionId), NOW, NOW));
 	}
 	private String invitation() { return "/api/invitations/" + token; }
 }

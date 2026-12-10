@@ -4,13 +4,9 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.regex.Pattern;
 
 public record GuestResponse(String eventId, String guestToken, List<String> responseOptionIds,
-		String email, Instant answeredAt, Instant updatedAt) {
-
-	private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+		Instant answeredAt, Instant updatedAt) {
 
 	public GuestResponse {
 		responseOptionIds = requireValidSelection(responseOptionIds);
@@ -25,18 +21,18 @@ public record GuestResponse(String eventId, String guestToken, List<String> resp
 		return List.copyOf(optionIds);
 	}
 
-	public static GuestResponse create(Event event, String token, List<String> optionIds, String email, Instant now) {
+	public static GuestResponse create(Event event, String token, List<String> optionIds, Instant now) {
+		validateSelection(event, optionIds, now);
+		return new GuestResponse(event.getId(), token, optionIds, now, now);
+	}
+
+	public static void validateSelection(Event event, List<String> optionIds, Instant now) {
 		if (event.getEventType() != EventType.FIXED_DATE) { throw new EventScheduleConflictException(); }
 		event.requireAcceptingResponses(now);
-		if (optionIds == null || optionIds.stream().anyMatch(id ->
+		if (requireValidSelection(optionIds).stream().anyMatch(id ->
 				event.getResponseOptions().stream().noneMatch(option -> option.id().equals(id)))) {
 			throw new InvalidResponseOptionException();
 		}
-		String normalizedEmail = email == null || email.isBlank() ? null : email.strip().toLowerCase(Locale.ROOT);
-		if (normalizedEmail != null && !EMAIL_PATTERN.matcher(normalizedEmail).matches()) {
-			throw new InvalidResponseEmailException();
-		}
-		return new GuestResponse(event.getId(), token, optionIds, normalizedEmail, now, now);
 	}
 
 	public boolean confirmsAttendance(Collection<ResponseOption> currentOptions) {

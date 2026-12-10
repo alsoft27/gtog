@@ -4,7 +4,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.bson.Document;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.DbCallback;
+import com.mongodb.client.result.UpdateResult;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Component;
@@ -52,7 +55,9 @@ public class PublicInvitationRepositoryAdapter implements PublicInvitationReposi
 			if (mongo.getCollection(mongo.getCollectionName(EventDocument.class)).updateOne(filter, update).getMatchedCount() == 1) {
 				return desired.enabled() ? Optional.of(desired) : Optional.empty();
 			}
-		} catch (MongoException exception) { throw new PublicInvitationStorageException(); }
+		} catch (com.mongodb.MongoException exception) {
+			throw new PublicInvitationStorageException();
+		}
 		EventDocument document = mongo.findById(eventId, EventDocument.class);
 		if (document == null || !hostId.equals(document.getHostId())) { throw new EventNotFoundException(eventId); }
 		Event current = events.toDomain(document); current.ensurePublicInvitationEditable();
@@ -64,7 +69,7 @@ public class PublicInvitationRepositoryAdapter implements PublicInvitationReposi
 
 	@Override public PublicJoinWriteResult tryAddGuest(Event snapshot, String joinToken, Guest guest, Instant now) {
 		if (guest.getAccountLink() != null) {
-			throw new IllegalArgumentException("The legacy public join only accepts unlinked guests");
+			throw new IllegalArgumentException("Public guest insertion requires an unlinked guest");
 		}
 		// Los arrays ausentes cuentan como cero; un source ausente es HOST y no consume plazas públicas.
 		Document array = new Document("$ifNull", List.of("$guests", List.of()));
@@ -101,10 +106,13 @@ public class PublicInvitationRepositoryAdapter implements PublicInvitationReposi
 		if (guest.getPhoneE164() != null) { filter.append("guests.phoneE164", new Document("$ne", guest.getPhoneE164())); }
 		Document embedded = new Document(); mongo.getConverter().write(guests.toDocument(guest), embedded);
 		try {
-			if (mongo.getCollection(mongo.getCollectionName(EventDocument.class)).updateOne(filter,
-					new Document("$push", new Document("guests", embedded)).append("$inc", new Document("version", 1)))
+			if (mongo.execute((DbCallback<UpdateResult>) database -> database.getCollection(mongo.getCollectionName(EventDocument.class))
+					.updateOne(filter, new Document("$push", new Document("guests", embedded)).append("$inc", new Document("version", 1))))
 					.getMatchedCount() == 1) { return PublicJoinWriteResult.CREATED; }
-		} catch (MongoException exception) { throw new PublicInvitationStorageException(); }
+		} catch (com.mongodb.MongoException | DataAccessException exception) {
+			if (MongoEventConsistencyAdapter.isTransient(exception)) { throw exception; }
+			throw new PublicInvitationStorageException();
+		}
 		return classifyFailure(joinToken, guest, now);
 	}
 

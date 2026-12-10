@@ -19,6 +19,7 @@ bloqueantes de publicación quedan en el [bloque 8.3](#bloque-83--requisitos-pre
 pendiente de inicio. Las mejoras evolutivas siguen en el backlog.
 Los recorridos y ejemplos del API están en [casos-de-uso.md](casos-de-uso.md), con la verificación de rutas, seguridad y resultados.
 
+`mvn clean verify` de 8.4.2 contra `gtog_test`: 1.337 pruebas, 0 fallos, 0 errores y 0 omitidas.
 `mvn clean verify`: 1.319 tests, 0 fallos, 0 errores y 0 omitidos tras los correos GTog Fresh.
 La edición publicada se verificó con 1.299 tests.
 La selección múltiple en fecha fija se verificó con 1.293 tests.
@@ -54,7 +55,7 @@ Maven por defecto, springdoc-openapi, iCal4j 4.2.0, libphonenumber 9.0.43, Mailj
 | Fecha fija — selección múltiple | Una respuesta por invitado con sustitución atómica de las opciones, lectura de BSON antiguo y nuevos recuentos en el panel |
 | Edición publicada | El cambio efectivo de un horario fijo borra respuestas con confirmación y exige la versión vigente al responder |
 | Muro de texto | Validado funcionalmente y aprobado. Consulta paginada, publicación y moderación por sesión o invitación individual. Independiente de respuestas y planificación |
-| Cookie CSRF | Se emite en el primer `GET`; las invitaciones públicas quedan excluidas |
+| Cookie CSRF | Se emite en el primer `GET` fuera de invitaciones. Toda escritura con sesión exige CSRF. |
 | Errores HTTP | 401 y 403 escritos como `ProblemDetail`, y advice MVC con detalle fijo y `instance` constante |
 | R10 | Correo: reservas atómicas, cuota diaria, transporte Mailjet, endpoint de envío y cabecera `Content-Language: es` |
 | Correos GTog Fresh | Implementación cerrada y aprobada funcional y visualmente. Pruebas manuales satisfactorias con envíos reales. [Inventario y validación](correos-transaccionales.md) |
@@ -103,7 +104,7 @@ POST   /api/events/{id}/invitations/whatsapp-sent
 GET    /api/invitations/{token}    PUT    /api/invitations/{token}/response
 GET    /api/invitations/join/{joinToken}   POST /api/invitations/join/{joinToken}
 PUT    /api/invitations/{token}/availability
-GET    /api/invitations/{token}/calendar        (rutas de invitación públicas, sin sesión ni CSRF)
+GET    /api/invitations/{token}/calendar        (lectura pública mediante enlace individual)
 ```
 
 El [contrato OpenAPI versionado](openapi.json) recoge esquemas, seguridad y errores de estas rutas.
@@ -158,7 +159,7 @@ puede quedar vinculada a una cuenta pendiente o activa. Los requisitos de despli
 | Etapa | Alcance |
 |---|---|
 | 8.4.1 | Aprobada y cerrada. Modelo de identidad en `Guest`, políticas de resolución y vinculación, persistencia y pruebas. |
-| 8.4.2 | Alta y respuesta conjunta, cuentas pendientes, correo de activación y recordatorio, activación con nombre editable y protección CSRF de escrituras con sesión. |
+| 8.4.2 | Aprobada y cerrada técnicamente. Alta y respuesta conjunta, activación con nombre editable y CSRF en las escrituras de invitación con sesión. |
 | 8.4.3 | API de participaciones autenticadas, respuesta y muro con sesión. |
 | 8.4.4 y 8.4.5 | Integración en `gtog_app`. |
 | 8.4.6 | Validación integral, sincronización documental y pruebas manuales. |
@@ -185,13 +186,35 @@ pendiente conociendo su correo y la enumeración indirecta de cuentas activas ma
 medidas contra abuso de 8.3. Si una participación anónima ya existe, solo su enlace individual válido
 permite vincularla. La cookie de alta y el enlace público no conceden esa autorización.
 
-En 8.4.2 quedan la aplicación de la política en las escrituras HTTP, la protección CSRF de las
-escrituras con sesión, y la consistencia de la operación conjunta antes de encolar cualquier correo.
-La validación de plazos, cupo, estados y versiones de planificación sigue correspondiendo a esos
-casos de uso. Antes de permitir vínculos desde HTTP, la escritura deberá volver a comprobar el estado
-vigente de la cuenta y las rutas de invitación deberán exigir su sesión para modificar la respuesta
-o escribir en el muro de un invitado vinculado a una cuenta activa. La API de participaciones
-autenticadas continúa en 8.4.3.
+8.4.2 aplica la política al POST de inscripción y a ambos PUT personales. `EventConsistencyPort`
+coordina la creación de cuenta, el alta o vínculo y la respuesta. Una escritura condicional sobre el
+usuario coordina las respuestas con la activación. Publicar o borrar comentarios de un invitado vinculado
+usa el bloqueo por cuenta de la activación. El correo se encola al confirmar el commit, con las cuotas
+y el reenvío existentes. Se conservan los documentos históricos. Consulta el [contrato](openapi.json)
+y los [recorridos HTTP](casos-de-uso.md).
+
+El usuario aprobó íntegramente la implementación y la verificación técnica de 8.4.2. La suite
+`mvn clean verify` completó 1.337 pruebas en Atlas sobre `gtog_test`, sin fallos, errores ni omisiones
+y con transporte de correo de pruebas. Incluye 11 pruebas de integración dedicadas a estos cambios,
+además de la regresión del alta pública, fecha fija, consultas y muro. También pasaron
+`git diff --check`, las comprobaciones estáticas de arquitectura y las de OpenAPI versionado y generado.
+
+Las comprobaciones manuales quedan pendientes para 8.4.6. Incluyen el recorrido de interfaz con dos
+perfiles de navegador y la comprobación de entrega a un buzón controlado cuando se autorice.
+Los pasos están en los [casos de uso](casos-de-uso.md#validación-manual-de-842-con-gtog_app).
+
+Para adaptar `gtog_app` en 8.4.4 y 8.4.5, quedan identificados los documentos que deberá sincronizar:
+
+- [Contrato OpenAPI versionado](openapi.json).
+- [Definición funcional](definicion-funcional.md).
+- [Casos de uso y comprobaciones manuales](casos-de-uso.md).
+
+8.4.3 sigue pendiente de inicio. Se mantienen los riesgos aceptados de actualizar por correo una
+participación de cuenta pendiente y de enumeración indirecta de cuentas activas. Si el proceso cae
+entre la confirmación de la transacción y el encolado del correo, la participación queda registrada
+y el titular puede solicitar el reenvío. Los [requisitos previos a publicar del bloque 8.3](#bloque-83--requisitos-previos-a-publicar)
+incluyen la protección frente al abuso, el tratamiento de credenciales y la restricción de una única
+instancia.
 
 ### Eventos con fecha por definir — implementación cerrada
 
@@ -481,7 +504,7 @@ En PUBLISHED se activa idempotentemente, se desactiva destruyendo el token y se 
 token != null implica enabled=true y status != DRAFT; al cancelar o finalizar se conserva inerte.
 GET del interruptor permite consultar el enlace conservado; PUT en CANCELLED/FINISHED devuelve 409.
 La vista pública cerrada sigue dando 200 con canJoin=false; POST da JOIN_CLOSED, salvo cookie válida:
-ALREADY_JOINED gana porque se comprueba antes de la ventana de admisión.
+En el flujo original, ALREADY_JOINED se comprobaba antes de la ventana. Desde 8.4.2, la cookie identifica la participación propia para actualizarla en plazo.
 
 Tope configurable app.guests.public-link-max=25, dentro de app.guests.max-per-event=500, ambos dentro
 de la escritura atómica. La política temporal es ResponseAcceptancePolicy con Clock, sin duplicación.
