@@ -61,7 +61,7 @@ class GuestContactOpeningIntegrationTest {
 		mongo.remove(new Query(), com.gtog.event.infrastructure.out.persistence.GuestResponseDocument.class);
 		mongo.insert(com.gtog.UserTestFixtures.verified("host-1", "Host", "opening-host@example.com",
 				passwords.encode("password12"), "Europe/Madrid"));
-		events.save(event("opening-event", EventStatus.PUBLISHED, null, guest(1), guest(2)));
+		events.insert(event("opening-event", EventStatus.PUBLISHED, null, guest(1), guest(2)));
 	}
 
 	@Test

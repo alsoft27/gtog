@@ -80,7 +80,7 @@ class WhatsAppSentIntegrationTest {
 		assertThat(panel.statusCode()).isEqualTo(200);
 		assertThat(read(panel, "$.guests[0].invitationStatus")).isEqualTo("SENT");
 		assertThat(read(panel, "$.guests[0].deliveryChannel")).isEqualTo("WHATSAPP");
-		verifyNoInteractions(reservations, quotas); verify(events, never()).save(any());
+		verifyNoInteractions(reservations, quotas); verify(events, never()).updateExisting(any());
 	}
 	@Test void openingFirstThenConfirmingCompletesSendHistoryWithoutDowngradingOpened() throws Exception {
 		long version = current().getVersion(); assertThat(open().statusCode()).isEqualTo(200);
@@ -215,10 +215,12 @@ class WhatsAppSentIntegrationTest {
 	}
 	private Event seed(String id, String hostId, EventStatus status, Guest... guests) {
 		var original = com.gtog.event.InvitationTestFixtures.event(status, null, guests);
-		return events.save(Event.reconstituteBuilder().id(id).hostId(hostId).title(original.getTitle())
+		var current = events.findById(id);
+		var replacement = Event.reconstituteBuilder().id(id).hostId(hostId).title(original.getTitle())
 				.startsAt(original.getStartsAt()).endsAt(original.getEndsAt()).timeZone(original.getTimeZone()).status(status)
 				.modality(Modality.IN_PERSON).venue(original.getVenue()).responseOptions(original.getResponseOptions()).allowResponseChange(true)
-				.guests(List.of(guests)).version(events.findById(id).map(Event::getVersion).orElse(null)).build());
+				.guests(List.of(guests)).version(current.map(Event::getVersion).orElse(null)).build();
+		return current.isPresent() ? events.updateExisting(replacement) : events.insert(replacement);
 	}
 	private Event current() { return events.findById("event-id").orElseThrow(); }
 	private Guest currentGuest() { return current().getGuest("guest-101"); }

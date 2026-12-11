@@ -7,9 +7,13 @@ import com.gtog.event.domain.model.Event;
 
 public interface EventRepositoryPort {
 
-	Event save(Event event);
+	Event insert(Event event);
 
-	boolean fenceGuestResponse(Event event);
+	Event updateExisting(Event event);
+
+	boolean deleteOwned(String eventId, String hostId);
+
+	boolean fenceDependentWrite(Event event);
 
 	Optional<Event> findById(String id);
 

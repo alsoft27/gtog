@@ -63,7 +63,7 @@ class InvitationSendingIntegrationTest {
 		mongo.remove(new Query(), EventDocument.class); mongo.remove(new Query(), GuestResponseDocument.class); users.deleteAll();
 		mail.reset(); when(clock.instant()).thenReturn(NOW);
 		users.save(com.gtog.UserTestFixtures.verified("host-1", "Anfitrión", "host@example.com", passwords.encode("password12"), "Europe/Madrid"));
-		event = events.save(event("event-id", EventStatus.PUBLISHED, null, guest(101)));
+		event = events.insert(event("event-id", EventStatus.PUBLISHED, null, guest(101)));
 		String csrf = cookie(send("GET", "/actuator/health", "", Map.of()), "XSRF-TOKEN");
 		var headers = Map.of("Content-Type", "application/json", "Cookie", "XSRF-TOKEN=" + csrf, "X-XSRF-TOKEN", csrf);
 		var login = send("POST", "/api/auth/login", "{\"email\":\"host@example.com\",\"password\":\"password12\"}", headers);
@@ -89,7 +89,7 @@ class InvitationSendingIntegrationTest {
 
 	@ParameterizedTest @EnumSource(value = EventStatus.class, names = { "DRAFT", "CANCELLED", "FINISHED" })
 	void rejectsEveryNonPublishedStateWithoutReservingOrSending(EventStatus status) throws Exception {
-		event = events.save(event("event-id", status, event.getVersion(), event.getGuests().getFirst()));
+		event = events.updateExisting(event("event-id", status, event.getVersion(), event.getGuests().getFirst()));
 		assertThat(batch("{}").statusCode()).isEqualTo(409); assertUntouched();
 	}
 
@@ -101,7 +101,7 @@ class InvitationSendingIntegrationTest {
 		assertThat(batch("{\"guestIds\":[\"" + id + "\",\"" + id + "\"]}").statusCode()).isEqualTo(422); assertUntouched();
 	}
 	@Test void aGuestFromAnotherEventReturns404WithoutAnySideEffects() throws Exception {
-		var other = events.save(event("other-event", EventStatus.PUBLISHED, null, guest(102)));
+		var other = events.insert(event("other-event", EventStatus.PUBLISHED, null, guest(102)));
 		assertThat(batch("{\"guestIds\":[\"" + currentGuest().getId() + "\",\"" + other.getGuests().getFirst().getId() + "\"]}").statusCode()).isEqualTo(404);
 		assertUntouched();
 	}
@@ -113,7 +113,7 @@ class InvitationSendingIntegrationTest {
 		Event ownedByOther = Event.reconstituteBuilder().id(event.getId()).hostId("other-host").title("Event")
 				.startsAt(event.getStartsAt()).endsAt(event.getEndsAt()).timeZone(event.getTimeZone()).modality(event.getModality())
 				.status(EventStatus.PUBLISHED).venue(event.getVenue()).responseOptions(event.getResponseOptions()).guests(event.getGuests()).version(event.getVersion()).build();
-		event = events.save(ownedByOther);
+		event = events.updateExisting(ownedByOther);
 		assertThat(batch("{}").statusCode()).isEqualTo(404); assertUntouched();
 	}
 	@Test void theEndpointRequiresAuthenticationAndRealCsrf() throws Exception {
@@ -125,7 +125,7 @@ class InvitationSendingIntegrationTest {
 	@Test void missingEmailAndAnExistingResponseAreSkippedWithoutConsumingQuota() throws Exception {
 		Guest noEmail = Guest.create("Sin correo", null, "+34612345678", token(110), phone -> phone);
 		Guest answered = guest(111);
-		event = events.save(event("event-id", EventStatus.PUBLISHED, event.getVersion(), noEmail, answered));
+		event = events.updateExisting(event("event-id", EventStatus.PUBLISHED, event.getVersion(), noEmail, answered));
 		answer(answered);
 		var response = batch("{}");
 		assertThat(response.statusCode()).isEqualTo(200);
@@ -145,7 +145,7 @@ class InvitationSendingIntegrationTest {
 	@Test void capturedMessagesNeverContainRoomSecretsOrOtherGuestsContacts() throws Exception {
 		Guest first = guest(101), other = guest(102);
 		mongo.remove(new Query(), EventDocument.class);
-		event = events.save(com.gtog.event.InvitationTestFixtures.event(EventStatus.PUBLISHED, LinkVisibility.ALWAYS, first, other));
+		event = events.insert(com.gtog.event.InvitationTestFixtures.event(EventStatus.PUBLISHED, LinkVisibility.ALWAYS, first, other));
 		assertThat(batch("{\"guestIds\":[\"" + first.getId() + "\"]}").statusCode()).isEqualTo(200);
 		var captured = mail.messages().getFirst();
 		assertThat(captured.recipient()).isEqualTo(first.getEmail());
@@ -158,7 +158,7 @@ class InvitationSendingIntegrationTest {
 		Event changed = Event.reconstituteBuilder().id(event.getId()).hostId("host-1").title("Mañana\r\nFiesta 🎉")
 				.startsAt(event.getStartsAt()).endsAt(event.getEndsAt()).timeZone(event.getTimeZone()).modality(event.getModality())
 				.status(EventStatus.PUBLISHED).venue(event.getVenue()).responseOptions(event.getResponseOptions()).guests(event.getGuests()).version(event.getVersion()).build();
-		event = events.save(changed);
+		event = events.updateExisting(changed);
 		assertThat(batch("{}").statusCode()).isEqualTo(200);
 		assertThat(mail.messages().getFirst().subject()).isEqualTo("Mañana  Fiesta 🎉").doesNotContain("\r", "\n");
 	}
@@ -221,7 +221,7 @@ class InvitationSendingIntegrationTest {
 	}
 	@Test void simultaneousBatchesWithOneRemainingHostPermitSendExactlyOneMessage() throws Exception {
 		quota(99);
-		Event other = events.save(event("other-event", EventStatus.PUBLISHED, null, guest(102)));
+		Event other = events.insert(event("other-event", EventStatus.PUBLISHED, null, guest(102)));
 		var pair = parallel(event.getId(), other.getId());
 		assertThat(pair).allSatisfy(response -> assertThat(response.statusCode()).isEqualTo(200));
 		assertThat(mail.messages()).hasSize(1);
@@ -266,7 +266,7 @@ class InvitationSendingIntegrationTest {
 
 	private void seedGuests(int count) {
 		Guest[] guests = IntStream.range(101, 101 + count).mapToObj(index -> guest(index)).toArray(Guest[]::new);
-		event = events.save(event("event-id", EventStatus.PUBLISHED, event.getVersion(), guests));
+		event = events.updateExisting(event("event-id", EventStatus.PUBLISHED, event.getVersion(), guests));
 	}
 	private void answer(Guest guest) {
 		responses.insert(new com.gtog.event.domain.model.GuestResponse(event.getId(), guest.getToken(), java.util.List.of(event.getResponseOptions().getFirst().id()), NOW, NOW));

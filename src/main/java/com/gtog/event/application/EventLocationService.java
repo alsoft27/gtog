@@ -27,7 +27,7 @@ public class EventLocationService implements ReplaceVenueUseCase, ReplaceOnlineA
 			throw new EventNotFoundException(command.eventId());
 		}
 		event.replaceVenue(command.venue());
-		return eventRepositoryPort.save(event);
+		return eventRepositoryPort.updateExisting(event);
 	}
 
 	@Override
@@ -38,6 +38,6 @@ public class EventLocationService implements ReplaceVenueUseCase, ReplaceOnlineA
 			throw new EventNotFoundException(command.eventId());
 		}
 		event.replaceOnlineAccess(command.onlineAccess());
-		return eventRepositoryPort.save(event);
+		return eventRepositoryPort.updateExisting(event);
 	}
 }

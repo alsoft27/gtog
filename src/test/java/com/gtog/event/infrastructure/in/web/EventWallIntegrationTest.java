@@ -19,7 +19,6 @@ import java.util.concurrent.TimeUnit;
 import com.gtog.UserTestFixtures;
 import com.gtog.event.domain.model.EventStatus;
 import com.gtog.event.domain.model.InvitationStatus;
-import com.gtog.event.domain.port.out.EventCommentRepositoryPort;
 import com.gtog.event.domain.port.out.EventRepositoryPort;
 import com.jayway.jsonpath.JsonPath;
 import org.bson.Document;
@@ -61,7 +60,7 @@ class EventWallIntegrationTest {
 	private final PasswordEncoder passwords;
 	private final HttpClient client = HttpClient.newHttpClient();
 	@MockitoBean private Clock clock;
-	@MockitoSpyBean private EventCommentRepositoryPort comments;
+	@MockitoSpyBean private EventRepositoryPort eventWrites;
 	private Map<String, String> host;
 	private String first;
 	private String second;
@@ -112,7 +111,9 @@ class EventWallIntegrationTest {
 		assertThat(JsonPath.parse(guestPage.body()).<List<Boolean>>read("$.items[*].canDelete")).containsExactly(false, false, false);
 		assertThat(JsonPath.parse(guestPage.body()).<List<String>>read("$.items[*].authorType")).contains("HOST", "GUEST");
 		assertThat(guestPage.body()).doesNotContain("host@example.com", "host-1", token(first), token(second), "private101@example.com", "authorId");
-		assertThat(storedEvent()).isEqualTo(original);
+		var after = storedEvent();
+		assertThat(after.remove("responseWriteFence")).isEqualTo(3L);
+		assertThat(after).isEqualTo(original);
 		assertThat(mongo.getCollection("responses").countDocuments()).isZero();
 	}
 
@@ -234,7 +235,7 @@ class EventWallIntegrationTest {
 	@Test
 	void aKnownCommentIdFromAnotherEventCannotBeReadOrModeratedAcrossEvents() throws Exception {
 		var otherGuest = guest(303, InvitationStatus.NOT_SENT, null);
-		events.save(com.gtog.event.GuestTestFixtures.event("another-event", EventStatus.PUBLISHED, null, otherGuest));
+		events.insert(com.gtog.event.GuestTestFixtures.event("another-event", EventStatus.PUBLISHED, null, otherGuest));
 		String otherWall = "/api/invitations/" + otherGuest.getToken() + "/comments";
 		String id = JsonPath.parse(post(first, Map.of(), UUID.randomUUID(), "Mensaje de otro evento").body()).read("$.id");
 		assertThat(send("DELETE", otherWall + "/" + id, null, Map.of()).statusCode()).isEqualTo(404);
@@ -287,14 +288,14 @@ class EventWallIntegrationTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = {true, false})
-	void allowsAnAlreadyAuthorizedWriteToFinishButRejectsNewWritesAfterCancellationOrRevocation(boolean cancel) throws Exception {
+	void revalidatesAnAlreadyAuthorizedPublicationWhenCancellationOrRevocationWins(boolean cancel) throws Exception {
 		var authorized = new CountDownLatch(1);
 		var stateChanged = new CountDownLatch(1);
 		doAnswer(invocation -> {
 			authorized.countDown();
 			assertThat(stateChanged.await(10, TimeUnit.SECONDS)).isTrue();
 			return invocation.callRealMethod();
-		}).when(comments).insert(any(), any(), anyLong());
+		}).when(eventWrites).fenceDependentWrite(any());
 		try (var worker = Executors.newSingleThreadExecutor()) {
 			var inFlight = worker.submit(() -> post(first, Map.of(), UUID.randomUUID(), "Ya autorizada"));
 			try {
@@ -307,12 +308,12 @@ class EventWallIntegrationTest {
 			} finally {
 				stateChanged.countDown();
 			}
-			assertThat(inFlight.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(201);
+			assertThat(inFlight.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(cancel ? 409 : 404);
 		}
 		assertThat(post(first, Map.of(), UUID.randomUUID(), "Posterior").statusCode()).isEqualTo(cancel ? 409 : 404);
 		assertThat(send("GET", first, null, Map.of()).statusCode()).isEqualTo(cancel ? 200 : 404);
 		assertThat(JsonPath.parse(send("GET", HOST_WALL, null, host).body()).<List<String>>read("$.items[*].text"))
-				.containsExactly("Ya autorizada");
+				.isEmpty();
 	}
 
 	private List<Integer> concurrentPost(UUID a, UUID b) throws Exception {
@@ -326,7 +327,7 @@ class EventWallIntegrationTest {
 
 	private void seed(EventStatus status) {
 		mongo.getCollection("events").deleteMany(new Document());
-		var event = events.save(event(status, null, guest(101, InvitationStatus.NOT_SENT, null), guest(202, InvitationStatus.NOT_SENT, null)));
+		var event = events.insert(event(status, null, guest(101, InvitationStatus.NOT_SENT, null), guest(202, InvitationStatus.NOT_SENT, null)));
 		first = "/api/invitations/" + event.getGuests().getFirst().getToken() + "/comments";
 		second = "/api/invitations/" + event.getGuests().getLast().getToken() + "/comments";
 	}

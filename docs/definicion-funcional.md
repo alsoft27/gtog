@@ -139,8 +139,7 @@ de asistencia. El calendario de una consulta devuelve 409. Los eventos de fecha
 definida mantienen el flujo completo; omitir `eventType` conserva `FIXED_DATE`, también en documentos antiguos.
 
 **Estados del evento:** `DRAFT → PUBLISHED`, más `CANCELLED` (solo desde `PUBLISHED`, irreversible).
-`FINISHED` existe en el modelo pero ningún mecanismo lleva un evento a ese estado. Un borrador no se puede
-eliminar. Ambas limitaciones son deuda anotada en el plan.
+`FINISHED` existe en el modelo pero ningún mecanismo lleva un evento a ese estado. El anfitrión puede eliminar definitivamente sus eventos en cualquiera de los cuatro estados.
 
 ---
 
@@ -319,6 +318,14 @@ respuesta negativa cuentan como respondidos. Si el evento cambia de planificaci�
 pierde vigencia, la participación queda pendiente. Solo el detalle de una consulta muestra los votos
 visibles tras el plazo. El listado omite credenciales de reunión y contactos.
 
+
+### Eliminación definitiva del evento
+
+El anfitrión puede borrar un evento propio en `DRAFT`, `PUBLISHED`, `CANCELLED` o `FINISHED`.
+Desaparecen el evento, invitados, respuestas y muro. Se invalidan los enlaces y desaparece de
+Organizo y Participo. Las cuentas y los demás eventos se conservan. Cancelar mantiene su flujo.
+La eliminación es irreversible y no genera notificaciones. La confirmación en interfaz corresponde
+a 8.4.8.
 
 ## 7. Reglas de seguridad del producto
 

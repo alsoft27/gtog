@@ -73,7 +73,7 @@ class PublicInvitationPublicationWebIntegrationTest {
 	}
 	@AfterEach void closeClient() { client.close(); }
 	private Event draft(boolean enabled) {
-		return events.save(Event.builder().hostId("host-1").title("Evento").startsAt(LocalDateTime.of(2027, 1, 1, 18, 0))
+		return events.insert(Event.builder().hostId("host-1").title("Evento").startsAt(LocalDateTime.of(2027, 1, 1, 18, 0))
 				.endsAt(LocalDateTime.of(2027, 1, 1, 20, 0)).timeZone("Europe/Madrid").modality(Modality.IN_PERSON)
 				.venue(new Venue("Sala", "Dirección", 0.0, 0.0, "place", null)).publicInvitationEnabled(enabled).build());
 	}
@@ -81,7 +81,7 @@ class PublicInvitationPublicationWebIntegrationTest {
 	private Document bson(String id) { return mongo.getCollection("events").find(new Document("_id", id)).first(); }
 	private Event withExistingGuest() {
 		Event owner = published(false); owner.addGuest(Guest.create("First", "first@example.com", null, GUEST_TOKEN, value -> value));
-		return events.save(owner);
+		return events.updateExisting(owner);
 	}
 	private void assertPrivate(CapturedOutput output, String body) {
 		assertThat(body).doesNotContain(LINK_TOKEN, GUEST_TOKEN);
@@ -143,7 +143,7 @@ class PublicInvitationPublicationWebIntegrationTest {
 	}
 	@ParameterizedTest @ValueSource(booleans = { false, true })
 	void onlineAccessEditingKeepsTheDraftIntention(boolean enabled) throws Exception {
-		Event event = events.save(Event.builder().hostId("host-1").title("Evento en línea")
+		Event event = events.insert(Event.builder().hostId("host-1").title("Evento en línea")
 				.startsAt(LocalDateTime.of(2027, 1, 1, 18, 0)).endsAt(LocalDateTime.of(2027, 1, 1, 20, 0))
 				.timeZone("Europe/Madrid").modality(Modality.ONLINE).publicInvitationEnabled(enabled)
 				.onlineAccess(new OnlineAccess("Jitsi", "https://meeting.example.com/old", null, null, null, LinkVisibility.ALWAYS, null)).build());

@@ -374,7 +374,7 @@ class DatePollPublicationIntegrationTest {
 			assertThat(send("PUT", "/api/events/" + id + "/candidate-dates", replacement, auth).statusCode()).isEqualTo(200);
 			assertThat(availability(guest, 1, List.of()).statusCode()).isEqualTo(200);
 			return invocation.callRealMethod();
-		}).when(eventWrites).fenceGuestResponse(argThat(value -> value.getId().equals(id)
+		}).when(eventWrites).fenceDependentWrite(argThat(value -> value.getId().equals(id)
 				&& value.getSchedule() instanceof DatePollSchedule poll && poll.pollRevision() == 0));
 
 		problem(availability(guest, 0, List.of()), token);
@@ -475,7 +475,7 @@ class DatePollPublicationIntegrationTest {
 		publish(first);
 		publish(second);
 		assertThat(availability(answered, 0, List.of()).statusCode()).isEqualTo(200);
-		var fixed = events.save(com.gtog.event.GuestTestFixtures.event("mixed-fixed", EventStatus.PUBLISHED, null,
+		var fixed = events.insert(com.gtog.event.GuestTestFixtures.event("mixed-fixed", EventStatus.PUBLISHED, null,
 				com.gtog.event.GuestTestFixtures.guest(8)));
 		mongo.getCollection("events").updateOne(new Document("_id", fixed.getId()),
 				new Document("$set", new Document("hostId", "host-id-1")));

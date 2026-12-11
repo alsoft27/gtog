@@ -238,11 +238,12 @@ class WhatsAppLinksIntegrationTest {
 	private Event seed(String id, String hostId, EventStatus status, String title, OnlineAccess access, Guest... guests) {
 		var original = com.gtog.event.InvitationTestFixtures.event(status, null);
 		var current = events.findById(id);
-		return events.save(Event.reconstituteBuilder().id(id).hostId(hostId).title(title).description("Descripción")
+		var replacement = Event.reconstituteBuilder().id(id).hostId(hostId).title(title).description("Descripción")
 				.startsAt(original.getStartsAt()).endsAt(original.getEndsAt()).timeZone(original.getTimeZone()).status(status)
 				.modality(access == null ? Modality.IN_PERSON : Modality.ONLINE).venue(access == null ? new Venue("Sala", "Madrid", 0.0, 0.0, "place", null) : null)
 				.onlineAccess(access).responseOptions(original.getResponseOptions()).allowResponseChange(true)
-				.guests(List.of(guests)).version(current.map(Event::getVersion).orElse(null)).build());
+				.guests(List.of(guests)).version(current.map(Event::getVersion).orElse(null)).build();
+		return current.isPresent() ? events.updateExisting(replacement) : events.insert(replacement);
 	}
 	private Map<String, List<Document>> snapshot() {
 		var snapshot = new LinkedHashMap<String, List<Document>>();

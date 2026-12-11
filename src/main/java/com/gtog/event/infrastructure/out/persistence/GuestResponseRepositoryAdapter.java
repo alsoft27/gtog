@@ -325,4 +325,9 @@ public class GuestResponseRepositoryAdapter implements GuestResponseRepositoryPo
 	private String collection() { return mongo.getCollectionName(GuestResponseDocument.class); }
 
 	private Instant instant(Date value) { return value == null ? null : value.toInstant(); }
+	@Override
+	public void deleteByEventId(String eventId) {
+		mongo.remove(Query.query(Criteria.where("eventId").is(eventId)), GuestResponseDocument.class);
+	}
+
 }

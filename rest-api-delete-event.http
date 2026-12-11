@@ -1,0 +1,68 @@
+# Recorrido manual de 8.4.7. Usar un evento desechable del entorno local.
+# El DELETE es irreversible. No ejecutar contra un evento que deba conservarse.
+# Definir hostEmail, hostPassword y disposableEventId en el entorno privado de IntelliJ.
+# El recorrido no envía correo.
+
+@baseUrl = http://localhost:8080
+
+### 01 — Obtener la cookie CSRF
+# @no-cookie-jar
+GET {{baseUrl}}/actuator/health
+
+> {%
+    const csrf = response.cookiesByName("XSRF-TOKEN")[0];
+    client.assert(response.status === 200 && !!csrf, "Falta la cookie CSRF");
+    client.global.set("deleteEventCsrf", csrf.value);
+%}
+
+### 02 — Abrir sesión con el anfitrión
+# @no-cookie-jar
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Cookie: XSRF-TOKEN={{deleteEventCsrf}}
+X-XSRF-TOKEN: {{deleteEventCsrf}}
+
+{ "email": "{{hostEmail}}", "password": "{{hostPassword}}" }
+
+> {%
+    const session = response.cookiesByName("JSESSIONID")[0];
+    client.assert(response.status === 200 && !!session, "Falta la sesión del anfitrión");
+    client.global.set("deleteEventSession", session.value);
+%}
+
+### 03 — Verificar que se trata del evento de prueba
+# @no-cookie-jar
+GET {{baseUrl}}/api/events/{{disposableEventId}}
+Cookie: JSESSIONID={{deleteEventSession}}
+
+> {% client.assert(response.status === 200, "Debe ser un evento propio"); %}
+
+### 04 — Sin CSRF no se borra
+# @no-cookie-jar
+DELETE {{baseUrl}}/api/events/{{disposableEventId}}
+Cookie: JSESSIONID={{deleteEventSession}}
+
+> {% client.assert(response.status === 403, "Debe exigir CSRF"); %}
+
+### 05 — Eliminar definitivamente
+# @no-cookie-jar
+DELETE {{baseUrl}}/api/events/{{disposableEventId}}
+Cookie: JSESSIONID={{deleteEventSession}}; XSRF-TOKEN={{deleteEventCsrf}}
+X-XSRF-TOKEN: {{deleteEventCsrf}}
+
+> {% client.assert(response.status === 204, "Se espera el borrado confirmado"); %}
+
+### 06 — El recurso ya no existe
+# @no-cookie-jar
+GET {{baseUrl}}/api/events/{{disposableEventId}}
+Cookie: JSESSIONID={{deleteEventSession}}
+
+> {% client.assert(response.status === 404, "El evento ya no debe estar accesible"); %}
+
+### 07 — Repetir devuelve 404
+# @no-cookie-jar
+DELETE {{baseUrl}}/api/events/{{disposableEventId}}
+Cookie: JSESSIONID={{deleteEventSession}}; XSRF-TOKEN={{deleteEventCsrf}}
+X-XSRF-TOKEN: {{deleteEventCsrf}}
+
+> {% client.assert(response.status === 404, "Un evento ya borrado devuelve 404"); %}

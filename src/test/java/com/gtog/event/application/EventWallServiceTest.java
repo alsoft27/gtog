@@ -36,7 +36,7 @@ class EventWallServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		wall = new EventWallService(events, comments, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), org.mockito.Mockito.mock(com.gtog.event.domain.port.out.ParticipantAccountWritePort.class));
+		wall = new EventWallService(events, comments, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), org.mockito.Mockito.mock(com.gtog.event.domain.port.out.ParticipantAccountWritePort.class), DirectEventConsistency.INSTANCE);
 	}
 
 	@Test
@@ -63,6 +63,7 @@ class EventWallServiceTest {
 		var key = UUID.randomUUID();
 		var previous = new EventComment("saved", "event-id", author, "mensaje", Instant.EPOCH);
 		when(events.findByGuestToken(invited.getToken())).thenReturn(Optional.of(event(EventStatus.PUBLISHED, null, invited)));
+		when(events.fenceDependentWrite(org.mockito.ArgumentMatchers.any())).thenReturn(true);
 		when(comments.findRequest("event-id", author, key)).thenReturn(Optional.of(new EventCommentRepositoryPort.Stored(Optional.of(previous))));
 		var replay = wall.publish(new Invitation(invited.getToken()), key, " mensaje ");
 		assertThat(replay.created()).isFalse();

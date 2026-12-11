@@ -46,7 +46,7 @@ class ChangeResponseDeadlineServiceTest {
 		when(events.findById("event-id")).thenReturn(Optional.of(event));
 		when(deadlines.updateDeadline("event-id", "host-1", null)).thenReturn(Optional.of(event));
 		assertThat(service.changeResponseDeadline(new ChangeResponseDeadlineCommand("host-1", "event-id", null))).isSameAs(event);
-		verify(events, never()).save(any());
+		verify(events, never()).updateExisting(any());
 	}
 
 	@Test
@@ -71,6 +71,6 @@ class ChangeResponseDeadlineServiceTest {
 		when(deadlines.updateDeadline("event-id", "host-1", null)).thenReturn(Optional.empty());
 		assertThatThrownBy(() -> service.changeResponseDeadline(new ChangeResponseDeadlineCommand("host-1", "event-id", null)))
 				.isInstanceOf(EventConcurrentModificationException.class);
-		verify(events, never()).save(any());
+		verify(events, never()).updateExisting(any());
 	}
 }

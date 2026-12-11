@@ -60,7 +60,7 @@ class GuestServiceTest {
 		when(tokens.generate()).thenReturn(token(1));
 		Guest added = service.add(new AddGuestCommand("host-1", "event-1", "Ana", "ana@example.com", null));
 		verify(guests).addGuest("event-1", "host-1", 7L, added);
-		verify(events, never()).save(any());
+		verify(events, never()).updateExisting(any());
 	}
 
 	@Test
@@ -70,7 +70,7 @@ class GuestServiceTest {
 		Guest edited = service.update(new UpdateGuestCommand("host-1", "event-1", first.getId(), "Changed", first.getEmail(), null));
 		assertThat(edited.getToken()).isEqualTo(first.getToken());
 		verify(guests).updateGuest("event-1", "host-1", 7L, edited);
-		verify(events, never()).save(any());
+		verify(events, never()).updateExisting(any());
 		verifyNoInteractions(tokens);
 	}
 
@@ -81,7 +81,7 @@ class GuestServiceTest {
 		service.delete(new DeleteGuestCommand("host-1", "event-1", first.getId(), false));
 		verify(guests).removeGuest("event-1", "host-1", 7L, first.getId());
 		verify(responses).deleteResponse("event-1", first.getToken());
-		verify(events, never()).save(any());
+		verify(events, never()).updateExisting(any());
 	}
 
 	@Test
@@ -173,7 +173,7 @@ class GuestServiceTest {
 		doThrow(new EventConcurrentModificationException()).when(guests).addGuest(eq("event-1"), eq("host-1"), eq(7L), any());
 		assertThatThrownBy(() -> service.add(new AddGuestCommand("host-1", "event-1", "Ana", "ana@example.com", null)))
 				.isInstanceOf(EventConcurrentModificationException.class);
-		verify(events, never()).save(any());
+		verify(events, never()).updateExisting(any());
 	}
 
 	@Test

@@ -32,10 +32,11 @@ public class OpenApiConfig {
 	}
 
 	@Bean
-	OpenApiCustomizer participationWriteSecurity() {
+	OpenApiCustomizer protectedWriteSecurity() {
 		return api -> {
 			if (api.getPaths() == null) { return; }
 			// Springdoc publica un único esquema a partir de la anotación. Estas escrituras exigen los tres juntos.
+			requireSessionAndCsrf(api, "/api/events/{id}", HttpMethod.DELETE);
 			requireSessionAndCsrf(api, "/api/participations/{eventId}/response", HttpMethod.PUT);
 			requireSessionAndCsrf(api, "/api/participations/{eventId}/comments", HttpMethod.POST);
 			requireSessionAndCsrf(api, "/api/participations/{eventId}/comments/{commentId}", HttpMethod.DELETE);

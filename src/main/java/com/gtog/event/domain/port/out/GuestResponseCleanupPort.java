@@ -8,4 +8,6 @@ public interface GuestResponseCleanupPort {
 	boolean hasAvailability(String eventId, String guestToken, long revision);
 
 	void deleteResponse(String eventId, String guestToken);
+
+	void deleteByEventId(String eventId);
 }

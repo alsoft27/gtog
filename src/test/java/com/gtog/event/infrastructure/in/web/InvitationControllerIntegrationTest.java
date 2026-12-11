@@ -102,7 +102,7 @@ class InvitationControllerIntegrationTest {
 	void publiclyReturnsOnlyTheInvitedGuestsNameAndSafeEventFields() throws Exception {
 		Guest first = guest(101, InvitationStatus.NOT_SENT, null);
 		Guest other = guest(202, InvitationStatus.NOT_SENT, null);
-		events.save(event(EventStatus.PUBLISHED, null, first, other));
+		events.insert(event(EventStatus.PUBLISHED, null, first, other));
 		String body = mockMvc.perform(get(path(first)))
 				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
 				.andExpect(jsonPath("$.guest.name").value(first.getName()))
@@ -135,7 +135,7 @@ class InvitationControllerIntegrationTest {
 	@Test
 	void unknownTokenAndDraftHaveExactlyTheSameErrorWithoutLeakingTokens(CapturedOutput output) throws Exception {
 		Guest first = guest(101, InvitationStatus.NOT_SENT, null);
-		events.save(event(EventStatus.DRAFT, LinkVisibility.ALWAYS, first));
+		events.insert(event(EventStatus.DRAFT, LinkVisibility.ALWAYS, first));
 		String unknown = mockMvc.perform(get("/api/invitations/unknown-private-token"))
 				.andExpect(status().isNotFound()).andExpect(header().string("Cache-Control", "no-store"))
 				.andExpect(jsonPath("$.detail").value("Invitation not found"))
@@ -155,7 +155,7 @@ class InvitationControllerIntegrationTest {
 	@Test
 	void confirmationAccessIsOmittedCompletelyButItsSafeMetadataIsPresent() throws Exception {
 		Guest first = guest(101, InvitationStatus.NOT_SENT, null);
-		events.save(event(EventStatus.PUBLISHED, LinkVisibility.ON_CONFIRMATION, first));
+		events.insert(event(EventStatus.PUBLISHED, LinkVisibility.ON_CONFIRMATION, first));
 		String body = mockMvc.perform(get(path(first))).andExpect(status().isOk())
 				.andExpect(jsonPath("$.onlineAccess").doesNotExist())
 				.andExpect(jsonPath("$.onlineAccessInfo.platform").value("Zoom"))
@@ -169,7 +169,7 @@ class InvitationControllerIntegrationTest {
 	void hoursBeforeVisibilityUsesTheFixedClockOnBothSidesAndAtTheThreshold(int secondsFromThreshold) throws Exception {
 		fixedTime(NOW.plusSeconds(secondsFromThreshold));
 		Guest first = guest(101, InvitationStatus.NOT_SENT, null);
-		events.save(event(EventStatus.PUBLISHED, LinkVisibility.HOURS_BEFORE, first));
+		events.insert(event(EventStatus.PUBLISHED, LinkVisibility.HOURS_BEFORE, first));
 		MvcResult result = mockMvc.perform(get(path(first))).andExpect(status().isOk())
 				.andExpect(jsonPath("$.onlineAccessInfo.hoursBefore").value(2)).andReturn();
 		String body = result.getResponse().getContentAsString();
@@ -185,7 +185,7 @@ class InvitationControllerIntegrationTest {
 	void alwaysAccessIsVisibleEvenLongBeforeTheEvent() throws Exception {
 		fixedTime(NOW.minusSeconds(86400));
 		Guest first = guest(101, InvitationStatus.NOT_SENT, null);
-		events.save(event(EventStatus.PUBLISHED, LinkVisibility.ALWAYS, first));
+		events.insert(event(EventStatus.PUBLISHED, LinkVisibility.ALWAYS, first));
 		String body = mockMvc.perform(get(path(first))).andExpect(status().isOk())
 				.andExpect(jsonPath("$.onlineAccess.url").value(URL))
 				.andReturn().getResponse().getContentAsString();
@@ -196,7 +196,7 @@ class InvitationControllerIntegrationTest {
 	@EnumSource(LinkVisibility.class)
 	void cancelledEventsExposeTheirReasonButNeverAccessOrOpening(LinkVisibility visibility) throws Exception {
 		Guest first = guest(101, InvitationStatus.NOT_SENT, null);
-		events.save(event(EventStatus.CANCELLED, visibility, first));
+		events.insert(event(EventStatus.CANCELLED, visibility, first));
 		String body = mockMvc.perform(get(path(first))).andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", "no-store"))
 				.andExpect(jsonPath("$.status").value("CANCELLED"))
@@ -213,7 +213,7 @@ class InvitationControllerIntegrationTest {
 	@Test
 	void finishedEventsRemainPublicWithoutExposingAccessOrOpening() throws Exception {
 		Guest first = guest(101, InvitationStatus.SENT, null);
-		events.save(event(EventStatus.FINISHED, LinkVisibility.ALWAYS, first));
+		events.insert(event(EventStatus.FINISHED, LinkVisibility.ALWAYS, first));
 		String body = mockMvc.perform(get(path(first))).andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", "no-store"))
 				.andExpect(jsonPath("$.status").value("FINISHED"))
@@ -229,7 +229,7 @@ class InvitationControllerIntegrationTest {
 	void recordsOnlyTheFirstVisitWithoutSessionOrCsrfAndNeverChangesItsTimestamp(InvitationStatus initial) throws Exception {
 		Guest first = guest(101, initial, null);
 		Guest other = guest(202, InvitationStatus.NOT_SENT, null);
-		events.save(event(EventStatus.PUBLISHED, null, first, other));
+		events.insert(event(EventStatus.PUBLISHED, null, first, other));
 		mockMvc.perform(get(path(first))).andExpect(status().isOk());
 		Event opened = events.findById("event-id").orElseThrow();
 		assertThat(opened.getGuest(first.getId()).getInvitationStatus()).isEqualTo(InvitationStatus.OPENED);
@@ -248,7 +248,7 @@ class InvitationControllerIntegrationTest {
 	void elemMatchCannotUseAnotherGuestsPendingStateToOverwriteAnOpenedGuest() {
 		Guest first = guest(101, InvitationStatus.OPENED, NOW.minusSeconds(60));
 		Guest other = guest(202, InvitationStatus.NOT_SENT, null);
-		events.save(event(EventStatus.PUBLISHED, null, first, other));
+		events.insert(event(EventStatus.PUBLISHED, null, first, other));
 		assertThat(guests.markGuestOpened("event-id", first.getToken(), NOW)).isEmpty();
 		Event unchanged = events.findById("event-id").orElseThrow();
 		assertThat(unchanged.getGuest(first.getId()).getOpenedAt()).isEqualTo(first.getOpenedAt());
@@ -259,7 +259,7 @@ class InvitationControllerIntegrationTest {
 	@Test
 	void concurrentFirstVisitsPersistOnlyOneTimestampAndIncrementVersionOnce() throws Exception {
 		Guest first = guest(101, InvitationStatus.NOT_SENT, null);
-		events.save(event(EventStatus.PUBLISHED, null, first));
+		events.insert(event(EventStatus.PUBLISHED, null, first));
 		CyclicBarrier barrier = new CyclicBarrier(2);
 		try (var executor = Executors.newFixedThreadPool(2)) {
 			var a = executor.submit(() -> { barrier.await(10, TimeUnit.SECONDS); return guests.markGuestOpened("event-id", first.getToken(), NOW); });
@@ -277,7 +277,7 @@ class InvitationControllerIntegrationTest {
 	@WithUserDetails(value = "host@example.com", setupBefore = TestExecutionEvent.TEST_EXECUTION)
 	void aStaleHostCancellationAfterFirstOpeningReturns409WithProblemDetail() throws Exception {
 		Guest first = guest(101, InvitationStatus.NOT_SENT, null);
-		Event stale = events.save(event(EventStatus.PUBLISHED, null, first));
+		Event stale = events.insert(event(EventStatus.PUBLISHED, null, first));
 		mockMvc.perform(get(path(first))).andExpect(status().isOk());
 		// Forzar la lectura anterior a la apertura: reproduce de forma determinista la carrera real del save.
 		doReturn(Optional.of(stale)).when(events).findById("event-id");
@@ -295,7 +295,7 @@ class InvitationControllerIntegrationTest {
 	void successfulVisitsDoNotLogEitherGuestsToken(CapturedOutput output) throws Exception {
 		Guest first = guest(101, InvitationStatus.NOT_SENT, null);
 		Guest other = guest(202, InvitationStatus.NOT_SENT, null);
-		events.save(event(EventStatus.PUBLISHED, null, first, other));
+		events.insert(event(EventStatus.PUBLISHED, null, first, other));
 		mockMvc.perform(get(path(first))).andExpect(status().isOk());
 		assertThat(output.getAll()).doesNotContain(first.getToken(), other.getToken());
 	}

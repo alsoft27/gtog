@@ -116,7 +116,7 @@ class CandidateDatesIntegrationTest {
 		mongo.getCollection("events").updateOne(new Document("_id", id), new Document("$set", new Document("datePoll.selectedCandidateDateId", selected)));
 		Document before = bson(id); clearInvocations(eventSpy);
 		assertThat(send("PUT", path(id), body(0L, request), auth).statusCode()).isEqualTo(200);
-		verify(eventSpy, never()).save(any()); assertThat(bson(id)).isEqualTo(before);
+		verify(eventSpy, never()).updateExisting(any()); assertThat(bson(id)).isEqualTo(before);
 		var reversed = request.reversed();
 		assertThat(send("PUT", path(id), body(0L, reversed), auth).statusCode()).isEqualTo(200);
 		Document after = bson(id);
@@ -127,7 +127,7 @@ class CandidateDatesIntegrationTest {
 				.containsExactlyElementsOf(reversed.stream().map(candidate -> (String) candidate.get("id")).toList());
 		clearInvocations(eventSpy);
 		assertThat(send("PUT", path(id), body(0L, reversed), auth).statusCode()).isEqualTo(200);
-		verify(eventSpy, never()).save(any()); assertThat(bson(id)).isEqualTo(after);
+		verify(eventSpy, never()).updateExisting(any()); assertThat(bson(id)).isEqualTo(after);
 	}
 	@Test void aRepeatedChangeWithAnOldRevisionDoesNotRegenerateIdsButAFurtherStaleEditConflicts() throws Exception {
 		String id = create(); var request = edits(id);
@@ -136,7 +136,7 @@ class CandidateDatesIntegrationTest {
 		assertThat(send("PUT", path(id), payload, auth).statusCode()).isEqualTo(200);
 		Document after = bson(id); clearInvocations(eventSpy);
 		assertThat(send("PUT", path(id), payload, auth).statusCode()).isEqualTo(200);
-		assertThat(bson(id)).isEqualTo(after); verify(eventSpy, never()).save(any());
+		assertThat(bson(id)).isEqualTo(after); verify(eventSpy, never()).updateExisting(any());
 		request.get(0).put("date", "2027-05-21");
 		assertThat(send("PUT", path(id), body(0L, request), auth).statusCode()).isEqualTo(409);
 		assertThat(bson(id)).isEqualTo(after);

@@ -740,6 +740,17 @@ con la política de invitación. Los votos de terceros se devuelven únicamente 
 autorizado tras el plazo inclusivo, igual que en el GET del enlace personal.
 
 
+## Eliminación definitiva del evento
+
+Al borrar el evento desaparecen los invitados embebidos, sus contactos, vínculos de cuenta, reservas e
+historial de envío y sus tokens individuales. También desaparece el token de inscripción pública.
+La cookie del navegador deja de poder recuperar la participación. La transacción elimina todas las
+respuestas por `eventId`, incluidas anteriores revisiones y filas huérfanas al retirar un invitado.
+El borrado individual del invitado conserva su cascada actual.
+
+El DELETE no genera correos. Una entrega SMTP ya autorizada puede terminar y su actualización posterior
+de estado no puede recrear el evento. Los enlaces contenidos en esos mensajes quedan invalidados.
+
 ## Verificación
 
 El total de tests y el estado de su última ejecución se registran únicamente en `docs/plan-iteracion-1.md`.

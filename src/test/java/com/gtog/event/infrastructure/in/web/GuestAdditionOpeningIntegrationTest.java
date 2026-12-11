@@ -59,7 +59,7 @@ class GuestAdditionOpeningIntegrationTest {
 		mongo.remove(new Query(), UserDocument.class);
 		mongo.insert(com.gtog.UserTestFixtures.verified("host-1", "Host", "opening-host@example.com",
 				passwords.encode("password12"), "Europe/Madrid"));
-		events.save(event("opening-event", EventStatus.PUBLISHED, null, guest(1)));
+		events.insert(event("opening-event", EventStatus.PUBLISHED, null, guest(1)));
 	}
 
 	@Test
@@ -98,7 +98,7 @@ class GuestAdditionOpeningIntegrationTest {
 	void individualAdditionAt500GuestsReturnsCapacityExceededWithoutWriting() throws Exception {
 		mongo.remove(new Query(), EventDocument.class);
 		Guest[] seeded = java.util.stream.IntStream.rangeClosed(1, 500).mapToObj(com.gtog.event.GuestTestFixtures::guest).toArray(Guest[]::new);
-		events.save(event("opening-event", EventStatus.PUBLISHED, null, seeded));
+		events.insert(event("opening-event", EventStatus.PUBLISHED, null, seeded));
 		var before = mongo.getCollection("events").find(new org.bson.Document("_id", "opening-event")).first();
 		String csrf = cookie(send("GET", "/actuator/health", "", Map.of()), "XSRF-TOKEN");
 		var login = send("POST", "/api/auth/login", "{\"email\":\"opening-host@example.com\",\"password\":\"password12\"}",

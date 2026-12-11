@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.data.domain.Sort;
 import com.gtog.event.domain.model.EventStatus;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import com.gtog.event.domain.model.EventStorageException;
 
 import com.gtog.event.domain.model.Event;
@@ -31,22 +32,45 @@ public class EventRepositoryAdapter implements EventRepositoryPort {
 	}
 
 	@Override
-	public boolean fenceGuestResponse(Event event) {
-		// El cambio de horario y el voto escriben el mismo documento dentro de su sesión.
-		// Este campo interno fuerza el conflicto de escritura sin aumentar la versión del agregado.
+	public boolean fenceDependentWrite(Event event) {
+		// El borrado, los votos y las publicaciones del muro escriben el mismo documento.
 		var query = Query.query(Criteria.where("_id").is(event.getId()).and("version").is(event.getVersion()));
+		// El tipo BSON evita que Spring incremente automáticamente la versión del agregado.
 		return mongo.updateFirst(query, new Update().inc("responseWriteFence", 1L), Document.class,
 				mongo.getCollectionName(EventDocument.class)).getModifiedCount() == 1;
 	}
 
 	@Override
-	public Event save(Event event) {
+	public Event insert(Event event) {
 		try {
-			EventDocument saved = eventMongoRepository.save(eventMapper.toDocument(event));
-			return eventMapper.toDomain(saved);
+			return eventMapper.toDomain(eventMongoRepository.insert(eventMapper.toDocument(event)));
 		} catch (DuplicateKeyException exception) {
 			throw new EventStorageException();
 		}
+	}
+
+	@Override
+	public Event updateExisting(Event event) {
+		try {
+			if (event.getVersion() != null) {
+				return eventMapper.toDomain(eventMongoRepository.save(eventMapper.toDocument(event)));
+			}
+			// Una versión ausente se considera inserción en save(). Un documento legado solo se reemplaza si sigue presente.
+			var query = Query.query(Criteria.where("id").is(event.getId()).and("version").isNull());
+			var replacement = eventMapper.toDocument(event, 0L);
+			if (mongo.replace(query, replacement).getMatchedCount() != 1) {
+				throw new OptimisticLockingFailureException("Event changed concurrently");
+			}
+			return eventMapper.toDomain(replacement);
+		} catch (DuplicateKeyException exception) {
+			throw new EventStorageException();
+		}
+	}
+
+	@Override
+	public boolean deleteOwned(String eventId, String hostId) {
+		var query = Query.query(Criteria.where("id").is(eventId).and("hostId").is(hostId));
+		return mongo.remove(query, EventDocument.class).getDeletedCount() == 1;
 	}
 
 	@Override

@@ -67,7 +67,7 @@ class MvcExceptionHandlerIntegrationTest {
 		mongo.remove(new Query(), EventDocument.class);
 		mongo.remove(new Query(), GuestResponseDocument.class);
 		users.deleteAll();
-		events.save(event(EventStatus.PUBLISHED, null, guest(101, InvitationStatus.NOT_SENT, null)));
+		events.insert(event(EventStatus.PUBLISHED, null, guest(101, InvitationStatus.NOT_SENT, null)));
 	}
 
 	@AfterEach

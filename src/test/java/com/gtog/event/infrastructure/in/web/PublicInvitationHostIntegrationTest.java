@@ -63,7 +63,7 @@ class PublicInvitationHostIntegrationTest {
 	}
 	@AfterEach void close() { client.close(); }
 	private Event draft(boolean enabled) {
-		return events.save(Event.builder().hostId("host-1").title("Evento").startsAt(LocalDateTime.of(2027, 1, 1, 18, 0))
+		return events.insert(Event.builder().hostId("host-1").title("Evento").startsAt(LocalDateTime.of(2027, 1, 1, 18, 0))
 				.endsAt(LocalDateTime.of(2027, 1, 1, 20, 0)).timeZone("Europe/Madrid").modality(Modality.IN_PERSON)
 				.venue(new Venue("Sala", "Dirección", 0.0, 0.0, "place", null)).publicInvitationEnabled(enabled).build());
 	}

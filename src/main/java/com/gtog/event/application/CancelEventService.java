@@ -26,6 +26,6 @@ public class CancelEventService implements CancelEventUseCase {
 			throw new EventNotFoundException(eventId);
 		}
 		event.cancel(reason, now);
-		return eventRepositoryPort.save(event);
+		return eventRepositoryPort.updateExisting(event);
 	}
 }

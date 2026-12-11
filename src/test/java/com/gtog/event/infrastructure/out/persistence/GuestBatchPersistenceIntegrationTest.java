@@ -25,7 +25,7 @@ class GuestBatchPersistenceIntegrationTest {
 	GuestBatchPersistenceIntegrationTest(MongoTemplate mongo, EventRepositoryPort events, EventGuestRepositoryPort guests) {
 		this.mongo = mongo; this.events = events; this.guests = guests;
 	}
-	@BeforeEach void setUp() { mongo.remove(new Query(), EventDocument.class); events.save(event("batch-event", EventStatus.PUBLISHED, null, guest(1))); }
+	@BeforeEach void setUp() { mongo.remove(new Query(), EventDocument.class); events.insert(event("batch-event", EventStatus.PUBLISHED, null, guest(1))); }
 	private Event current() { return events.findById("batch-event").orElseThrow(); }
 	private Document document() { return mongo.getCollection("events").find(new Document("_id", "batch-event")).first(); }
 	@Test void pushesTheWholeBatchInOrderAndIncrementsVersionExactlyOnce() {

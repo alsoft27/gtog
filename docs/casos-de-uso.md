@@ -16,6 +16,7 @@ contrato observado para cada método y ruta. Los ejemplos son extractos con valo
 | UC-5 | Alta de invitado por enlace público | Persona con el enlace del evento | Según la cuenta |
 | UC-6 | Muro de texto | Anfitrión o invitado | Según el acceso |
 | UC-7 | Participo | Invitado vinculado a una cuenta activa | Sí |
+| UC-8 | Eliminación definitiva del evento | Anfitrión propietario | Sí |
 
 ---
 
@@ -825,6 +826,26 @@ misma visibilidad que el enlace individual. El GET no registra apertura.
 [recorridos de alta y activación](#validación-manual-de-842-con-gtog_app).
 
 
+## UC-8 · Eliminación definitiva de un evento
+
+El anfitrión puede eliminar su propio evento en cualquier estado. El cliente enviará la petición
+tras la confirmación de interfaz de 8.4.8. No se envía cuerpo.
+
+```http
+DELETE /api/events/{id}
+Cookie: JSESSIONID=<sesión>; XSRF-TOKEN=<csrf>
+X-XSRF-TOKEN: <csrf>
+```
+
+Con `204`, retirar el evento de Organizo y refrescar las vistas que dependan de él. El evento deja
+de aparecer en Participo. Un `404` cubre evento ajeno, inexistente o previamente eliminado. El filtro
+evalúa CSRF antes de la autenticación, por lo que un encabezado ausente o inválido puede producir
+`403` antes de `401`. Tras agotarse los reintentos transitorios, `409` permite recargar y volver
+a intentar. Ante un fallo técnico que deje el commit indeterminado, recargar antes de confirmar el
+resultado en interfaz. Un correo previamente autorizado puede llegar con el enlace ya inválido.
+
+El recorrido HTTP está en [rest-api-delete-event.http](../rest-api-delete-event.http).
+
 ## Resumen: método y caso de uso
 
 | Método y ruta | UC |
@@ -849,6 +870,7 @@ misma visibilidad que el enlace individual. El GET no registra apertura.
 | `GET /api/participations` y `GET /api/participations/{eventId}` | 7 |
 | `PUT /api/participations/{eventId}/response` y `GET …/calendar` | 7 |
 | `GET`, `POST /api/participations/{eventId}/comments` y `DELETE …/comments/{commentId}` | 7 |
+| `DELETE /api/events/{id}` | 8 |
 
 Fuera de estos casos está `/actuator/health`. El perfil `local` habilita también `/v3/api-docs` y `/swagger-ui.html`.
 

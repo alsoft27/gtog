@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.gtog.event.domain.model.EventComment;
+import com.gtog.event.domain.model.EventConcurrentModificationException;
 import com.gtog.event.domain.port.out.EventCommentRepositoryPort;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
@@ -39,15 +40,14 @@ class EventCommentRepositoryAdapter implements EventCommentRepositoryPort {
 	}
 
 	@Override
-	public boolean insert(EventComment comment, UUID requestId, long postingBucket) {
+	public void insert(EventComment comment, UUID requestId, long postingBucket) {
 		var author = comment.author();
 		try {
 			mongo.insert(new EventCommentDocument(comment.id(), comment.eventId(), author.type(), author.id(), author.name(),
 					comment.text(), comment.createdAt(), requestId.toString(), postingBucket, true));
-			return true;
 		} catch (DuplicateKeyException duplicate) {
-			// Los valores de la clave del driver nunca cruzan el adaptador.
-			return false;
+			// Un duplicado aborta la transacción. No continuar ni exponer la clave del driver.
+			throw new EventConcurrentModificationException();
 		}
 	}
 
@@ -64,6 +64,11 @@ class EventCommentRepositoryAdapter implements EventCommentRepositoryPort {
 		}
 		return mongo.updateFirst(Query.query(criteria), new Update().set("visible", false)
 				.unset("text").unset("authorName").unset("createdAt"), EventCommentDocument.class).getModifiedCount() == 1;
+	}
+
+	@Override
+	public void deleteByEventId(String eventId) {
+		mongo.remove(Query.query(Criteria.where("eventId").is(eventId)), EventCommentDocument.class);
 	}
 
 	private Criteria authorOf(String eventId, EventComment.Author author) {

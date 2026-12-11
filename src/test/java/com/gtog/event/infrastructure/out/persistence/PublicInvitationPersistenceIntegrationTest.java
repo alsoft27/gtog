@@ -50,7 +50,7 @@ class PublicInvitationPersistenceIntegrationTest {
 	}
 	@BeforeEach void setUp() {
 		mongo.remove(new Query(), EventDocument.class); when(clock.instant()).thenReturn(NOW);
-		events.save(event("join-event", EventStatus.PUBLISHED, null, guest(1)));
+		events.insert(event("join-event", EventStatus.PUBLISHED, null, guest(1)));
 		joinToken = service.change("host-1", "join-event", true).orElseThrow().token();
 		clearInvocations(invitations);
 	}
@@ -137,7 +137,7 @@ class PublicInvitationPersistenceIntegrationTest {
 	}
 	@Test void aCancellationWithTheVersionBeforeAToggleCannotRestoreTheLink() {
 		Event stale = current(); service.change("host-1", "join-event", false); stale.cancel("Cancelado", NOW);
-		assertThatThrownBy(() -> events.save(stale)).isInstanceOf(OptimisticLockingFailureException.class);
+		assertThatThrownBy(() -> events.updateExisting(stale)).isInstanceOf(OptimisticLockingFailureException.class);
 		assertThat(current().getStatus()).isEqualTo(EventStatus.PUBLISHED);
 		assertThat(current().getPublicInvitation().enabled()).isFalse(); assertThat(current().getPublicInvitation().token()).isNull();
 	}
@@ -185,7 +185,7 @@ class PublicInvitationPersistenceIntegrationTest {
 				.filter(value -> "public_invitation_token".equals(value.getString("name"))).findFirst().orElseThrow();
 		assertThat(index.getBoolean("unique")).isTrue();
 		assertThat(index.get("partialFilterExpression", Document.class)).isEqualTo(new Document("publicInvitation.token", new Document("$type", 2)));
-		events.save(event("disabled-1", EventStatus.PUBLISHED, null)); events.save(event("disabled-2", EventStatus.PUBLISHED, null));
+		events.insert(event("disabled-1", EventStatus.PUBLISHED, null)); events.insert(event("disabled-2", EventStatus.PUBLISHED, null));
 		assertThat(mongo.getCollection("events").countDocuments(new Document("publicInvitation.token", null))).isEqualTo(2);
 		mongo.updateFirst(Query.query(Criteria.where("id").is("disabled-1")), new Update()
 				.set("publicInvitation.enabled", true).set("publicInvitation.token", token(99999)), EventDocument.class);
@@ -208,7 +208,7 @@ class PublicInvitationPersistenceIntegrationTest {
 		assertThat(document()).isEqualTo(before);
 	}
 	@Test void aFullSavePreservesPublicCredentialsAndGuestOriginAndJoinedAt() {
-		Guest joined = join("ana@example.com"); events.save(current()); Event reloaded = current();
+		Guest joined = join("ana@example.com"); events.updateExisting(current()); Event reloaded = current();
 		assertThat(reloaded.getPublicInvitation().token()).isEqualTo(joinToken);
 		Guest saved = reloaded.getGuest(joined.getId()); assertThat(saved.getSource()).isEqualTo(GuestSource.PUBLIC_LINK);
 		assertThat(saved.getJoinedAt()).isEqualTo(NOW); assertThat(saved.getEmail()).isEqualTo("ana@example.com");

@@ -27,6 +27,6 @@ public class PublishEventService implements PublishEventUseCase {
 			throw new EventNotFoundException(eventId);
 		}
 		event.publish(tokens);
-		return eventRepositoryPort.save(event);
+		return eventRepositoryPort.updateExisting(event);
 	}
 }

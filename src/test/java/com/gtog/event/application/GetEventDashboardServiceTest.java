@@ -33,7 +33,7 @@ class GetEventDashboardServiceTest {
 		assertThat(summary.totals().guests()).isEqualTo(3);
 		verify(responses, times(1)).findByEventIds(Set.of("event-id"));
 		verifyNoMoreInteractions(responses);
-		verify(events, never()).save(any());
+		verify(events, never()).updateExisting(any());
 	}
 
 	@Test
@@ -49,6 +49,6 @@ class GetEventDashboardServiceTest {
 		assertThatThrownBy(() -> new GetEventDashboardService(events, responses, java.time.Clock.fixed(java.time.Instant.parse("2027-01-01T10:00:00Z"), java.time.ZoneOffset.UTC), new com.gtog.event.domain.model.PublicJoinLimits(25, 500), DirectEventConsistency.INSTANCE).getDashboard("host-2", "event-id"))
 				.isInstanceOf(EventNotFoundException.class);
 		verifyNoInteractions(responses);
-		verify(events, never()).save(any());
+		verify(events, never()).updateExisting(any());
 	}
 }

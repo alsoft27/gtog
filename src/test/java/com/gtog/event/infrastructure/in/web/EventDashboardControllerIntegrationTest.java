@@ -70,7 +70,7 @@ class EventDashboardControllerIntegrationTest {
 		user.setEmailVerified(true);
 			users.save(user);
 		}
-		event = events.save(event(EventStatus.PUBLISHED));
+		event = events.insert(event(EventStatus.PUBLISHED));
 	}
 
 	@Test
@@ -170,7 +170,7 @@ class EventDashboardControllerIntegrationTest {
 		seedResponse(1, "yes-id");
 		seedResponse(2, "no-id");
 		var other = com.gtog.event.GuestTestFixtures.guest(999);
-		events.save(com.gtog.event.GuestTestFixtures.event("other-event", EventStatus.PUBLISHED, null, other));
+		events.insert(com.gtog.event.GuestTestFixtures.event("other-event", EventStatus.PUBLISHED, null, other));
 		String body = body();
 		assertThat(Pattern.compile("\"(?:guestToken|token)\"\\s*:").matcher(body).find()).isFalse();
 		for (var guest : event.getGuests()) {
@@ -209,7 +209,7 @@ class EventDashboardControllerIntegrationTest {
 	@EnumSource(EventStatus.class)
 	void neverChangesEventVersionGuestStateOrResponseDocumentsInAnyEventState(EventStatus state) throws Exception {
 		mongo.remove(new Query(), EventDocument.class);
-		event = events.save(event(state));
+		event = events.insert(event(state));
 		seedResponse(1, "yes-id");
 		var beforeEvent = mongo.getCollection("events").find().first();
 		var beforeResponse = mongo.getCollection("responses").find().first();

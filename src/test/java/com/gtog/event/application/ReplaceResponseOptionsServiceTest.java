@@ -38,7 +38,7 @@ class ReplaceResponseOptionsServiceTest {
 	void replacesTheResponseOptionsOfAnExistingEventAndSavesIt() {
 		Event event = anEvent("event-1");
 		when(eventRepositoryPort.findById("event-1")).thenReturn(Optional.of(event));
-		when(eventRepositoryPort.save(any())).thenReturn(event);
+		when(eventRepositoryPort.updateExisting(any())).thenReturn(event);
 
 		ReplaceResponseOptionsCommand command = new ReplaceResponseOptionsCommand("host-1", "event-1", List.of(
 				new ResponseOptionEdit(null, "Voy", true),
@@ -49,7 +49,7 @@ class ReplaceResponseOptionsServiceTest {
 
 		assertThat(result).isSameAs(event);
 		assertThat(event.getResponseOptions()).extracting(ResponseOption::label).containsExactly("Voy", "No voy");
-		verify(eventRepositoryPort).save(event);
+		verify(eventRepositoryPort).updateExisting(event);
 		verifyNoInteractions(responses);
 	}
 
@@ -64,7 +64,7 @@ class ReplaceResponseOptionsServiceTest {
 		assertThatThrownBy(() -> service.replaceResponseOptions(command))
 				.isInstanceOf(com.gtog.event.domain.model.ResponseOptionDeletionNotAllowedException.class);
 		verify(responses).findAnsweredOptionIds("event-id");
-		verify(eventRepositoryPort, never()).save(any());
+		verify(eventRepositoryPort, never()).updateExisting(any());
 	}
 
 	@Test
@@ -74,7 +74,7 @@ class ReplaceResponseOptionsServiceTest {
 		assertThatThrownBy(() -> service.replaceResponseOptions(new ReplaceResponseOptionsCommand("other", "event-1", List.of())))
 				.isInstanceOf(EventNotFoundException.class);
 		verifyNoInteractions(responses);
-		verify(eventRepositoryPort, never()).save(any());
+		verify(eventRepositoryPort, never()).updateExisting(any());
 	}
 
 	@Test

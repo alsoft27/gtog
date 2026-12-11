@@ -378,7 +378,7 @@ class FixedDateCompatibilityIntegrationTest {
 				assertThat(finishedEdit.await(10, TimeUnit.SECONDS)).isTrue();
 			}
 			return invocation.callRealMethod();
-		}).when(eventWrites).fenceGuestResponse(argThat(event -> event.getId().equals(id)));
+		}).when(eventWrites).fenceDependentWrite(argThat(event -> event.getId().equals(id)));
 		try (var executor = Executors.newSingleThreadExecutor()) {
 			var pending = executor.submit(() -> answer(guest, ids, 0));
 			try {

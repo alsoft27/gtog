@@ -307,7 +307,7 @@ class AuthenticatedParticipationsIntegrationTest {
 		var template = InvitationTestFixtures.event(status, LinkVisibility.ON_CONFIRMATION);
 		var participants = java.util.Arrays.stream(guestIds)
 				.mapToObj(GuestTestFixtures::guest).toList();
-		return events.save(Event.reconstituteBuilder().id(id).hostId(host).title("Cena").description(template.getDescription())
+		return events.insert(Event.reconstituteBuilder().id(id).hostId(host).title("Cena").description(template.getDescription())
 				.startsAt(template.getStartsAt()).endsAt(template.getEndsAt()).timeZone(template.getTimeZone())
 				.modality(template.getModality()).onlineAccess(template.getOnlineAccess()).status(status)
 				.responseOptions(template.getResponseOptions()).allowResponseChange(changes).guests(participants)
@@ -318,7 +318,7 @@ class AuthenticatedParticipationsIntegrationTest {
 		var event = DatePollTestFixtures.draft(null);
 		for (int id : guestIds) { event.addGuest(GuestTestFixtures.guest(id)); }
 		event.publish();
-		return events.save(event);
+		return events.insert(event);
 	}
 
 	private void link(Event event, int index, String account) {

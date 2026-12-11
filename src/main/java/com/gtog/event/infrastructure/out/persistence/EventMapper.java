@@ -33,6 +33,10 @@ public class EventMapper {
 	}
 
 	public EventDocument toDocument(Event event) {
+		return toDocument(event, event.getVersion());
+	}
+
+	EventDocument toDocument(Event event, Long version) {
 		return new EventDocument(
 				event.getId(),
 				event.getHostId(),
@@ -50,7 +54,7 @@ public class EventMapper {
 				toDocument(event.getOnlineAccess()),
 				event.getCancelledAt(),
 				event.getCancellationReason(),
-				event.getVersion(),
+				version,
 				event.getGuests().stream().map(guestMapper::toDocument).toList(),
 				new PublicInvitationDocument(event.getPublicInvitation().enabled(), event.getPublicInvitation().token()),
 				event.getEventType().name(), toDatePollDocument(event),

@@ -2357,6 +2357,87 @@
       }
     },
     "/api/events/{id}": {
+      "delete": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Elimina definitivamente un evento propio",
+        "description": "Borrado físico e irreversible en DRAFT, PUBLISHED, CANCELLED o FINISHED. Requiere sesión y CSRF. CSRF se evalúa antes que la autenticación. La confirmación del commit precede al 204.",
+        "operationId": "deleteEvent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Identificador opaco del evento"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Borrado confirmado de evento, respuestas y muro."
+          },
+          "401": {
+            "description": "Sesión ausente o inválida con CSRF válido.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF ausente o inválido.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Evento inexistente, ajeno o previamente eliminado.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto transitorio tras agotar los reintentos de la transacción.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error técnico saneado. Un resultado de commit indeterminado no confirma el borrado.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ]
+      },
       "get": {
         "tags": [
           "Events"

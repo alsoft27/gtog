@@ -171,6 +171,8 @@ puede quedar vinculada a una cuenta pendiente o activa. Los requisitos de despli
 | 8.4.3 | Aprobada y cerrada técnicamente. Listado, detalle, respuesta, calendario y muro con sesión. |
 | 8.4.4 y 8.4.5 | Integración en `gtog_app`. |
 | 8.4.6 | Validación integral, sincronización documental y pruebas manuales. |
+| 8.4.7 | Aprobada y cerrada técnicamente. Eliminación definitiva de eventos y sus dependencias en backend. |
+| 8.4.8 | Pendiente. Confirmación visual, integración y validación del borrado en frontend. |
 
 El usuario aprobó íntegramente la implementación y la verificación de 8.4.1.
 `mvn clean verify` contra `gtog_test` completó 1.329 pruebas, sin fallos,
@@ -244,6 +246,37 @@ Las fuentes acumuladas para sincronizar con `gtog_app` en 8.4.4 y 8.4.5 son el
 [casos de uso](casos-de-uso.md). Cubren vínculo, alta, activación, respuesta y Participo.
 Las comprobaciones de ambos recorridos y del correo controlado quedan pendientes para
 [8.4.6](casos-de-uso.md#validación-manual-de-843-en-846).
+
+### Eliminación definitiva de eventos (8.4.7)
+
+El usuario aprobó íntegramente la implementación y la verificación técnica del backend.
+
+Criterios de aceptación verificados:
+
+- El anfitrión puede borrar definitivamente un evento propio en cualquier estado. Evento inexistente,
+  ajeno o ya borrado devuelve el mismo `404`.
+- El `204` requiere commit confirmado de la transacción que elimina el evento y sus filas en
+  `responses` y `event_comments`. Un fallo de limpieza revierte el borrado completo. Un resultado
+  indeterminado del commit conserva el error técnico. Los enlaces quedan invalidados y el evento
+  sale de Organizo y Participo.
+- Una inscripción, respuesta o publicación concurrente no deja huérfanos. Una edición tardía no recrea
+  el evento. Se conservan las cuentas, otras participaciones y los consumos previos de cuota.
+- El DELETE no genera correo. Una entrega autorizada antes del borrado puede terminar después.
+- La confirmación visual y las pruebas manuales integrales del borrado corresponden a 8.4.8.
+  Los requisitos de publicación de 8.3 siguen pendientes.
+
+Contrato en [OpenAPI](openapi.json), [caso de uso](casos-de-uso.md#uc-8--eliminación-definitiva-de-un-evento)
+y [modelo de evento](modelo-evento.md#eliminación-definitiva-del-evento-847).
+
+`mvn clean verify` pasó en Atlas sobre `gtog_test` con 1.370 pruebas, 0 fallos, 0 errores y 0 omitidas.
+Las 25 pruebas de integración dedicadas cubren eliminación, rollback y concurrencia. Los doce cruces de
+concurrencia ejercitan ambos órdenes entre el DELETE y el alta pública, las dos rutas de respuesta y los
+tres accesos al muro. Pasaron OpenAPI versionado y generado, las comprobaciones estáticas de arquitectura
+y `git diff --check`. Se usó correo de pruebas.
+
+Para 8.4.8, sincronizar con `gtog_app` el [OpenAPI versionado](openapi.json), la
+[definición funcional](definicion-funcional.md) y los [casos de uso](casos-de-uso.md).
+El [recorrido HTTP de borrado](../rest-api-delete-event.http) queda como referencia de validación.
 
 ### Eventos con fecha por definir — implementación cerrada
 
@@ -608,13 +641,12 @@ regla de negocio y debe poder probarse sin Spring. Un evento ajeno da 404, no 40
 opciones e invitados embebidos; `responses`, un documento por respuesta de invitado, que es la escritura
 concurrente que justificó separarlas; las escrituras concurrentes sobre `events` (aperturas, reservas de
 envío, confirmaciones) son parciales y atómicas. `event_comments` es independiente para permitir paginar el
-muro sin cargar el agregado. El muro no usa transacciones multidocumento.
+muro sin cargar el agregado. Desde 8.4.7, publicar usa una transacción con coordinación sobre el evento para impedir huérfanos.
 
 **Las respuestas van fuera del evento.** Embebidas, veinte invitados contestando a la vez se pisarían.
 
 **`ANSWERED` no se almacena, se deriva** de la existencia de la respuesta. Responder solo escribe en
-`responses`. La única excepción multidocumento aprobada cubre reprogramar y responder en fecha fija,
-y las lecturas que requieren una instantánea coherente. Los contadores del panel parten de `guests[]` y buscan su
+`responses`. Las transacciones cubren reprogramación, alta y respuesta, lecturas coherentes y el alta de comentarios y el borrado definitivo de 8.4.7. Los contadores del panel parten de `guests[]` y buscan su
 respuesta, nunca cuentan documentos de `responses`: una respuesta huérfana no infla los totales.
 
 **La unicidad se impone con índices, no con código.** Un invitado por token, una respuesta por invitado y

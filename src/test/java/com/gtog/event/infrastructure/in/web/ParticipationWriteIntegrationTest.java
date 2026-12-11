@@ -85,7 +85,7 @@ class ParticipationWriteIntegrationTest {
 		}
 		mail.reset();
 		when(clock.instant()).thenReturn(NOW);
-		var event = events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ALWAYS));
+		var event = events.insert(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ALWAYS));
 		first = event.getGuests().getFirst().getToken();
 		second = event.getGuests().get(1).getToken();
 		mongo.getCollection("events").updateOne(new Document("_id", EVENT), new Document("$set",

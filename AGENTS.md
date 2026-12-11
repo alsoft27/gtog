@@ -219,8 +219,8 @@ En DATE_POLL, `pollRevision` identifica la ronda, no la versión del documento. 
 - Enums persistidos como cadenas, nunca como ordinal.
 - Marcas de tiempo en UTC. La zona horaria del evento es un campo aparte.
 - Teléfonos en formato **E.164**, normalizados al escribir.
-- **Sin integridad referencial nativa.** Para borrar un invitado, exige confirmación si ya respondió, retíralo primero y después limpia su respuesta en aplicación. Si falla la retirada, no borres la respuesta. Conserva sus publicaciones. Un futuro borrado del evento debe limpiar también `event_comments`. Nunca delegues la cascada al dominio ni a MongoDB.
-- Transacciones multidocumento: reprogramación y respuestas de FIXED_DATE con sus lecturas coherentes, y alta, vínculo y respuesta conjunta de 8.4.2 para ambos tipos de evento. 8.4.3 reutiliza este mecanismo para responder desde una participación y leer sus datos coherentemente. Pide aprobación para otros usos. Ver [modelo-evento.md](docs/modelo-evento.md#edición-de-eventos-publicados).
+- **Sin integridad referencial nativa.** Para borrar un invitado, exige confirmación si ya respondió, retíralo primero y después limpia su respuesta en aplicación. Si falla la retirada, no borres la respuesta. Conserva sus publicaciones. El borrado definitivo de un evento elimina primero su documento por id y anfitrión, y limpia todas sus respuestas y comentarios en la misma transacción. Nunca delegues la cascada al dominio ni a MongoDB.
+- Transacciones multidocumento: reprogramación y respuestas de FIXED_DATE con sus lecturas coherentes, y alta, vínculo y respuesta conjunta de 8.4.2 para ambos tipos de evento. 8.4.3 reutiliza este mecanismo para responder desde una participación y leer sus datos coherentemente. 8.4.7 amplía la coordinación al alta de comentarios y a la eliminación definitiva de eventos. Los escritores de dependencias coordinan la transacción sobre el documento del evento. Pide aprobación para otros usos. Ver [modelo-evento.md](docs/modelo-evento.md#edición-de-eventos-publicados).
 
 ---
 

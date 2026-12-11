@@ -68,7 +68,7 @@ class CreateEventServiceTest {
 				.version(0L)
 				.build();
 		ArgumentCaptor<Event> eventCaptor = ArgumentCaptor.forClass(Event.class);
-		when(eventRepositoryPort.save(eventCaptor.capture())).thenReturn(savedEvent);
+		when(eventRepositoryPort.insert(eventCaptor.capture())).thenReturn(savedEvent);
 
 		when(verification.isVerified(command.hostId())).thenReturn(true);
 		CreateEventService service = new CreateEventService(eventRepositoryPort, verification, DatePollLimits.defaults());

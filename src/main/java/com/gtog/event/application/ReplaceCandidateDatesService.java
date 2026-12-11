@@ -19,6 +19,6 @@ public class ReplaceCandidateDatesService implements ReplaceCandidateDatesUseCas
 		var before = event.getSchedule();
 		event.replaceCandidateDates(command.candidateDates(), command.pollRevision(), limits);
 		// Un reintento idéntico no toca Mongo ni consume una versión del agregado.
-		return before.equals(event.getSchedule()) ? event : events.save(event);
+		return before.equals(event.getSchedule()) ? event : events.updateExisting(event);
 	}
 }

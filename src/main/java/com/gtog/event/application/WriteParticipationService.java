@@ -67,7 +67,7 @@ class WriteParticipationService implements WriteParticipationUseCase {
 	}
 
 	private void fenceEvent(Event event) {
-		if (!events.fenceGuestResponse(event)) { throw new EventConcurrentModificationException(); }
+		if (!events.fenceDependentWrite(event)) { throw new EventConcurrentModificationException(); }
 	}
 
 	private Committed persist(Command command) {

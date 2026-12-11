@@ -49,7 +49,7 @@ class GuestBatchControllerIntegrationTest {
 	@BeforeEach void setUp() throws Exception {
 		mongo.remove(new Query(), EventDocument.class); mongo.remove(new Query(), UserDocument.class);
 		mongo.insert(com.gtog.UserTestFixtures.verified("host-1", "Host", "batch-host@example.com", passwords.encode("password12"), "UTC"));
-		events.save(event("batch-event", EventStatus.DRAFT, null));
+		events.insert(event("batch-event", EventStatus.DRAFT, null));
 		csrf = cookie(send("GET", "/actuator/health", "", Map.of()), "XSRF-TOKEN");
 		var login = send("POST", "/api/auth/login", "{\"email\":\"batch-host@example.com\",\"password\":\"password12\"}", anonymous());
 		assertThat(login.statusCode()).isEqualTo(200);

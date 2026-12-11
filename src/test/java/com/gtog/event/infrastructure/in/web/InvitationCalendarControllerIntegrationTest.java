@@ -68,7 +68,7 @@ class InvitationCalendarControllerIntegrationTest {
 
 	@Test
 	void publiclyDownloadsThePhysicalEventWithoutSessionCsrfOrPrivateGuestFields(CapturedOutput output) throws Exception {
-		var event = events.save(responseEvent(EventStatus.PUBLISHED, true, null));
+		var event = events.insert(responseEvent(EventStatus.PUBLISHED, true, null));
 		String body = download();
 		assertThat(body).contains("SUMMARY:Public event\r\n", "DESCRIPTION:Public description\r\n",
 				"LOCATION:Sala\\, Direccion\r\n", "DTSTART;TZID=Europe/Madrid:20270101T180000\r\n",
@@ -82,7 +82,7 @@ class InvitationCalendarControllerIntegrationTest {
 
 	@Test
 	void unknownAndDraftHaveTheSame404AsThePublicPageEvenWhenRequestingCalendar(CapturedOutput output) throws Exception {
-		events.save(responseEvent(EventStatus.DRAFT, true, null));
+		events.insert(responseEvent(EventStatus.DRAFT, true, null));
 		String draft = error(404);
 		String known = token;
 		token = "unknown-calendar-secret";
@@ -95,7 +95,7 @@ class InvitationCalendarControllerIntegrationTest {
 
 	@Test
 	void cancelledIs409WithProblemDetailConstantInstanceAndExactNoStore(CapturedOutput output) throws Exception {
-		events.save(responseEvent(EventStatus.CANCELLED, true, null, LinkVisibility.ALWAYS));
+		events.insert(responseEvent(EventStatus.CANCELLED, true, null, LinkVisibility.ALWAYS));
 		String body = error(409);
 		assertThat(body).contains("Calendar is not available for a cancelled event").doesNotContain(token, URL, PASSWORD);
 		assertThat(output.getAll()).doesNotContain(token);
@@ -103,7 +103,7 @@ class InvitationCalendarControllerIntegrationTest {
 
 	@Test
 	void finishedStillDownloadsWithoutAnOnlineMeetingLink() throws Exception {
-		events.save(responseEvent(EventStatus.FINISHED, true, null, LinkVisibility.ALWAYS));
+		events.insert(responseEvent(EventStatus.FINISHED, true, null, LinkVisibility.ALWAYS));
 		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", token, java.util.List.of("yes-id"), NOW, NOW));
 		assertThat(download()).contains("UID:event-id@gtog").doesNotContain(URL, PASSWORD, ROOM, INSTRUCTIONS);
 	}
@@ -111,7 +111,7 @@ class InvitationCalendarControllerIntegrationTest {
 	@ParameterizedTest
 	@ValueSource(strings = {"yes-id", "no-id"})
 	void confirmationVisibilityMatchesTheJsonAndRequiresAnAttendanceOption(String option) throws Exception {
-		events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
+		events.insert(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
 		answer(option);
 		assertVisibility(option.equals("yes-id"));
 	}
@@ -119,21 +119,21 @@ class InvitationCalendarControllerIntegrationTest {
 	@ParameterizedTest
 	@ValueSource(ints = {-1, 0, 1})
 	void hoursBeforeMatchesTheJsonBeforeAtAndAfterTheThreshold(int offset) throws Exception {
-		events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.HOURS_BEFORE));
+		events.insert(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.HOURS_BEFORE));
 		fixed(NOW.plusSeconds(offset));
 		assertVisibility(offset >= 0);
 	}
 
 	@Test
 	void alwaysShowsTheUrlEvenWithoutAResponseLongBeforeTheEvent() throws Exception {
-		events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ALWAYS));
+		events.insert(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ALWAYS));
 		fixed(NOW.minusSeconds(86400));
 		assertVisibility(true);
 	}
 
 	@Test
 	void changingAttendanceShowsAndHidesTheUrlWithoutExposingTheResponseContactOrComment(CapturedOutput output) throws Exception {
-		events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
+		events.insert(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
 		assertVisibility(false);
 		answer("yes-id");
 		assertVisibility(true);
@@ -144,7 +144,7 @@ class InvitationCalendarControllerIntegrationTest {
 
 	@Test
 	void anAbsentResponseOptionDoesNotConfirmOrBreakTheCalendar() throws Exception {
-		events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
+		events.insert(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
 		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", token, java.util.List.of("removed-option"), NOW, NOW));
 		assertVisibility(false);
 	}
@@ -152,7 +152,7 @@ class InvitationCalendarControllerIntegrationTest {
 	@Test
 	void downloadingDoesNotRecordAnOpeningOrIncrementTheEventsVersion() throws Exception {
 		var first = guest(101, InvitationStatus.NOT_SENT, null);
-		events.save(event(EventStatus.PUBLISHED, LinkVisibility.ALWAYS, first));
+		events.insert(event(EventStatus.PUBLISHED, LinkVisibility.ALWAYS, first));
 		download();
 		var stored = events.findById("event-id").orElseThrow();
 		assertThat(stored.getGuest(first.getId()).getInvitationStatus()).isEqualTo(InvitationStatus.NOT_SENT);

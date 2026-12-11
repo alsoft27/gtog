@@ -83,6 +83,6 @@ class DownloadInvitationCalendarServiceTest {
 		assertThat(data.getValue().eventId()).isEqualTo("event-id");
 		assertThat(data.getValue().generatedAt()).isEqualTo(NOW);
 		assertThat(data.getValue().onlineUrl()).isEqualTo(URL);
-		verify(events, never()).save(any());
+		verify(events, never()).updateExisting(any());
 	}
 }

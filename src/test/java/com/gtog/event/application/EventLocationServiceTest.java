@@ -37,7 +37,7 @@ class EventLocationServiceTest {
 	void replacesTheVenueOfAnExistingInPersonEventAndSavesIt() {
 		Event event = anInPersonEvent("event-1");
 		when(eventRepositoryPort.findById("event-1")).thenReturn(Optional.of(event));
-		when(eventRepositoryPort.save(any())).thenReturn(event);
+		when(eventRepositoryPort.updateExisting(any())).thenReturn(event);
 		Venue newVenue = new Venue("Otra sala", "Otra direccion", 0.0, 0.0, "other-place-id", null);
 
 		EventLocationService service = new EventLocationService(eventRepositoryPort);
@@ -45,7 +45,7 @@ class EventLocationServiceTest {
 
 		assertThat(result).isSameAs(event);
 		assertThat(event.getVenue()).isEqualTo(newVenue);
-		verify(eventRepositoryPort).save(event);
+		verify(eventRepositoryPort).updateExisting(event);
 	}
 
 	@Test
@@ -63,7 +63,7 @@ class EventLocationServiceTest {
 	void replacesTheOnlineAccessOfAnExistingOnlineEventAndSavesIt() {
 		Event event = anOnlineEvent("event-2");
 		when(eventRepositoryPort.findById("event-2")).thenReturn(Optional.of(event));
-		when(eventRepositoryPort.save(any())).thenReturn(event);
+		when(eventRepositoryPort.updateExisting(any())).thenReturn(event);
 		OnlineAccess newOnlineAccess = new OnlineAccess("Teams", "https://teams.microsoft.com/x", null, null, null,
 				LinkVisibility.ALWAYS, null);
 
@@ -72,7 +72,7 @@ class EventLocationServiceTest {
 
 		assertThat(result).isSameAs(event);
 		assertThat(event.getOnlineAccess()).isEqualTo(newOnlineAccess);
-		verify(eventRepositoryPort).save(event);
+		verify(eventRepositoryPort).updateExisting(event);
 	}
 
 	@Test

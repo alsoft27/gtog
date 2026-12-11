@@ -64,7 +64,7 @@ class EmailSendReservationIntegrationTest {
 	@BeforeEach void setUp() {
 		mongo.remove(new Query(), EventDocument.class); mongo.remove(new Query(), GuestResponseDocument.class); mongo.remove(new Query(), UserDocument.class);
 		mongo.save(com.gtog.UserTestFixtures.verified("host-1", "Host", "host@example.com", "unused", "Europe/Madrid"));
-		event = events.save(com.gtog.event.GuestTestFixtures.event("event-id", EventStatus.PUBLISHED, null, guest(101)));
+		event = events.insert(com.gtog.event.GuestTestFixtures.event("event-id", EventStatus.PUBLISHED, null, guest(101)));
 	}
 	private Guest currentGuest() { return events.findById(event.getId()).orElseThrow().getGuests().getFirst(); }
 	private GuestEmailReservationResult reserve(Instant now) {
@@ -95,7 +95,7 @@ class EmailSendReservationIntegrationTest {
 		assertThat(events.findById(event.getId()).orElseThrow().getVersion()).isEqualTo(event.getVersion() + 1);
 	}
 	@Test void concurrentBatchesForOneHostWithQuotaOneAuthorizeExactlyOneSimulatedSend() throws Exception {
-		Event other = events.save(com.gtog.event.GuestTestFixtures.event("event-2", EventStatus.PUBLISHED, null, guest(102)));
+		Event other = events.insert(com.gtog.event.GuestTestFixtures.event("event-2", EventStatus.PUBLISHED, null, guest(102)));
 		var sends = new AtomicInteger(); var coordinator = coordinator(1);
 		var result = parallel(index -> {
 			Event candidate = index == 0 ? event : other;
@@ -233,7 +233,7 @@ class EmailSendReservationIntegrationTest {
 		var user = mongo.findById("host-1", UserDocument.class);
 		var roundTrip = userMapper.toDocument(userMapper.toDomain(user));
 		assertThat(roundTrip.getEmailSendsInWindow()).isEqualTo(1); assertThat(roundTrip.getWindowStartedAt()).isEqualTo(NOW);
-		assertThat(events.save(events.findById(event.getId()).orElseThrow()).getGuests().getFirst().getEmailSendCount()).isEqualTo(1);
+		assertThat(events.updateExisting(events.findById(event.getId()).orElseThrow()).getGuests().getFirst().getEmailSendCount()).isEqualTo(1);
 	}
 	@Test void anOldCompensationCannotReleaseANewReservationAfterEmailChangesBack() {
 		var old = reserve(NOW).reservation();

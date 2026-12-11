@@ -607,6 +607,23 @@ de nuevo. Si SMTP falla, se conserva la marca y no se programa otro intento. El 
 uso consulta el correo verificado del anfitrión por un puerto y usa el transporte SMTP
 existente. Ver [plan de iteración](plan-iteracion-1.md#aviso-al-anfitrión--paso-8).
 
+## Eliminación definitiva del evento (8.4.7)
+
+`DELETE /api/events/{id}` requiere sesión de anfitrión y CSRF. Los identificadores son cadenas opacas.
+El filtro de borrado por id y propietario admite los cuatro estados y no carga ni rehidrata el documento.
+En `EventConsistencyPort.write` se borra primero `events` y luego todas las filas de `responses`
+y `event_comments` con ese `eventId`. El `204` requiere commit confirmado. Un fallo de limpieza revierte
+toda la operación. El mismo `404` identifica evento ajeno, inexistente o ya borrado.
+
+Las escrituras que crean respuestas y publicaciones coordinan su transacción sobre el documento de evento.
+Si una confirma primero, la eliminación recoge sus filas. Si el borrado gana, la otra operación vuelve
+a comprobar el acceso y no puede crear dependencias. El alta pública ya escribe el invitado en el documento
+dentro de su transacción. Las modificaciones de un evento existente no hacen upsert. Se conserva `@Version`.
+Para un documento legado sin versión se usa un reemplazo condicional sin upsert, con versión inicial.
+
+Al desaparecer el documento dejan de resolverse sus enlaces y el evento sale de los listados. Los calendarios
+ya descargados y los mensajes ya distribuidos quedan fuera del control del backend.
+
 ## Consulta de participaciones vinculadas
 
 El listado de Participo usa el índice multiclave no único `event_participant_user` sobre `guests.userId`.

@@ -101,7 +101,7 @@ class GuestControllerIntegrationTest {
 		host.setEmailVerified(true);
 			users.save(host);
 		}
-		events.save(event("event-1", EventStatus.DRAFT, null));
+		events.insert(event("event-1", EventStatus.DRAFT, null));
 	}
 
 	@Test
@@ -140,7 +140,7 @@ class GuestControllerIntegrationTest {
 		Event seeded = events.findById("event-1").orElseThrow();
 		seeded.addGuest(original);
 		seeded.addGuest(guest(2));
-		events.save(seeded);
+		events.updateExisting(seeded);
 		Long version = events.findById("event-1").orElseThrow().getVersion();
 		mockMvc.perform(put(BASE + "/guest-1").with(csrf()).contentType(MediaType.APPLICATION_JSON)
 				.content(contact("Ana Maria", null, "+34 612 345 678")))
@@ -260,7 +260,7 @@ class GuestControllerIntegrationTest {
 
 	@Test
 	void uniqueIndexRejectsTheSameTokenAcrossEventsWithoutLeakingItInTheError() {
-		events.save(event("event-2", EventStatus.DRAFT, null));
+		events.insert(event("event-2", EventStatus.DRAFT, null));
 		Guest first = guest(1);
 		guests.addGuest("event-1", "host-1", 0L, first);
 		Guest collision = Guest.create("Other", "other@example.com", null, first.getToken(), phone -> phone);
@@ -299,7 +299,7 @@ class GuestControllerIntegrationTest {
 		Event seeded = events.findById("event-1").orElseThrow();
 		seeded.addGuest(first);
 		seeded.addGuest(second);
-		Event stored = events.save(seeded);
+		Event stored = events.updateExisting(seeded);
 		var principal = new com.gtog.user.infrastructure.out.security.AuthenticatedUser(
 				"host-1", "Host", "host@example.com", PASSWORD_HASH, "Europe/Madrid", true);
 		CyclicBarrier barrier = new CyclicBarrier(2);
@@ -335,7 +335,7 @@ class GuestControllerIntegrationTest {
 	void staleFullEventSavesCannotEraseAnAtomicGuestWrite() {
 		Event stale = events.findById("event-1").orElseThrow();
 		guests.addGuest("event-1", "host-1", stale.getVersion(), guest(1));
-		assertThatThrownBy(() -> events.save(stale)).isInstanceOf(OptimisticLockingFailureException.class);
+		assertThatThrownBy(() -> events.updateExisting(stale)).isInstanceOf(OptimisticLockingFailureException.class);
 		assertThat(events.findById("event-1").orElseThrow().getGuests()).hasSize(1);
 	}
 

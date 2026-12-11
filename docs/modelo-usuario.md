@@ -44,6 +44,10 @@ El listado obtiene el nombre del anfitrión por `hostId` mediante el puerto de n
 proyecta solo identificador y nombre de `users`; un perfil ausente se representa con un nombre nulo.
 
 
+El borrado definitivo de un evento no modifica cuentas, credenciales, tokens de autenticación ni
+cuotas globales ya consumidas. Desaparece solo el vínculo embebido en ese evento. Un correo de
+verificación de cuenta ya encolado puede llegar de forma independiente.
+
 ## API HTTP
 
 Todas las escrituras de cuenta requieren cookie `XSRF-TOKEN` y cabecera `X-XSRF-TOKEN`.

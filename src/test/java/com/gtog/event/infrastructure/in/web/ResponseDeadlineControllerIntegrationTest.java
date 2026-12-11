@@ -101,7 +101,7 @@ class ResponseDeadlineControllerIntegrationTest {
 
 	@Test
 	void draftAcceptsANewDeadlineAndNullRemovesIt() throws Exception {
-		events.save(event(EventStatus.DRAFT, null));
+		events.insert(event(EventStatus.DRAFT, null));
 		mockMvc.perform(put(PATH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(DEADLINE)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.responseDeadline").value("2027-01-01T17:30:00"));
 		mockMvc.perform(put(PATH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(null)))
@@ -113,7 +113,7 @@ class ResponseDeadlineControllerIntegrationTest {
 
 	@Test
 	void publishedAcceptsBeforeTheStartWithTheEventsTimeZone() throws Exception {
-		Event event = events.save(event(EventStatus.PUBLISHED, null));
+		Event event = events.insert(event(EventStatus.PUBLISHED, null));
 		fixedTime(event.startsAtInstant().minusSeconds(1));
 		mockMvc.perform(put(PATH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(DEADLINE)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.responseDeadline").value("2027-01-01T17:30:00"));
@@ -122,7 +122,7 @@ class ResponseDeadlineControllerIntegrationTest {
 	@ParameterizedTest
 	@ValueSource(ints = {0, 1})
 	void publishedRejectsAtTheExactStartAndAfterIt(int seconds) throws Exception {
-		Event event = events.save(event(EventStatus.PUBLISHED, null));
+		Event event = events.insert(event(EventStatus.PUBLISHED, null));
 		fixedTime(event.startsAtInstant().plusSeconds(seconds));
 		mockMvc.perform(put(PATH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(null)))
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.status").value(409));
@@ -132,14 +132,14 @@ class ResponseDeadlineControllerIntegrationTest {
 	@ParameterizedTest
 	@EnumSource(value = EventStatus.class, names = {"CANCELLED", "FINISHED"})
 	void closedStatesRejectChanges(EventStatus state) throws Exception {
-		events.save(event(state, null));
+		events.insert(event(state, null));
 		mockMvc.perform(put(PATH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(null)))
 				.andExpect(status().isConflict());
 	}
 
 	@Test
 	void aPastDeadlineIsAcceptedForAPublishedEventBeforeItsStart() throws Exception {
-		events.save(event(EventStatus.PUBLISHED, null));
+		events.insert(event(EventStatus.PUBLISHED, null));
 		LocalDateTime past = LocalDateTime.of(2026, 12, 31, 12, 0);
 		mockMvc.perform(put(PATH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(past)))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.responseDeadline").value("2026-12-31T12:00:00"));
@@ -147,7 +147,7 @@ class ResponseDeadlineControllerIntegrationTest {
 
 	@Test
 	void publishedAllowsRemovingTheDeadlineBeforeTheStart() throws Exception {
-		events.save(event(EventStatus.PUBLISHED, null));
+		events.insert(event(EventStatus.PUBLISHED, null));
 		mockMvc.perform(put(PATH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(null)))
 				.andExpect(status().isOk());
 		assertThat(events.findById("event-id").orElseThrow().getResponseDeadline()).isNull();
@@ -155,7 +155,7 @@ class ResponseDeadlineControllerIntegrationTest {
 
 	@Test
 	void deadlineAfterStartIs422InBothTheDedicatedEndpointAndDraftEdit() throws Exception {
-		events.save(event(EventStatus.DRAFT, null));
+		events.insert(event(EventStatus.DRAFT, null));
 		mockMvc.perform(put(PATH).with(csrf()).contentType(MediaType.APPLICATION_JSON)
 				.content(body(LocalDateTime.of(2027, 1, 1, 18, 0, 1))))
 				.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.status").value(422));
@@ -169,7 +169,7 @@ class ResponseDeadlineControllerIntegrationTest {
 	@Test
 	@WithUserDetails(value = "other@example.com", setupBefore = TestExecutionEvent.TEST_EXECUTION)
 	void anotherHostsEventReturns404() throws Exception {
-		events.save(event(EventStatus.PUBLISHED, null));
+		events.insert(event(EventStatus.PUBLISHED, null));
 		mockMvc.perform(put(PATH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(DEADLINE)))
 				.andExpect(status().isNotFound());
 	}
@@ -190,7 +190,7 @@ class ResponseDeadlineControllerIntegrationTest {
 	@Test
 	void concurrentGuestOpeningDoesNotBlockTheDeadlineChangeOrLoseEitherWrite() throws Exception {
 		Guest first = guest(101, InvitationStatus.NOT_SENT, null);
-		events.save(event(EventStatus.PUBLISHED, null, first));
+		events.insert(event(EventStatus.PUBLISHED, null, first));
 		CyclicBarrier barrier = new CyclicBarrier(2);
 		try (var executor = Executors.newFixedThreadPool(2)) {
 			var a = executor.submit(() -> { barrier.await(10, TimeUnit.SECONDS);
@@ -208,7 +208,7 @@ class ResponseDeadlineControllerIntegrationTest {
 
 	@Test
 	void staleHostCancellationReturns409AndCannotOverwriteTheUpdatedDeadline() throws Exception {
-		Event stale = events.save(event(EventStatus.PUBLISHED, null));
+		Event stale = events.insert(event(EventStatus.PUBLISHED, null));
 		mockMvc.perform(put(PATH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(DEADLINE)))
 				.andExpect(status().isOk());
 		doReturn(Optional.of(stale)).when(events).findById("event-id");
@@ -225,10 +225,10 @@ class ResponseDeadlineControllerIntegrationTest {
 
 	@Test
 	void aCancellationBetweenValidationAndWriteIsA409() throws Exception {
-		Event stale = events.save(event(EventStatus.PUBLISHED, null));
+		Event stale = events.insert(event(EventStatus.PUBLISHED, null));
 		Event cancelled = events.findById("event-id").orElseThrow();
 		cancelled.cancel("Cancelled", NOW);
-		events.save(cancelled);
+		events.updateExisting(cancelled);
 		doReturn(Optional.of(stale)).when(events).findById("event-id");
 		mockMvc.perform(put(PATH).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(DEADLINE)))
 				.andExpect(status().isConflict()).andExpect(jsonPath("$.status").value(409));
@@ -237,7 +237,7 @@ class ResponseDeadlineControllerIntegrationTest {
 
 	@Test
 	void partialWriteAlsoRequiresTheCorrectHost() {
-		events.save(event(EventStatus.PUBLISHED, null));
+		events.insert(event(EventStatus.PUBLISHED, null));
 		assertThat(deadlines.updateDeadline("event-id", "another-host", DEADLINE)).isEmpty();
 		assertThat(events.findById("event-id").orElseThrow().getVersion()).isZero();
 	}

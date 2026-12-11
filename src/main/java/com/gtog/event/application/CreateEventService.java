@@ -43,6 +43,6 @@ public class CreateEventService implements CreateEventUseCase {
 				.onlineAccess(command.onlineAccess())
 				.publicInvitationEnabled(Boolean.TRUE.equals(command.publicInvitationEnabled()))
 				.build();
-		return eventRepositoryPort.save(event);
+		return eventRepositoryPort.insert(event);
 	}
 }

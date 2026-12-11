@@ -77,7 +77,7 @@ class EventListingAttendanceIntegrationTest {
 		user.setTimeZone("Europe/Madrid");
 		user.setEmailVerified(true);
 		users.save(user);
-		event = events.save(event(EventStatus.PUBLISHED));
+		event = events.insert(event(EventStatus.PUBLISHED));
 	}
 
 	@Test
@@ -114,9 +114,9 @@ class EventListingAttendanceIntegrationTest {
 	void readsResponsesOnceForAllOfTheAuthenticatedHostsEvents() throws Exception {
 		seedResponse(event, 1, "yes-id");
 		seedResponse(event, 2, "no-id");
-		var second = events.save(com.gtog.event.GuestTestFixtures.event("second-event", EventStatus.DRAFT, null, guest(10), guest(11)));
+		var second = events.insert(com.gtog.event.GuestTestFixtures.event("second-event", EventStatus.DRAFT, null, guest(10), guest(11)));
 		seedResponse(second, 0, second.getResponseOptions().getFirst().id());
-		var foreign = events.save(com.gtog.event.GuestTestFixtures.event("foreign-event", EventStatus.PUBLISHED, null, guest(99)));
+		var foreign = events.insert(com.gtog.event.GuestTestFixtures.event("foreign-event", EventStatus.PUBLISHED, null, guest(99)));
 		mongo.updateFirst(Query.query(Criteria.where("_id").is(foreign.getId())), new Update().set("hostId", "host-2"), EventDocument.class);
 		seedResponse(foreign, 0, foreign.getResponseOptions().getFirst().id());
 
@@ -153,7 +153,7 @@ class EventListingAttendanceIntegrationTest {
 	@EnumSource(EventStatus.class)
 	void listingNeverChangesEventVersionGuestsOrResponseDocumentsInAnyState(EventStatus state) throws Exception {
 		mongo.remove(new Query(), EventDocument.class);
-		event = events.save(event(state));
+		event = events.insert(event(state));
 		seedResponse(event, 1, "yes-id");
 		var beforeEvent = mongo.getCollection("events").find().first();
 		var beforeResponse = mongo.getCollection("responses").find().first();

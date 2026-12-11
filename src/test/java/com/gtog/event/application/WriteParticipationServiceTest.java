@@ -51,7 +51,7 @@ class WriteParticipationServiceTest {
 		Event event = responseEvent(EventStatus.PUBLISHED, false, null);
 		var cmd = commandFor(event);
 		when(events.findByGuestToken(cmd.access().individualToken())).thenReturn(Optional.of(event));
-		when(events.fenceGuestResponse(event)).thenReturn(true);
+		when(events.fenceDependentWrite(event)).thenReturn(true);
 		when(responses.insert(any())).thenAnswer(invocation -> invocation.getArgument(0));
 		var view = service.write(cmd).invitation();
 		assertThat(view.myResponse().answeredAt()).isEqualTo(NOW);
@@ -59,7 +59,7 @@ class WriteParticipationServiceTest {
 		verify(responses).insert(any());
 		verify(responses, never()).find(any(), any());
 		verify(responses, never()).upsert(any());
-		verify(events, never()).save(any());
+		verify(events, never()).updateExisting(any());
 	}
 
 	@Test
@@ -67,7 +67,7 @@ class WriteParticipationServiceTest {
 		Event event = responseEvent(EventStatus.PUBLISHED, true, null);
 		var cmd = commandFor(event);
 		when(events.findByGuestToken(cmd.access().individualToken())).thenReturn(Optional.of(event));
-		when(events.fenceGuestResponse(event)).thenReturn(true);
+		when(events.fenceDependentWrite(event)).thenReturn(true);
 		when(responses.upsert(any())).thenAnswer(invocation -> invocation.getArgument(0));
 		var view = service.write(cmd).invitation();
 		assertThat(view.canChangeResponse()).isTrue();

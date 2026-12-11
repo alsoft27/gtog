@@ -32,6 +32,6 @@ public class ReplaceResponseOptionsService implements ReplaceResponseOptionsUseC
 		Set<String> answeredOptionIds = event.getStatus() == EventStatus.PUBLISHED
 				? responses.findAnsweredOptionIds(event.getId()) : Set.of();
 		event.replaceResponseOptions(command.responseOptions(), answeredOptionIds);
-		return eventRepositoryPort.save(event);
+		return eventRepositoryPort.updateExisting(event);
 	}
 }

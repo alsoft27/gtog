@@ -20,6 +20,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -51,6 +52,7 @@ import com.gtog.event.domain.port.in.ReplaceVenueCommand;
 import com.gtog.event.domain.port.in.ReplaceVenueUseCase;
 import com.gtog.event.domain.port.in.UpdateEventCommand;
 import com.gtog.event.domain.port.in.UpdateEventUseCase;
+import com.gtog.event.domain.port.in.DeleteEventUseCase;
 
 @RestController
 @RequestMapping("/api/events")
@@ -66,6 +68,7 @@ public class EventController {
 	private final PublishEventUseCase publishEventUseCase;
 	private final CancelEventUseCase cancelEventUseCase;
 	private final UpdateEventUseCase updateEventUseCase;
+	private final DeleteEventUseCase deleteEventUseCase;
 	private final ChangeResponseDeadlineUseCase changeResponseDeadlineUseCase;
 
 	public EventController(CreateEventUseCase createEventUseCase, GetEventByIdUseCase getEventByIdUseCase,
@@ -73,7 +76,7 @@ public class EventController {
 			ReplaceResponseOptionsUseCase replaceResponseOptionsUseCase, ReplaceVenueUseCase replaceVenueUseCase,
 			ReplaceOnlineAccessUseCase replaceOnlineAccessUseCase, PublishEventUseCase publishEventUseCase,
 			CancelEventUseCase cancelEventUseCase, UpdateEventUseCase updateEventUseCase,
-			ChangeResponseDeadlineUseCase changeResponseDeadlineUseCase) {
+			ChangeResponseDeadlineUseCase changeResponseDeadlineUseCase, DeleteEventUseCase deleteEventUseCase) {
 		this.createEventUseCase = createEventUseCase;
 		this.getEventByIdUseCase = getEventByIdUseCase;
 		this.listEventsByHostUseCase = listEventsByHostUseCase;
@@ -84,6 +87,22 @@ public class EventController {
 		this.cancelEventUseCase = cancelEventUseCase;
 		this.updateEventUseCase = updateEventUseCase;
 		this.changeResponseDeadlineUseCase = changeResponseDeadlineUseCase;
+		this.deleteEventUseCase = deleteEventUseCase;
+	}
+
+	@Operation(summary = "Elimina definitivamente un evento propio",
+			description = "Admite los cuatro estados. Requiere sesión y CSRF. Una segunda petición devuelve 404.")
+	@ApiResponses({
+			@ApiResponse(responseCode = "204", description = "Borrado confirmado", content = @Content),
+			@ApiResponse(responseCode = "401", description = "Sesión ausente o inválida"),
+			@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido"),
+			@ApiResponse(responseCode = "404", description = "Evento inexistente o ajeno"),
+			@ApiResponse(responseCode = "409", description = "Conflicto transitorio tras agotar los reintentos"),
+			@ApiResponse(responseCode = "500", description = "Error técnico saneado") })
+	@DeleteMapping("/{id}")
+	public ResponseEntity<Void> deleteEvent(@PathVariable String id, @AuthenticationPrincipal AuthenticatedUser principal) {
+		deleteEventUseCase.delete(principal.getUserId(), id);
+		return ResponseEntity.noContent().build();
 	}
 
 	@Operation(summary = "Crea un evento", description = "El anfitrion crea un evento nuevo. El evento se crea en "

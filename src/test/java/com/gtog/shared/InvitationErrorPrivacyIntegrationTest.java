@@ -54,7 +54,7 @@ class InvitationErrorPrivacyIntegrationTest {
 		mongo.remove(new Query(), EventDocument.class); mongo.remove(new Query(), GuestResponseDocument.class);
 		when(clock.instant()).thenReturn(NOW);
 		observer.instance.set(null);
-		events.save(event(EventStatus.PUBLISHED, null, guest(101, InvitationStatus.NOT_SENT, null)));
+		events.insert(event(EventStatus.PUBLISHED, null, guest(101, InvitationStatus.NOT_SENT, null)));
 	}
 	@org.junit.jupiter.api.AfterEach void closeClient() { client.close(); }
 

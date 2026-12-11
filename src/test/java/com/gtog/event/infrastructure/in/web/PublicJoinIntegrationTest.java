@@ -59,7 +59,7 @@ class PublicJoinIntegrationTest {
 	}
 	@AfterEach void close() { client.close(); }
 	private Event published() {
-		Event draft = events.save(Event.builder().hostId("host-1").title("Fiesta").description("Celebración")
+		Event draft = events.insert(Event.builder().hostId("host-1").title("Fiesta").description("Celebración")
 				.startsAt(LocalDateTime.of(2027, 1, 1, 18, 0)).endsAt(LocalDateTime.of(2027, 1, 1, 20, 0)).timeZone("UTC")
 				.modality(Modality.IN_PERSON).venue(new Venue("Sala", "Dirección", 0.0, 0.0, "place", null))
 				.publicInvitationEnabled(true).build());
@@ -98,7 +98,7 @@ class PublicJoinIntegrationTest {
 		assertThat(get().statusCode()).isEqualTo(200); noStore(get());
 	}
 	@Test void previewIsAReadWithoutIdentitiesOrRoomSecretsEvenWhenAlwaysVisible() throws Exception {
-		Event online = events.save(Event.builder().hostId("host-1").title("En línea").description("Sesión")
+		Event online = events.insert(Event.builder().hostId("host-1").title("En línea").description("Sesión")
 				.startsAt(LocalDateTime.of(2027, 1, 1, 18, 0)).endsAt(LocalDateTime.of(2027, 1, 1, 20, 0)).timeZone("UTC")
 				.modality(Modality.ONLINE).publicInvitationEnabled(true).onlineAccess(new OnlineAccess("Jitsi", "https://secret.example/room", "room-secret", "password-secret", "instructions-secret", LinkVisibility.ALWAYS, null)).build());
 		event = publisher.publish("host-1", online.getId()); Document before = bson();
@@ -183,7 +183,7 @@ class PublicJoinIntegrationTest {
 		String previous;
 		if (kind.equals("host")) {
 			Guest hostGuest = Guest.create("Host guest", "hostguest@example.com", null, token(60003), value -> value);
-			event.addGuest(hostGuest); events.save(event); previous = hostGuest.getToken();
+			event.addGuest(hostGuest); events.updateExisting(event); previous = hostGuest.getToken();
 		} else {
 			Event other = published();
 			previous = guestToken(send("POST", "/api/invitations/join/" + other.getPublicInvitation().token(), "{\"name\":\"Otra invitada\"}", Map.of("Content-Type", "application/json")));
@@ -197,7 +197,7 @@ class PublicJoinIntegrationTest {
 		assertThat(created.statusCode()).isEqualTo(201); assertThat(guestToken(created)).isNotEqualTo(previous);
 	}
 	@Test void aHostGuestCookieIsIgnored() throws Exception {
-		event.addGuest(Guest.create("Host guest", "hostguest@example.com", null, token(60001), value -> value)); events.save(event);
+		event.addGuest(Guest.create("Host guest", "hostguest@example.com", null, token(60001), value -> value)); events.updateExisting(event);
 		var response = send("POST", path(), "{\"name\":\"Nueva\"}", Map.of("Content-Type", "application/json", "Cookie", cookies.name(event.getPublicInvitation().token()) + "=" + token(60001)));
 		assertThat(response.statusCode()).isEqualTo(201); assertThat(guestToken(response)).isNotEqualTo(token(60001));
 	}

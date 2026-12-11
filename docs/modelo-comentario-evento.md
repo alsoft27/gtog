@@ -53,12 +53,16 @@ Las escrituras concurrentes se resuelven por los índices únicos. Un reintento 
 sigue reservada. Un borrado usa una condición sobre evento, identificador y, para invitados, autor.
 En el mismo update retira texto, nombre y fecha. Permanecen el identificador, el evento, el tipo e ID
 internos del autor, la clave, el intervalo y el indicador de visibilidad. No hay TTL en esta versión.
-Un eventual borrado del evento deberá purgar sus publicaciones por `eventId`.
+El borrado del evento purga sus publicaciones por `eventId` en la misma transacción.
 
-No hay transacción multidocumento. Una publicación o eliminación que ya superó la última comprobación
-de estado e identidad puede completarse si el evento se cancela o el token se revoca en paralelo.
-Las peticiones que comprueban el estado cancelado o la revocación después del cambio se rechazan.
-La propiedad sobre el comentario y su pertenencia al evento siguen comprobándose en el propio borrado.
+La publicación usa `EventConsistencyPort.write`, revalida el acceso en cada intento y coordina la
+escritura con el documento de evento antes de comprobar idempotencia, frecuencia e insertar.
+En invitados vinculados, el bloqueo por cuenta se toma antes de iniciar la transacción. Un conflicto de
+índice aborta el intento y el adaptador no consulta después del fallo sobre esa sesión.
+
+La eliminación de un comentario sigue siendo una actualización sin upsert. Si el evento se borra en paralelo,
+el cambio se aplica antes de la limpieza o ya no encuentra el documento. Borrar un evento limpia todas las
+filas de `event_comments`, incluidas las invisibles que conservan las reservas de idempotencia y frecuencia.
 El límite por participante no sustituye al límite general pendiente por IP de las rutas públicas.
 
 ## Contrato HTTP

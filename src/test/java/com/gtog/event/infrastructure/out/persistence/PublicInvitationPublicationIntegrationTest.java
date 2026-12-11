@@ -46,7 +46,7 @@ class PublicInvitationPublicationIntegrationTest {
 	}
 	@BeforeEach void setUp() { mongo.remove(new Query(), EventDocument.class); when(clock.instant()).thenReturn(NOW); }
 	private Event draft(boolean enabled) {
-		return events.save(Event.builder().hostId("host-1").title("Evento").startsAt(LocalDateTime.of(2027, 1, 1, 18, 0))
+		return events.insert(Event.builder().hostId("host-1").title("Evento").startsAt(LocalDateTime.of(2027, 1, 1, 18, 0))
 				.endsAt(LocalDateTime.of(2027, 1, 1, 20, 0)).timeZone("Europe/Madrid").modality(Modality.IN_PERSON)
 				.venue(new Venue("Sala", "Dirección", 0.0, 0.0, "place", null)).publicInvitationEnabled(enabled).build());
 	}
@@ -65,7 +65,7 @@ class PublicInvitationPublicationIntegrationTest {
 		Document after = bson(event.getId()); assertThat(after.getString("status")).isEqualTo("PUBLISHED");
 		assertThat(after.get("publicInvitation", Document.class)).containsEntry("enabled", true).containsEntry("token", token(5000));
 		assertThat(current(event.getId()).getVersion()).isEqualTo(event.getVersion() + 1);
-		verify(eventWrites, times(1)).save(argThat(value -> value.getStatus() == EventStatus.PUBLISHED && token(5000).equals(value.getPublicInvitation().token())));
+		verify(eventWrites, times(1)).updateExisting(argThat(value -> value.getStatus() == EventStatus.PUBLISHED && token(5000).equals(value.getPublicInvitation().token())));
 		verify(links, never()).change(any(), any());
 	}
 	@Test void publicationWithoutIntentionDoesNotGenerateOrPersistAToken() {
@@ -100,7 +100,7 @@ class PublicInvitationPublicationIntegrationTest {
 	}
 	@Test void cancellationKeepsTheLinkResolvableButClosesJoiningAndSwitching() {
 		Event event = draft(true); Event published = publisher.publish("host-1", event.getId()); String token = published.getPublicInvitation().token();
-		published.cancel("Cancelado", NOW); events.save(published);
+		published.cancel("Cancelado", NOW); events.updateExisting(published);
 		Event cancelled = links.findByToken(token).orElseThrow(); assertThat(cancelled.getPublicInvitation().token()).isEqualTo(token);
 		assertThat(cancelled.canJoinPublicInvitation(NOW, new PublicJoinLimits(25, 500))).isFalse();
 		var error = catchThrowableOfType(() -> intentions.join(new JoinPublicInvitationCommand(token, null, "Ana", null, null)), PublicJoinConflictException.class);

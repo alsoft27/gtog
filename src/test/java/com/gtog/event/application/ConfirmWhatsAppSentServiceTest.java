@@ -22,7 +22,7 @@ class ConfirmWhatsAppSentServiceTest {
 		when(events.findById("event-id")).thenReturn(Optional.of(event(EventStatus.PUBLISHED, null, guest(101, InvitationStatus.NOT_SENT, null))));
 		when(confirmations.confirm("event-id", "host-1", "guest-101", NOW)).thenReturn(true);
 		assertThat(service.confirm(command)).containsExactly(new WhatsAppConfirmationResult("guest-101", WhatsAppConfirmationStatus.MARKED));
-		verify(confirmations).confirm("event-id", "host-1", "guest-101", NOW); verify(events, never()).save(any());
+		verify(confirmations).confirm("event-id", "host-1", "guest-101", NOW); verify(events, never()).updateExisting(any());
 	}
 	@Test void missingSelectionIsRejectedBeforeAnyWrite() {
 		when(events.findById("event-id")).thenReturn(Optional.of(event(EventStatus.PUBLISHED, null, guest(101, InvitationStatus.NOT_SENT, null))));

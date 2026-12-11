@@ -36,10 +36,10 @@ public class UpdateEventService implements UpdateEventUseCase {
 			throw new EventNotFoundException(command.eventId());
 		}
 		boolean rescheduled = event.edit(command.edit(), command.deadlineProvided(), clock.instant());
-		if (!rescheduled) { return eventRepositoryPort.save(event); }
+		if (!rescheduled) { return eventRepositoryPort.updateExisting(event); }
 		return consistency.write(() -> {
 			// Guardar primero toma el mismo bloqueo que adquiere el registro de una respuesta.
-			Event saved = eventRepositoryPort.save(event);
+			Event saved = eventRepositoryPort.updateExisting(event);
 			long affected = responses.countFixedDateResponses(event.getId());
 			if (affected > 0) {
 				if (!command.confirmResponseReset()) { throw new ResponseResetConfirmationRequiredException(affected); }

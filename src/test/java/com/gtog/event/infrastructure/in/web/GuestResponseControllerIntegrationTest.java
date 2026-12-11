@@ -125,7 +125,7 @@ class GuestResponseControllerIntegrationTest {
 
 	@Test
 	void writesAndReplacesTheEntireSelectionAndSharesConfirmationWithTheCalendar() throws Exception {
-		events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
+		events.insert(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
 		var first = respondWithBody("""
 				{"responseOptionIds":["no-id","yes-id"],"email":"private@example.com"}
 				""");
@@ -261,7 +261,7 @@ class GuestResponseControllerIntegrationTest {
 
 	@Test
 	void getShowsConfirmationAccessAfterAnAttendanceResponse() throws Exception {
-		events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
+		events.insert(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
 		var result = respond("yes-id", null, null);
 		assertThat(result.getResponse().getStatus()).isEqualTo(200);
 		assertThat(result.getResponse().getContentAsString()).contains(URL, PASSWORD, ROOM, INSTRUCTIONS);
@@ -270,7 +270,7 @@ class GuestResponseControllerIntegrationTest {
 
 	@Test
 	void getHidesConfirmationAccessAfterANonAttendanceResponse() throws Exception {
-		events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
+		events.insert(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
 		var result = respond("no-id", null, null);
 		assertThat(result.getResponse().getStatus()).isEqualTo(200);
 		assertThat(result.getResponse().getContentAsString()).doesNotContain(URL, PASSWORD, ROOM, INSTRUCTIONS);
@@ -279,7 +279,7 @@ class GuestResponseControllerIntegrationTest {
 
 	@Test
 	void changingAttendanceShowsAndHidesConfirmationAccessOnTheNextGet() throws Exception {
-		events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
+		events.insert(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
 		assertThat(respond("no-id", null, null).getResponse().getStatus()).isEqualTo(200);
 		assertConfirmationAccess(false);
 		assertThat(respond("yes-id", null, null).getResponse().getStatus()).isEqualTo(200);
@@ -291,7 +291,7 @@ class GuestResponseControllerIntegrationTest {
 
 	@Test
 	void getTreatsAResponseToAnAbsentOptionAsUnconfirmedWithoutFailing() throws Exception {
-		events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
+		events.insert(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
 		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", token, List.of("removed-option"), NOW, NOW));
 		assertConfirmationAccess(false);
 		mvc.perform(get(invitationPath())).andExpect(status().isOk())
@@ -304,7 +304,7 @@ class GuestResponseControllerIntegrationTest {
 
 	@Test
 	void anotherGuestsConfirmationDoesNotExposeTheMeetingOrTheirResponse() throws Exception {
-		Event event = events.save(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
+		Event event = events.insert(responseEvent(EventStatus.PUBLISHED, true, null, LinkVisibility.ON_CONFIRMATION));
 		var other = event.getGuests().get(1);
 		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", other.getToken(), List.of("yes-id"), NOW, NOW));
 		String body = mvc.perform(get(invitationPath())).andExpect(status().isOk())
@@ -318,7 +318,7 @@ class GuestResponseControllerIntegrationTest {
 	@ParameterizedTest
 	@EnumSource(value = EventStatus.class, names = {"CANCELLED", "FINISHED"})
 	void getHidesConfirmationAccessInClosedStatesEvenForAnAttendanceResponse(EventStatus state) throws Exception {
-		events.save(responseEvent(state, true, null, LinkVisibility.ON_CONFIRMATION));
+		events.insert(responseEvent(state, true, null, LinkVisibility.ON_CONFIRMATION));
 		responses.insert(new com.gtog.event.domain.model.GuestResponse("event-id", token, List.of("yes-id"), NOW, NOW));
 		assertConfirmationAccess(false);
 	}
@@ -456,7 +456,7 @@ class GuestResponseControllerIntegrationTest {
 		anotherEvent.replaceResponseOptions(List.of(
 				new com.gtog.event.domain.model.ResponseOptionEdit(null, "Asisto", true),
 				new com.gtog.event.domain.model.ResponseOptionEdit(null, "No asisto", false)), java.util.Set.of());
-		events.save(anotherEvent);
+		events.insert(anotherEvent);
 		assertProblem(respondWithBody(new Document("responseOptionIds",
 				List.of("yes-id", anotherEvent.getResponseOptions().getFirst().id())).toJson()), 422);
 	}
@@ -526,7 +526,7 @@ class GuestResponseControllerIntegrationTest {
 	}
 
 	private Event seed(EventStatus state, boolean changes, LocalDateTime deadline) {
-		return events.save(responseEvent(state, changes, deadline));
+		return events.insert(responseEvent(state, changes, deadline));
 	}
 	private void fixed(Instant now) { when(clock.instant()).thenReturn(Clock.fixed(now, ZoneOffset.UTC).instant()); }
 	private String invitationPath() { return "/api/invitations/" + token; }

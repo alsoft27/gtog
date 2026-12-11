@@ -61,7 +61,7 @@ class GuestAccountLinkIntegrationTest {
 		mongo.remove(new Query(), UserDocument.class);
 		first = guest(1);
 		second = guest(2);
-		events.save(event(EVENT, EventStatus.PUBLISHED, null, first, second));
+		events.insert(event(EVENT, EventStatus.PUBLISHED, null, first, second));
 	}
 
 	@Test
@@ -82,12 +82,12 @@ class GuestAccountLinkIntegrationTest {
 	void staleSaveCannotEraseTheLinkAndFreshWritesPreserveIt() {
 		Event stale = current();
 		assertThat(guests.bindGuestAccount(EVENT, first.getToken(), LINK)).isTrue();
-		assertThatThrownBy(() -> events.save(stale)).isInstanceOf(OptimisticLockingFailureException.class);
+		assertThatThrownBy(() -> events.updateExisting(stale)).isInstanceOf(OptimisticLockingFailureException.class);
 
 		Event fresh = current();
 		var contact = fresh.getGuest(first.getId()).editContact("New contact", "new-contact@example.com", null, phone -> phone);
 		guests.updateGuest(EVENT, fresh.getHostId(), fresh.getVersion(), contact);
-		Event saved = events.save(current());
+		Event saved = events.updateExisting(current());
 		assertThat(saved.getVersion()).isEqualTo(stale.getVersion() + 3);
 		assertThat(saved.getGuest(first.getId()).getAccountLink()).isEqualTo(LINK);
 		assertThat(saved.getGuest(first.getId()).getEmail()).isEqualTo("new-contact@example.com");
@@ -124,7 +124,7 @@ class GuestAccountLinkIntegrationTest {
 		long version = current().getVersion();
 		assertThat(guests.bindGuestAccount(EVENT, null, LINK)).isFalse();
 		assertThat(guests.bindGuestAccount(EVENT, token(99), LINK)).isFalse();
-		Event other = events.save(event("other", EventStatus.DRAFT, null, guest(3)));
+		Event other = events.insert(event("other", EventStatus.DRAFT, null, guest(3)));
 		assertThat(guests.bindGuestAccount(EVENT, other.getGuests().getFirst().getToken(), LINK)).isFalse();
 		assertThat(guests.bindGuestAccount(other.getId(), other.getGuests().getFirst().getToken(), LINK)).isFalse();
 		assertThat(current().getVersion()).isEqualTo(version);

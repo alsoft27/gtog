@@ -34,7 +34,7 @@ class AddGuestsServiceTest {
 		when(events.findById("event")).thenReturn(Optional.of(event("event", EventStatus.DRAFT, 0L)));
 		when(tokens.generate()).thenReturn(token(1), token(2));
 		var result = service.add("host-1", "event", List.of(new GuestInput("A", "a@example.com", null), new GuestInput("B", "b@example.com", null)));
-		verify(guests).addGuests("event", "host-1", result); verify(events, never()).save(any());
+		verify(guests).addGuests("event", "host-1", result); verify(events, never()).updateExisting(any());
 		assertThat(result).extracting(Guest::getName).containsExactly("A", "B");
 	}
 }

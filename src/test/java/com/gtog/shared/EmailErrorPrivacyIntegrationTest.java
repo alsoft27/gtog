@@ -58,7 +58,7 @@ class EmailErrorPrivacyIntegrationTest {
 	void setUp() throws Exception {
 		mongo.remove(new Query(), EventDocument.class); mongo.remove(new Query(), UserDocument.class);
 		mongo.insert(com.gtog.UserTestFixtures.verified("host-1", "Host", HOST_EMAIL, passwords.encode("password12"), "UTC"));
-		events.save(event("private-event", EventStatus.DRAFT, null,
+		events.insert(event("private-event", EventStatus.DRAFT, null,
 				Guest.create("Guest", GUEST_EMAIL, "+34612345678", token(7), phone -> phone)));
 		String csrf = cookie(send("GET", "/actuator/health", "", Map.of()), "XSRF-TOKEN");
 		var headers = Map.of("Content-Type", "application/json", "Cookie", "XSRF-TOKEN=" + csrf, "X-XSRF-TOKEN", csrf);

@@ -14,7 +14,8 @@ public interface EventCommentRepositoryPort {
 
 	List<EventComment> findVisible(String eventId, Position before, int limit);
 	Optional<Stored> findRequest(String eventId, EventComment.Author author, UUID requestId);
-	boolean insert(EventComment comment, UUID requestId, long postingBucket);
+	void insert(EventComment comment, UUID requestId, long postingBucket);
 	boolean hasPostingBucket(String eventId, EventComment.Author author, long bucket);
 	boolean delete(String eventId, String commentId, EventComment.Author requester);
+	void deleteByEventId(String eventId);
 }

@@ -280,7 +280,7 @@ class ResponseOptionsAndCascadeIntegrationTest {
 
 	private void seed(EventStatus state) {
 		eventDocuments.deleteAll();
-		var event = events.save(responseEvent(state, true, null, LinkVisibility.ON_CONFIRMATION));
+		var event = events.insert(responseEvent(state, true, null, LinkVisibility.ON_CONFIRMATION));
 		token = event.getGuests().getFirst().getToken();
 		otherToken = event.getGuests().get(1).getToken();
 	}
