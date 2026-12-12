@@ -69,7 +69,7 @@ class EmailSendReservationIntegrationTest {
 	private Guest currentGuest() { return events.findById(event.getId()).orElseThrow().getGuests().getFirst(); }
 	private GuestEmailReservationResult reserve(Instant now) {
 		Guest guest = currentGuest();
-		return guests.reserve(event.getId(), "host-1", guest.getId(), guest.getEmail(), now, policy);
+		return guests.reserve(event.getId(), "host-1", guest.getId(), guest.getEmail(), now, policy, false);
 	}
 	private EmailSendReservationService coordinator(int hostLimit) {
 		return new EmailSendReservationService(guests, hosts, new EmailSendPolicy(3, Duration.ofHours(1), hostLimit, 20), Clock.fixed(NOW, ZoneOffset.UTC));
@@ -99,7 +99,7 @@ class EmailSendReservationIntegrationTest {
 		var sends = new AtomicInteger(); var coordinator = coordinator(1);
 		var result = parallel(index -> {
 			Event candidate = index == 0 ? event : other;
-			var reserved = coordinator.reserve(candidate, candidate.getGuests().getFirst(), false);
+			var reserved = coordinator.reserve(candidate, candidate.getGuests().getFirst(), false, false);
 			if (reserved.reservation() != null) { sends.incrementAndGet(); }
 			return reserved;
 		});
@@ -146,14 +146,14 @@ class EmailSendReservationIntegrationTest {
 	}
 	@Test void successfulCompensationRestoresBothReservations() {
 		guestHistory(2, NOW.minusSeconds(7200));
-		var result = coordinator(100).reserve(events.findById(event.getId()).orElseThrow(), currentGuest(), false);
+		var result = coordinator(100).reserve(events.findById(event.getId()).orElseThrow(), currentGuest(), false, false);
 		assertThat(coordinator(100).compensate(result.reservation())).isTrue();
 		assertThat(currentGuest().getEmailSendCount()).isEqualTo(2); assertThat(currentGuest().getLastEmailSentAt()).isEqualTo(NOW.minusSeconds(7200));
 		assertThat(hosts.read("host-1", NOW, 100)).isEqualTo(new HostSendQuota(100, 100, null));
 	}
 	@Test void anAlreadyAnsweredGuestConsumesNeitherReservation() {
 		var before = mongo.getCollection("events").find().first();
-		assertThat(coordinator(100).reserve(event, currentGuest(), true).reason()).isEqualTo(EmailSendSkipReason.ALREADY_ANSWERED);
+		assertThat(coordinator(100).reserve(event, currentGuest(), true, false).reason()).isEqualTo(EmailSendSkipReason.ALREADY_ANSWERED);
 		assertThat(mongo.getCollection("events").find().first()).isEqualTo(before);
 		assertThat(hosts.read("host-1", NOW, 100)).isEqualTo(new HostSendQuota(100, 100, null));
 	}
@@ -215,7 +215,7 @@ class EmailSendReservationIntegrationTest {
 	}
 	@Test void aFailedCompensationAtTheLimitKeepsTheGuestBlockedAndLogsTheDiagnostic(CapturedOutput output) {
 		guestHistory(2, NOW.minusSeconds(7200));
-		var result = coordinator(100).reserve(events.findById(event.getId()).orElseThrow(), currentGuest(), false);
+		var result = coordinator(100).reserve(events.findById(event.getId()).orElseThrow(), currentGuest(), false, false);
 		guestWrites.markGuestOpened(event.getId(), currentGuest().getToken(), NOW);
 		assertThat(coordinator(100).compensate(result.reservation())).isFalse();
 		assertThat(reserve(NOW.plusSeconds(3600)).reason()).isEqualTo(EmailSendSkipReason.LIMIT_REACHED);
@@ -279,7 +279,7 @@ class EmailSendReservationIntegrationTest {
 	@Test
 	@WithUserDetails(value = "host@example.com", setupBefore = TestExecutionEvent.TEST_EXECUTION)
 	void aCompensationMakesAnOlderEventSaveReturn409() throws Exception {
-		var reservation = coordinator(100).reserve(event, currentGuest(), false).reservation();
+		var reservation = coordinator(100).reserve(event, currentGuest(), false, false).reservation();
 		Event stale = events.findById(event.getId()).orElseThrow();
 		assertThat(coordinator(100).compensate(reservation)).isTrue();
 		assertThat(events.findById(event.getId()).orElseThrow().getVersion()).isEqualTo(stale.getVersion() + 1);

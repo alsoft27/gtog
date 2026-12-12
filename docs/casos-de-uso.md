@@ -118,7 +118,7 @@ Content-Type: application/json
 | 1 | `POST /api/events` | 201, `Location: /api/events/{id}`, evento en `DRAFT` |
 | 2 | Opcional, en `DRAFT`: `PUT /api/events/{id}`, `…/response-options`, `…/venue`, `…/online-access`, `…/response-deadline` | 200 con el evento actualizado |
 | 3 | Alta individual: `POST /api/events/{id}/guests` con `{name, email, phone}`; o una sola alta en lote: `POST /api/events/{id}/guests/batch` con `{guests:[{name,email,phone},…]}` | 201 con el invitado (individual) o la lista en el mismo orden (lote), reutilizando el mismo DTO e invitationPath. Location del invitado o de la colección, respectivamente |
-| 4 | `POST /api/events/{id}/publish` | 200, evento en `PUBLISHED`; genera el enlace público si se pidió |
+| 4 | `POST /api/events/{id}/publish` | 200, evento en `PUBLISHED`; genera el enlace público si se pidió y programa el correo de invitados elegibles |
 | 5 | Convocar: ver abajo | |
 
 **Cuerpo de la creación con fecha definida:** título, descripción, `startDate` y `timeZone`. `startTime`, `endDate` y `endTime` son opcionales; `modality` (`IN_PERSON` u
@@ -426,12 +426,19 @@ anterior, recibe 409 `STALE_SCHEDULE`. Tras ver el horario actualizado puede env
 - La reprogramación real de fecha fija borra todas las respuestas en la misma transacción. Si había
   respuestas, el anfitrión debe confirmar. Se incluyen las recibidas después de la advertencia.
   Los enlaces, invitados, opciones y registros de envío permanecen. La edición no envía avisos.
+- Publicar y añadir invitados a un evento publicado programan correo automático después de la escritura confirmada.
+  El `200` de publicación y el `201` de alta acreditan la operación, con independencia del resultado del correo.
+  Un lote rechazado no registra invitados ni programa envíos. En una serie de peticiones individuales,
+  solo las altas confirmadas pueden originarlos.
 - El correo se envía desde GTog, con límite por invitado (3 envíos, 1 hora entre envíos) y por anfitrión
-  (100 por ventana de 24 horas desde el primer envío), y lote máximo 20. El intervalo de 1 hora es
+  (100 por ventana de 24 horas desde el primer envío). El máximo de 20 pertenece al endpoint manual.
+  El trabajo automático comparte las cuotas y el corte por proveedor. El intervalo de 1 hora es
   inclusivo; cambiar realmente el correo reinicia la cuota del invitado. No hay reintentos automáticos.
 - Un fallo SMTP compensa las reservas. Tres fallos de proveedor consecutivos cortan el lote; el rechazo
   claro de un destinatario interrumpe esa racha. Si SMTP acepta pero falla registrar SENT, se conservan
-  reservas y se devuelve `SENT` con `recorded=false`: el panel puede conservar `NOT_SENT`.
+  reservas. El endpoint manual devuelve `SENT` con `recorded=false`; el panel puede conservar `NOT_SENT`.
+  El panel no permite distinguir un correo automático pendiente, omitido o fallido. El anfitrión
+  puede usar el envío manual respetando las cuotas y restricciones existentes.
 - WhatsApp no usa reservas ni cuota diaria de gtog, pero tiene máximo configurable de 100 invitados por
   petición (generar o confirmar). La URL completa tiene un tope conservador de 2000 caracteres;
   sobrepasarlo produce `SKIPPED` con `MESSAGE_TOO_LONG` para ese invitado.

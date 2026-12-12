@@ -3083,7 +3083,7 @@
           "Events"
         ],
         "summary": "Consulta el panel del anfitrion",
-        "description": "Solo el propietario, en cualquier estado. Contadores derivados de invitados vivos y filas en orden de alta. DATE_POLL desglosa disponibilidad por candidata de la ronda vigente. Conserva invitationPath como GET /guests; no expone el email de respuesta. No escribe ni cambia version. Solo el 200 fija Cache-Control: no-store exacto.",
+        "description": "Solo el propietario, en cualquier estado. Contadores derivados de invitados vivos y filas en orden de alta. DATE_POLL desglosa disponibilidad por candidata de la ronda vigente. Conserva invitationPath como GET /guests; no expone el email de respuesta. No escribe ni cambia version. Solo el 200 fija Cache-Control: no-store exacto. NOT_SENT significa que no consta un envío ni una apertura; no distingue entre un correo pendiente, omitido o fallido.",
         "operationId": "get_3",
         "parameters": [
           {
@@ -3287,7 +3287,7 @@
           "Guests"
         ],
         "summary": "Anade un invitado",
-        "description": "Permitido en DRAFT y PUBLISHED. Genera el token y devuelve invitationPath para copiar el enlace. Requiere CSRF.",
+        "description": "Permitido en DRAFT y PUBLISHED. Genera el token y devuelve invitationPath para copiar el enlace. Requiere CSRF. En PUBLISHED, tras confirmar el alta se programa el envío automático solo al nuevo invitado elegible con correo. El 201 confirma el alta aunque el correo no se envíe.",
         "operationId": "add",
         "parameters": [
           {
@@ -3477,7 +3477,7 @@
           "Guests"
         ],
         "summary": "Añade invitados en una sola operación",
-        "description": "Todo o nada, en DRAFT y PUBLISHED. JSON ilegible → 400 antes de comprobar propiedad. Con JSON válido: propiedad, estado, tamaño, validación completa y finalmente duplicados/capacidad. No exige correo verificado. No envía invitaciones.",
+        "description": "Todo o nada, en DRAFT y PUBLISHED. JSON ilegible → 400 antes de comprobar propiedad. Con JSON válido: propiedad, estado, tamaño, validación completa y finalmente duplicados/capacidad. No exige correo verificado. En PUBLISHED, tras confirmar el lote se programa el envío automático solo a los nuevos invitados elegibles con correo. El 201 confirma el lote aunque algún correo no se envíe.",
         "operationId": "add_1",
         "parameters": [
           {
@@ -4024,7 +4024,7 @@
           "Invitation sending"
         ],
         "summary": "Envía invitaciones por correo",
-        "description": "Síncrono, solo PUBLISHED, autenticado y con CSRF. Omitir guestIds selecciona todos. Resultado individual, sin reintentos; SENT significa aceptado por el proveedor, no entregado. Corte tras tres fallos consecutivos de proveedor o al agotar cuota diaria. Quien ya respondió no recibe correo.",
+        "description": "Síncrono, solo PUBLISHED, autenticado y con CSRF. Omitir guestIds selecciona todos. Resultado individual, sin reintentos; SENT significa aceptado por el proveedor, no entregado. Corte tras tres fallos consecutivos de proveedor o al agotar cuota diaria. Quien ya respondió no recibe correo. El envío y reenvío manual siguen disponibles y comparten reservas y cuotas con el envío automático.",
         "operationId": "send",
         "parameters": [
           {
@@ -5055,7 +5055,7 @@
           "Events"
         ],
         "summary": "Publica un evento",
-        "description": "Transicion DRAFT → PUBLISHED. Precondiciones: venue u onlineAccess segun modalidad, y al menos dos opciones de respuesta en FIXED_DATE. DATE_POLL publica las candidatas y su plazo, sin fecha definitiva.",
+        "description": "Transicion DRAFT → PUBLISHED. Precondiciones: venue u onlineAccess segun modalidad, y al menos dos opciones de respuesta en FIXED_DATE. DATE_POLL publica las candidatas y su plazo, sin fecha definitiva. Tras confirmar la escritura se programa el envío automático a los invitados elegibles con correo. El 200 confirma la publicación; el correo se procesa en segundo plano y puede no enviarse.",
         "operationId": "publishEvent",
         "parameters": [
           {

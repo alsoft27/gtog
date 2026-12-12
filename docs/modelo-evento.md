@@ -155,7 +155,11 @@ Una revisión negativa o una selección desconocida en Mongo es corrupción alma
   necesarias las opciones de asistencia; en `DATE_POLL` se publica la configuración validada de
   candidatas y plazo. No genera inicio, fin, instantes UTC definitivos ni opciones «Asisto/No asisto».
 - Publicar conserva `pollRevision`, candidatas, invitados y cuotas. Si se pidió enlace público, su token
-  nace en la misma escritura que cambia el estado, con @Version y el generador seguro existente.
+  nace en la misma escritura que cambia el estado, con `@Version` y el generador seguro existente.
+  Publicar modifica un solo documento. Con una versión histórica ausente se usa un reemplazo condicional
+  sin upsert, de modo que no se puede recrear un evento eliminado. El agregado devuelto por la escritura
+  confirmada determina los candidatos del envío automático. Las transacciones multidocumento siguen
+  reservadas para operaciones que las requieren, como el borrado definitivo y las respuestas coordinadas.
 - La invitación individual y la vista previa del enlace de alta añaden un bloque público
   `datePoll: {candidateDates:[{id,date,startTime}],pollRevision,selectedCandidateDateId?}`. La proyección
   es propia (`DatePollView` / `PublicDatePollResponse`), construida campo a campo, sin documentos Mongo,

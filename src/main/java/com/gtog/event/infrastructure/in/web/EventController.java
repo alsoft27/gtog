@@ -242,7 +242,8 @@ public class EventController {
 
 	@Operation(summary = "Publica un evento",
 			description = "Transicion DRAFT → PUBLISHED. Precondiciones: venue u onlineAccess segun modalidad, y al "
-					+ "menos dos opciones de respuesta en FIXED_DATE. DATE_POLL publica las candidatas y su plazo, sin fecha definitiva.")
+					+ "menos dos opciones de respuesta en FIXED_DATE. DATE_POLL publica las candidatas y su plazo, sin fecha definitiva."
+			+ " Tras confirmar la escritura se programa el envío automático a los invitados elegibles con correo. El 200 confirma la publicación; el correo se procesa en segundo plano y puede no enviarse.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "Evento publicado.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

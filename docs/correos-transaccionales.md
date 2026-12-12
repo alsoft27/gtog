@@ -42,6 +42,35 @@ estilos esenciales inline, botón textual y URL de respaldo. Inter es opcional, 
 respaldo. Los estilos móviles y oscuros complementan el diseño y dependen del cliente. El logo puede
 quedar oculto aunque esté embebido. La acción principal y todo el contenido deben seguir legibles.
 
+## Programación automática de invitaciones
+
+Se programa después de que MongoDB confirma la publicación o el alta del anfitrión en un evento
+publicado. Las escrituras rechazadas o de resultado indeterminado no generan trabajo. El ejecutor es
+independiente del correo de autenticación y comparte con el envío manual el compositor GTog Fresh,
+el transporte SMTP y las cuotas. Los límites de conexión, lectura y escritura SMTP siguen en
+`spring.mail.properties.mail.smtp.*timeout` y son respectivamente 5, 10 y 10 segundos.
+
+| Propiedad | Valor inicial |
+|---|---:|
+| `app.invitations.automatic.threads` | 1 |
+| `app.invitations.automatic.queue-capacity` | 50 trabajos pendientes |
+| `app.invitations.automatic.shutdown-seconds` | 30 segundos |
+
+El apagado normal concede ese plazo para drenar la cola. Al agotarse, abandona lo que quede en cola
+e intenta interrumpir el trabajo en curso. Un envío ya autorizado puede terminar. La cola vive en
+memoria. Un reinicio, la saturación, un trabajo interrumpido o un fallo de proveedor pueden dejar
+correos sin procesar. El rechazo no ejecuta SMTP en el hilo HTTP y la escritura confirmada se
+conserva. La recuperación es manual, dentro de los límites vigentes. Si SMTP aceptó el mensaje
+pero el registro falló, se conservan las reservas. El panel puede seguir sin constancia y un envío
+manual posterior podría duplicarlo. Aceptación SMTP significa aceptación por el proveedor.
+
+Micrometer registra `gtog.invitations.automatic.jobs` con `outcome=accepted|rejected|failed`,
+`gtog.invitations.automatic.recipients` con `outcome=processed|smtp_accepted|skipped|failed` y
+`gtog.invitations.automatic.queue.size` como indicador de trabajos pendientes. `processed` suma
+los tres resultados de destinatarios y `failed` en trabajos indica una excepción técnica que
+interrumpe el trabajo. Las métricas se registran en el proceso. Se mantiene la exposición actual
+de Actuator. Los diagnósticos de rechazo, fallo y apagado omiten destinatarios y enlaces.
+
 ## Vistas previas sin SMTP
 
 ```bash
@@ -61,9 +90,10 @@ la inspección en disco, sustituye la referencia CID por el PNG local contiguo. 
    devolver 401 hasta que el titular establezca la contraseña. Comprueba el reenvío tras el intervalo
    de cuota, la activación y el login posterior. Prueba la recuperación desde esa cuenta activa y
    comprueba que la sesión anterior se revoca al cambiar de contraseña.
-3. **Invitaciones.** Crea y publica cada variante con un anfitrión activado, añade un invitado con
-   un buzón controlado y envíale la invitación. `rest-api-mail.http` describe el recorrido manual.
-   Comprueba la cuota y el intervalo de envío.
+3. **Invitaciones.** Crea cada variante con un anfitrión activado y un invitado con buzón controlado
+   antes de publicar. Comprueba el envío al publicar y repite añadiendo un nuevo invitado tras
+   publicar. Revisa el panel y el buzón. [rest-api-mail.http](../rest-api-mail.http) documenta la
+   comprobación automática y el reenvío manual opcional sujeto a cuota e intervalo.
 4. **Aviso de consulta.** Usa `rest-api-poll-notice.http` con una cuenta verificada, primero sin enlace
    público y con todos los votos, y en otro evento con enlace activo dejando vencer el plazo.
    Comprueba que cada ronda genera un aviso al anfitrión. Con sesión, el enlace lleva al seguimiento.

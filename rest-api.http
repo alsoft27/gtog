@@ -8,7 +8,11 @@
 # Las variables gtogSmoke* se rellenan al recibir las respuestas, sin copiar ids a mano.
 # Al terminar queda un evento CANCELLED con Ana y su respuesta; el primero cierra sesion.
 # El bloque opcional deja ademas un evento ONLINE publicado del segundo anfitrion.
-# No se envian invitaciones ni correos; el email de respuesta solo se guarda.
+# Publicar en el paso 15 y añadir invitados con correo a un evento publicado programan invitaciones.
+# Ejecuta este recorrido con SMTP simulado o deshabilitado: usa contactos ficticios.
+# HTTP 200 al publicar y HTTP 201 en un alta confirman únicamente la escritura.
+# GET del panel muestra el estado registrado. NOT_SENT no distingue trabajo pendiente, omitido o fallido.
+# Para una comprobación autorizada con buzón controlado, usa rest-api-mail.http.
 #
 # CSRF: 00 obtiene la cookie del servidor y guarda su valor en gtogSmokeCsrf.
 # El anfitrion envia ese valor crudo en XSRF-TOKEN y X-XSRF-TOKEN; las invitaciones no lo envian.

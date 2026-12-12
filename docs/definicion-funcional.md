@@ -84,7 +84,11 @@ No reciben correo de gtog, aunque se edite después su contacto; sí pueden reci
 
 **Enviar las invitaciones.** El canal se elige por invitado:
 
-- **Correo:** el sistema lo envía (Mailjet por SMTP), con límites por invitado y por anfitrión.
+- **Correo:** al publicar una fecha definida o una consulta, GTog programa el envío a los invitados elegibles
+  con correo de contacto. Si el anfitrión añade invitados tras publicar, el envío automático se limita
+  a esas altas confirmadas. Añadir en borrador o editar el evento o el contacto no dispara envíos.
+  Siguen disponibles el envío y el reenvío manual con las mismas cuotas y límites. La publicación y el alta
+  se confirman independientemente del resultado de Mailjet.
 - **WhatsApp:** envío asistido. La aplicación genera un enlace `wa.me` con el mensaje ya redactado, el
   anfitrión lo abre y pulsa enviar desde su propia cuenta, y después confirma el envío.
 - **Copiar el enlace:** para pegarlo en cualquier otro medio.
@@ -93,9 +97,9 @@ Los canales disponibles dependen de los datos del invitado: sin teléfono, Whats
 
 **Responder.** El invitado abre su enlace, normalmente desde el móvil. Ve el evento con las fechas en su
 zona horaria, el lugar o la información de conexión, y las opciones del anfitrión. Elige una o varias
-opciones, puede participar en el muro y descargar un calendario. Puede indicar un correo opcional,
-que se guarda sin uso: no se muestra al anfitrión ni se le escribe. Cualquier uso futuro exige aprobación
-expresa y doble confirmación de la dirección.
+opciones, puede participar en el muro y descargar un calendario. Puede indicar un correo opcional
+para vincular su participación a una cuenta, conforme al bloque 8.4. Ese correo de identidad no se usa
+para enviar invitaciones ni se muestra al anfitrión como contacto.
 
 **Seguir las respuestas.** El panel muestra contadores por opción, quién no ha contestado y el estado de cada
 invitación: sin enviar, enviada, abierta, respondida. Con una honestidad deliberada: de un mensaje de
@@ -182,6 +186,7 @@ está en los modelos.
 | RF-2.17 | Reenvío a quien no ha respondido, también a quien abrió el enlace | ✓ |
 | RF-2.18 | Alta de varios invitados en una sola operación, todo o nada, con todos los errores por posición | ✓ |
 | RF-2.19 | Alta inmediata por enlace público del evento: se crea al publicar si se pidió, es revocable, nombre obligatorio y contacto opcional; 25 plazas por defecto y dentro del máximo total | ✓ |
+| RF-2.20 | Envío automático a invitados elegibles al publicar y al confirmar nuevas altas del anfitrión en eventos publicados. | ✓ 8.4.10 backend |
 
 ### Ubicación y acceso del evento
 
@@ -246,8 +251,8 @@ ve el enlace de la sala.
 
 ## 6. Flujos principales
 
-**Crear y publicar.** Datos básicos → modalidad y ubicación → opciones de respuesta → invitados → publicar →
-enviar invitaciones por el canal de cada invitado.
+**Crear y publicar.** Datos básicos → modalidad y ubicación → opciones de respuesta → invitados → publicar.
+Publicar programa el correo de los invitados elegibles. WhatsApp y la copia del enlace siguen disponibles.
 
 Si se activó la intención de enlace público, publicar genera `/j/{joinToken}`. En borrador no hay enlace.
 La persona abre la vista previa y registra el alta con su primera respuesta. Si crea una participación,

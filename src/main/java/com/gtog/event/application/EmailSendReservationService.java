@@ -19,11 +19,11 @@ public class EmailSendReservationService {
 	public EmailSendReservationService(GuestEmailSendReservationPort guests, HostSendQuotaPort hosts, EmailSendPolicy policy, Clock clock) {
 		this.guests = guests; this.hosts = hosts; this.policy = policy; this.clock = clock;
 	}
-	public EmailSendReservationResult reserve(Event event, Guest guest, boolean answered) {
+	public EmailSendReservationResult reserve(Event event, Guest guest, boolean answered, boolean firstEmailOnly) {
 		var now = clock.instant();
 		EmailSendSkipReason reason = policy.skipReason(event, guest, answered, now);
 		if (reason != null) { return new EmailSendReservationResult(null, reason); }
-		var result = guests.reserve(event.getId(), event.getHostId(), guest.getId(), guest.getEmail(), now, policy);
+		var result = guests.reserve(event.getId(), event.getHostId(), guest.getId(), guest.getEmail(), now, policy, firstEmailOnly);
 		if (result.reservation() == null) { return new EmailSendReservationResult(null, result.reason()); }
 		try {
 			var host = hosts.reserve(event.getHostId(), now, policy.maxSendsPerHostPerDay());

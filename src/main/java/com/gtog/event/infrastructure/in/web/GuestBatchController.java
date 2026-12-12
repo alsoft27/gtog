@@ -21,7 +21,7 @@ import com.gtog.user.infrastructure.out.security.AuthenticatedUser;
 public class GuestBatchController {
 	private final AddGuestsUseCase addGuests;
 	public GuestBatchController(AddGuestsUseCase addGuests) { this.addGuests = addGuests; }
-	@Operation(summary = "Añade invitados en una sola operación", description = "Todo o nada, en DRAFT y PUBLISHED. JSON ilegible → 400 antes de comprobar propiedad. Con JSON válido: propiedad, estado, tamaño, validación completa y finalmente duplicados/capacidad. No exige correo verificado. No envía invitaciones.")
+	@Operation(summary = "Añade invitados en una sola operación", description = "Todo o nada, en DRAFT y PUBLISHED. JSON ilegible → 400 antes de comprobar propiedad. Con JSON válido: propiedad, estado, tamaño, validación completa y finalmente duplicados/capacidad. No exige correo verificado. En PUBLISHED, tras confirmar el lote se programa el envío automático solo a los nuevos invitados elegibles con correo. El 201 confirma el lote aunque algún correo no se envíe.")
 	@ApiResponses({ @ApiResponse(responseCode = "201", description = "Lista creada en el mismo orden, Location de la colección y no-store exacto"),
 			@ApiResponse(responseCode = "400", description = "Cuerpo ausente o ilegible", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "401", description = "Sin sesión", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),

@@ -173,6 +173,7 @@ puede quedar vinculada a una cuenta pendiente o activa. Los requisitos de despli
 | 8.4.6 | Validación integral, sincronización documental y pruebas manuales. |
 | 8.4.7 | Aprobada y cerrada técnicamente. Eliminación definitiva de eventos y sus dependencias en backend. |
 | 8.4.8 | Pendiente. Confirmación visual, integración y validación del borrado en frontend. |
+| 8.4.10 | Backend aprobado y cerrado técnicamente. Envío automático de invitaciones al publicar y confirmar nuevas altas del anfitrión. Adaptación y validación del frontend pendientes. |
 
 El usuario aprobó íntegramente la implementación y la verificación de 8.4.1.
 `mvn clean verify` contra `gtog_test` completó 1.329 pruebas, sin fallos,
@@ -277,6 +278,41 @@ y `git diff --check`. Se usó correo de pruebas.
 Para 8.4.8, sincronizar con `gtog_app` el [OpenAPI versionado](openapi.json), la
 [definición funcional](definicion-funcional.md) y los [casos de uso](casos-de-uso.md).
 El [recorrido HTTP de borrado](../rest-api-delete-event.http) queda como referencia de validación.
+
+### Envío automático de invitaciones (8.4.10)
+
+El usuario aprobó íntegramente la implementación y la verificación técnica del backend.
+
+Criterios de aceptación verificados:
+
+- Publicar `FIXED_DATE` o `DATE_POLL` programa el envío a invitados elegibles con correo. Solo las
+  nuevas altas confirmadas en `PUBLISHED` producen sus propios envíos. Las ediciones y las altas
+  confirmadas en borrador no disparan correos.
+- El alta por lotes es atómica. Se programa después de confirmar la escritura. Un resultado
+  indeterminado no programa correos. El rechazo del trabajo y los fallos de transporte conservan
+  la publicación o el alta confirmadas.
+- El envío manual comparte reservas, cuotas, elegibilidad y transporte. La primera reserva automática
+  exige el contador inicial en MongoDB. Las actualizaciones posteriores al SMTP no recrean documentos.
+- El contrato conserva rutas, respuestas y esquemas. El panel conserva el significado de `NOT_SENT`.
+  La cola es acotada y de mejor esfuerzo. El reenvío manual permite recuperar los casos no procesados
+  cuando lo permiten las reglas vigentes. Véase [configuración y métricas](correos-transaccionales.md#programación-automática-de-invitaciones).
+
+`mvn clean verify` terminó con 1.392 pruebas, 0 fallos, 0 errores y 0 omitidas. La suite usó
+Atlas exclusivamente sobre `gtog_test` y transporte de correo simulado. Incluye dos pruebas
+unitarias del ejecutor y veinte de integración de esta etapa. Los cruces con publicación, alta,
+envío manual, cancelación y borrado usan sincronización explícita. Pasaron las comprobaciones
+estáticas de arquitectura y `git diff --check`.
+
+El OpenAPI versionado conserva las 51 operaciones. Solo cambian cinco descripciones,
+comprobadas contra el OpenAPI generado. La alineación general de los dos documentos,
+incluidos errores comunes que añade el contrato versionado, sigue en el backlog.
+
+Para la integración posterior en `gtog_app`, sincronizar [docs/openapi.json](openapi.json),
+[docs/definicion-funcional.md](definicion-funcional.md) y [docs/casos-de-uso.md](casos-de-uso.md).
+En el último paso de creación y en el alta en eventos publicados, indicar que GTog intenta enviar
+el correo automáticamente. Mostrar la confirmación de publicación o alta con independencia del
+correo, refrescar el panel y mantener el reenvío manual. La validación con buzón controlado
+y la adaptación visual quedan pendientes.
 
 ### Eventos con fecha por definir — implementación cerrada
 
@@ -641,7 +677,9 @@ regla de negocio y debe poder probarse sin Spring. Un evento ajeno da 404, no 40
 opciones e invitados embebidos; `responses`, un documento por respuesta de invitado, que es la escritura
 concurrente que justificó separarlas; las escrituras concurrentes sobre `events` (aperturas, reservas de
 envío, confirmaciones) son parciales y atómicas. `event_comments` es independiente para permitir paginar el
-muro sin cargar el agregado. Desde 8.4.7, publicar usa una transacción con coordinación sobre el evento para impedir huérfanos.
+muro sin cargar el agregado. Desde 8.4.7, publicar un comentario usa una transacción con coordinación
+sobre el evento para impedir huérfanos. Publicar un evento modifica un solo documento con control
+optimista. El envío automático de 8.4.10 se programa después de confirmar esa escritura.
 
 **Las respuestas van fuera del evento.** Embebidas, veinte invitados contestando a la vez se pisarían.
 
@@ -889,6 +927,8 @@ Pendiente de inicio. Estos requisitos siguen bloqueando la primera publicación.
   y quejas en Mailjet y comprobar que el proveedor no reescribe los enlaces con tokens.
 - Mantener una única instancia del backend mientras la coordinación y la revocación de sesiones se
   mantengan en memoria.
+- Tener en cuenta la [configuración y las métricas del envío automático](correos-transaccionales.md#programación-automática-de-invitaciones).
+  La cola es en memoria y la recuperación ante pérdida de trabajos es manual, dentro de las cuotas vigentes.
 
 ### Mejoras evolutivas
 
@@ -896,6 +936,7 @@ Pendiente de inicio. Estos requisitos siguen bloqueando la primera publicación.
 - Acotar las tareas periódicas y el procesamiento de avisos de acuerdo con su volumen medido.
 - Alinear OpenAPI generado y versionado.
 - Valorar el rechazo de la contraseña actual en recuperación, conservando el token ante ese rechazo.
+- Evolucionar la identificación automática de invitados mediante invitaciones por correo.
 
 ## 8. Notas para el frontend
 

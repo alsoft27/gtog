@@ -28,7 +28,8 @@ public class EventDashboardController {
 	@Operation(summary = "Consulta el panel del anfitrion", description = "Solo el propietario, en cualquier estado. "
 			+ "Contadores derivados de invitados vivos y filas en orden de alta. DATE_POLL desglosa disponibilidad por candidata de la ronda vigente. "
 			+ "Conserva invitationPath como GET /guests; no expone el email de respuesta. No escribe ni cambia version. "
-			+ "Solo el 200 fija Cache-Control: no-store exacto.")
+			+ "Solo el 200 fija Cache-Control: no-store exacto."
+			+ " NOT_SENT significa que no consta un envío ni una apertura; no distingue entre un correo pendiente, omitido o fallido.")
 	@ApiResponses({
 		@ApiResponse(responseCode = "200", description = "Panel privado", content = @Content(schema = @Schema(implementation = EventDashboardResponse.class))),
 		@ApiResponse(responseCode = "401", description = "Sin sesion", content = @Content),

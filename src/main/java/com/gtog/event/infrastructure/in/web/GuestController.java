@@ -59,7 +59,8 @@ public class GuestController {
 	}
 
 	@Operation(summary = "Anade un invitado", description = "Permitido en DRAFT y PUBLISHED. Genera el token "
-			+ "y devuelve invitationPath para copiar el enlace. Requiere CSRF.")
+			+ "y devuelve invitationPath para copiar el enlace. Requiere CSRF."
+			+ " En PUBLISHED, tras confirmar el alta se programa el envío automático solo al nuevo invitado elegible con correo. El 201 confirma el alta aunque el correo no se envíe.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "201", description = "Invitado creado con cabecera Location"),
 			@ApiResponse(responseCode = "403", description = "CSRF ausente o invalido", content = @Content),

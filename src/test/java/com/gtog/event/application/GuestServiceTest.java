@@ -18,6 +18,7 @@ import com.gtog.event.domain.model.GuestResponseDeletionConfirmationRequiredExce
 import com.gtog.event.domain.port.in.AddGuestCommand;
 import com.gtog.event.domain.port.in.DeleteGuestCommand;
 import com.gtog.event.domain.port.in.UpdateGuestCommand;
+import com.gtog.event.domain.port.out.AutomaticInvitationQueuePort;
 import com.gtog.event.domain.port.out.EventGuestRepositoryPort;
 import com.gtog.event.domain.port.out.EventRepositoryPort;
 import com.gtog.event.domain.port.out.GuestResponseCleanupPort;
@@ -47,11 +48,12 @@ class GuestServiceTest {
 	@Mock private GuestTokenGeneratorPort tokens;
 	@Mock private PhoneNormalizerPort phones;
 	@Mock private GuestResponseCleanupPort responses;
+	@Mock private AutomaticInvitationQueuePort invitations;
 	private GuestService service;
 
 	@BeforeEach
 	void setUp() {
-		service = new GuestService(events, guests, tokens, phones, responses);
+		service = new GuestService(events, guests, tokens, phones, responses, invitations);
 	}
 
 	@Test
@@ -140,7 +142,7 @@ class GuestServiceTest {
 		assertThatThrownBy(() -> service.delete(new DeleteGuestCommand("other-host", "event-1", "missing", false)))
 				.isInstanceOf(EventNotFoundException.class);
 		assertThatThrownBy(() -> service.list("other-host", "event-1")).isInstanceOf(EventNotFoundException.class);
-		verifyNoInteractions(guests, tokens, phones, responses);
+		verifyNoInteractions(guests, tokens, phones, responses, invitations);
 	}
 
 	@Test

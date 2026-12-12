@@ -24,6 +24,7 @@ import com.gtog.event.domain.model.Guest;
 import com.gtog.event.domain.model.GuestAccountLink;
 import com.gtog.event.domain.model.Event;
 import com.gtog.event.domain.model.EventNotFoundException;
+import com.gtog.event.domain.model.EventStatus;
 import com.gtog.event.domain.model.GuestNotFoundException;
 import com.gtog.event.domain.model.DuplicateGuestEmailException;
 import com.gtog.event.domain.model.DuplicateGuestPhoneException;
@@ -75,15 +76,15 @@ public class EventGuestRepositoryAdapter implements EventGuestRepositoryPort {
 	}
 
 	@Override
-	public void addGuest(String eventId, String hostId, Long expectedVersion, Guest guest) {
-		addGuests(eventId, hostId, List.of(guest), true);
+	public EventStatus addGuest(String eventId, String hostId, Long expectedVersion, Guest guest) {
+		return addGuests(eventId, hostId, List.of(guest), true);
 	}
 
-	@Override public void addGuests(String eventId, String hostId, List<Guest> guests) {
-		addGuests(eventId, hostId, guests, false);
+	@Override public EventStatus addGuests(String eventId, String hostId, List<Guest> guests) {
+		return addGuests(eventId, hostId, guests, false);
 	}
 
-	private void addGuests(String eventId, String hostId, List<Guest> guests, boolean individual) {
+	private EventStatus addGuests(String eventId, String hostId, List<Guest> guests, boolean individual) {
 		if (guests.stream().anyMatch(guest -> guest.getAccountLink() != null)) {
 			throw new IllegalArgumentException("The legacy guest addition only accepts unlinked guests");
 		}
@@ -97,16 +98,18 @@ public class EventGuestRepositoryAdapter implements EventGuestRepositoryPort {
 		query.addCriteria(Criteria.where("$expr").is(new Document("$lte", List.of(
 				new Document("$size", new Document("$ifNull", List.of("$guests", List.of()))), limits.maxPerEvent() - guests.size()))));
 		try {
-			var result = mongoTemplate.updateFirst(query, new Update().push("guests")
-					.each(guests.stream().map(mapper::toDocument).toArray()).inc("version", 1), EventDocument.class);
-			if (result.getMatchedCount() != 1) { classifyAdditionFailure(eventId, hostId, guests, individual); }
+			var updated = mongoTemplate.findAndModify(query, new Update().push("guests")
+					.each(guests.stream().map(mapper::toDocument).toArray()).inc("version", 1),
+					FindAndModifyOptions.options().returnNew(true), EventDocument.class);
+			if (updated != null) { return EventStatus.valueOf(updated.getStatus()); }
+			throw classifyAdditionFailure(eventId, hostId, guests, individual);
 		} catch (DuplicateKeyException e) {
 			// Esta operación solo añade guests: no cambia el token del enlace público ni propaga errores con tokens.
 			throw new DuplicateGuestTokenException();
 		}
 	}
 
-	private void classifyAdditionFailure(String eventId, String hostId, List<Guest> guests, boolean individual) {
+	private RuntimeException classifyAdditionFailure(String eventId, String hostId, List<Guest> guests, boolean individual) {
 		var document = mongoTemplate.findById(eventId, EventDocument.class);
 		if (document == null || !hostId.equals(document.getHostId())) {
 			if (individual) { throw new EventConcurrentModificationException(); }
@@ -124,7 +127,7 @@ public class EventGuestRepositoryAdapter implements EventGuestRepositoryPort {
 		if (current.getGuests().stream().anyMatch(old -> guests.stream().anyMatch(guest -> guest.getToken().equals(old.getToken())))) {
 			throw new DuplicateGuestTokenException();
 		}
-		throw new EventConcurrentModificationException();
+		return new EventConcurrentModificationException();
 	}
 
 	@Override

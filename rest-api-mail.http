@@ -1,9 +1,12 @@
-# R10 — Prueba manual de correo REAL. Archivo independiente de rest-api.http.
+# 8.4.10 — Validación manual de correo REAL. Archivo independiente de rest-api.http.
 # Usa una cuenta activada en gtog_dev. Define hostEmail y hostPassword en el entorno privado de IntelliJ.
 # Arranca tú el backend con Mailjet, MAIL_FROM verificado y PUBLIC_BASE_URL del frontend.
 # Selecciona en IntelliJ un entorno de http-client.private.env.json que defina realRecipient.
 # No escribas aquí la dirección real ni las credenciales. El fichero privado está ignorado por Git.
-# Ejecuta 00–06 en orden. El paso 06 envía UN correo real; no hay reintentos automáticos.
+# Ejecuta 00–06 en orden. Publicar en el paso 05 puede enviar UN correo real. El paso 06 solo consulta.
+# El paso 07 es opcional, envía correo REAL y conserva las cuotas y el intervalo mínimo.
+# No uses Run All Requests. No hay reintentos automáticos. Comprueba también un alta nueva en PUBLISHED
+# usando un segundo buzón bajo tu control; el invitado anterior no debe recibir otro correo.
 # Cada recorrido crea un evento publicado y un invitado en gtog_dev.
 # SENT significa aceptado por SMTP, no entregado: comprueba después tu buzón y spam.
 
@@ -76,7 +79,7 @@ X-XSRF-TOKEN: {{gtogMailCsrf}}
     client.global.set("gtogMailGuestId", response.body.id);
 %}
 
-### 05 — Publicar
+### 05 — Publicar y programar el correo automático REAL
 # @no-cookie-jar
 POST {{baseUrl}}/api/events/{{gtogMailEventId}}/publish
 Content-Type: application/json
@@ -85,7 +88,24 @@ X-XSRF-TOKEN: {{gtogMailCsrf}}
 
 > {% client.test("Publication returns PUBLISHED", function () { client.assert(response.status === 200 && response.body.status === "PUBLISHED", "Publication failed"); }); %}
 
-### 06 — Enviar UN correo real
+### 06 — Consultar el estado registrado, sin enviar otro correo
+# Úsalo después del paso 05. SMTP se procesa en segundo plano.
+# @no-cookie-jar
+GET {{baseUrl}}/api/events/{{gtogMailEventId}}/dashboard
+Cookie: JSESSIONID={{gtogMailSession}}
+
+> {%
+    client.test("The dashboard shows the recorded invitation status", function () {
+        client.assert(response.status === 200, "Dashboard unavailable");
+        const guest = response.body.guests.find(row => row.id === client.global.get("gtogMailGuestId"));
+        client.assert(!!guest, "Guest missing");
+        client.log("Estado registrado: " + guest.invitationStatus);
+    });
+%}
+
+### 07 — Reenvío manual REAL opcional, sujeto a cuota e intervalo
+# Si hubo aceptación SMTP, espera al menos el intervalo configurado antes de ejecutar este paso.
+# Si el panel no confirma el envío, comprueba el buzón antes de decidir un reenvío manual.
 # @no-cookie-jar
 POST {{baseUrl}}/api/events/{{gtogMailEventId}}/invitations/send
 Content-Type: application/json

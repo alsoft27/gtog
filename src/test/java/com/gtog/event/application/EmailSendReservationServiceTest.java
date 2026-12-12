@@ -26,24 +26,24 @@ class EmailSendReservationServiceTest {
 	private final HostSendQuotaReservation host = new HostSendQuotaReservation("host-1", NOW);
 	private EmailSendReservationService service() { return new EmailSendReservationService(guests, hosts, policy, Clock.fixed(NOW, ZoneOffset.UTC)); }
 	private void reserveGuest() {
-		when(guests.reserve(event.getId(), event.getHostId(), guest.getId(), guest.getEmail(), NOW, policy))
+		when(guests.reserve(event.getId(), event.getHostId(), guest.getId(), guest.getEmail(), NOW, policy, false))
 				.thenReturn(new GuestEmailReservationResult(ticket, null));
 	}
 	@Test void aSkippedGuestConsumesNoQuota() {
-		assertThat(service().reserve(event, guest, true).reason()).isEqualTo(EmailSendSkipReason.ALREADY_ANSWERED);
+		assertThat(service().reserve(event, guest, true, false).reason()).isEqualTo(EmailSendSkipReason.ALREADY_ANSWERED);
 		verifyNoInteractions(guests, hosts);
 	}
 	@Test void aThrottledGuestDoesNotReserveHostQuota() {
-		when(guests.reserve(event.getId(), event.getHostId(), guest.getId(), guest.getEmail(), NOW, policy))
+		when(guests.reserve(event.getId(), event.getHostId(), guest.getId(), guest.getEmail(), NOW, policy, false))
 				.thenReturn(new GuestEmailReservationResult(null, EmailSendSkipReason.THROTTLED));
-		assertThat(service().reserve(event, guest, false).reason()).isEqualTo(EmailSendSkipReason.THROTTLED);
+		assertThat(service().reserve(event, guest, false, false).reason()).isEqualTo(EmailSendSkipReason.THROTTLED);
 		verifyNoInteractions(hosts);
 	}
 	@Test void aDailyLimitReleasesTheGuestReservation() {
 		reserveGuest(); when(hosts.reserve("host-1", NOW, 100)).thenReturn(Optional.empty()); when(guests.release(ticket)).thenReturn(true);
-		assertThat(service().reserve(event, guest, false).reason()).isEqualTo(EmailSendSkipReason.DAILY_LIMIT);
+		assertThat(service().reserve(event, guest, false, false).reason()).isEqualTo(EmailSendSkipReason.DAILY_LIMIT);
 		var order = inOrder(guests, hosts);
-		order.verify(guests).reserve(event.getId(), event.getHostId(), guest.getId(), guest.getEmail(), NOW, policy);
+		order.verify(guests).reserve(event.getId(), event.getHostId(), guest.getId(), guest.getEmail(), NOW, policy, false);
 		order.verify(hosts).reserve("host-1", NOW, 100); order.verify(guests).release(ticket);
 	}
 	@Test void compensationReleasesTheHostBeforeTheGuest() {
@@ -62,7 +62,7 @@ class EmailSendReservationServiceTest {
 	}
 	@Test void anUncertainHostReservationDoesNotReleaseTheGuest() {
 		reserveGuest(); when(hosts.reserve("host-1", NOW, 100)).thenThrow(new IllegalStateException("uncertain"));
-		assertThatThrownBy(() -> service().reserve(event, guest, false)).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> service().reserve(event, guest, false, false)).isInstanceOf(IllegalStateException.class);
 		verify(guests, never()).release(any());
 	}
 }

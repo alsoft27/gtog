@@ -18,9 +18,12 @@ public class GuestEmailSendReservationAdapter implements GuestEmailSendReservati
 	public GuestEmailSendReservationAdapter(MongoTemplate mongo, GuestMapper mapper) { this.mongo = mongo; this.mapper = mapper; }
 
 	@Override
-	public GuestEmailReservationResult reserve(String eventId, String hostId, String guestId, String email, Instant now, EmailSendPolicy policy) {
+	public GuestEmailReservationResult reserve(String eventId, String hostId, String guestId, String email, Instant now,
+			EmailSendPolicy policy, boolean firstEmailOnly) {
+		Criteria allowedCount = firstEmailOnly ? Criteria.where("emailSendCount").is(0)
+				: Criteria.where("emailSendCount").lt(policy.maxSendsPerGuest());
 		Criteria guest = Criteria.where("id").is(guestId).and("email").is(email).andOperator(
-				new Criteria().orOperator(Criteria.where("emailSendCount").is(null), Criteria.where("emailSendCount").lt(policy.maxSendsPerGuest())),
+				new Criteria().orOperator(Criteria.where("emailSendCount").is(null), allowedCount),
 				new Criteria().orOperator(Criteria.where("lastEmailSentAt").is(null), Criteria.where("lastEmailSentAt").lte(now.minus(policy.minInterval()))));
 		Query query = Query.query(Criteria.where("id").is(eventId).and("hostId").is(hostId).and("status").is("PUBLISHED")
 				.and("guests").elemMatch(guest));
@@ -38,6 +41,9 @@ public class GuestEmailSendReservationAdapter implements GuestEmailSendReservati
 			if (currentGuest != null && Objects.equals(email, currentGuest.getEmail())) {
 				EmailSendSkipReason reason = policy.guestLimitReason(currentGuest, now);
 				if (reason != null) { return new GuestEmailReservationResult(null, reason); }
+				if (firstEmailOnly && currentGuest.getEmailSendCount() > 0) {
+					return new GuestEmailReservationResult(null, EmailSendSkipReason.THROTTLED);
+				}
 			}
 		}
 		throw new EventConcurrentModificationException();

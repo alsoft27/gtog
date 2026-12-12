@@ -16,6 +16,7 @@ import com.gtog.event.domain.port.in.UpdateGuestUseCase;
 import com.gtog.event.domain.port.in.DeleteGuestCommand;
 import com.gtog.event.domain.port.in.DeleteGuestUseCase;
 import com.gtog.event.domain.port.in.ListGuestUseCase;
+import com.gtog.event.domain.port.out.AutomaticInvitationQueuePort;
 import com.gtog.event.domain.port.out.EventGuestRepositoryPort;
 import com.gtog.event.domain.port.out.EventRepositoryPort;
 import com.gtog.event.domain.port.out.GuestResponseCleanupPort;
@@ -30,14 +31,17 @@ public class GuestService implements AddGuestUseCase, UpdateGuestUseCase, Delete
 	private final GuestTokenGeneratorPort tokens;
 	private final PhoneNormalizerPort phones;
 	private final GuestResponseCleanupPort responses;
+	private final AutomaticInvitationQueuePort invitations;
 
 	public GuestService(EventRepositoryPort events, EventGuestRepositoryPort guests,
-			GuestTokenGeneratorPort tokens, PhoneNormalizerPort phones, GuestResponseCleanupPort responses) {
+			GuestTokenGeneratorPort tokens, PhoneNormalizerPort phones, GuestResponseCleanupPort responses,
+			AutomaticInvitationQueuePort invitations) {
 		this.events = events;
 		this.guests = guests;
 		this.tokens = tokens;
 		this.phones = phones;
 		this.responses = responses;
+		this.invitations = invitations;
 	}
 
 	@Override
@@ -46,7 +50,8 @@ public class GuestService implements AddGuestUseCase, UpdateGuestUseCase, Delete
 		event.ensureGuestsEditable();
 		Guest guest = com.gtog.event.domain.model.GuestBatch.prepareIndividual(event,
 				new com.gtog.event.domain.model.GuestInput(command.name(), command.email(), command.phone()), phones, tokens);
-		guests.addGuest(event.getId(), command.hostId(), event.getVersion(), guest);
+		var status = guests.addGuest(event.getId(), command.hostId(), event.getVersion(), guest);
+		invitations.afterConfirmedWrite(command.hostId(), event.getId(), status, List.of(guest));
 		return guest;
 	}
 

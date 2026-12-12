@@ -14,7 +14,7 @@ class AddGuestsServiceTest {
 	private final EventGuestRepositoryPort guests = mock(EventGuestRepositoryPort.class);
 	private final PhoneNormalizerPort phones = mock(PhoneNormalizerPort.class);
 	private final GuestTokenGeneratorPort tokens = mock(GuestTokenGeneratorPort.class);
-	private final AddGuestsService service = new AddGuestsService(events, guests, phones, tokens, new GuestLimits(100, 500));
+	private final AddGuestsService service = new AddGuestsService(events, guests, phones, tokens, new GuestLimits(100, 500), mock(AutomaticInvitationQueuePort.class));
 	@Test void checksOwnershipBeforeListValidation() {
 		when(events.findById("event")).thenReturn(Optional.of(event("event", EventStatus.DRAFT, 0L)));
 		assertThatThrownBy(() -> service.add("other", "event", null)).isInstanceOf(EventNotFoundException.class);

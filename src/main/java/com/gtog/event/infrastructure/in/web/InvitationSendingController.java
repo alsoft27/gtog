@@ -24,7 +24,8 @@ public class InvitationSendingController {
 
 	@Operation(summary = "Envía invitaciones por correo", description = "Síncrono, solo PUBLISHED, autenticado y con CSRF. "
 			+ "Omitir guestIds selecciona todos. Resultado individual, sin reintentos; SENT significa aceptado por el proveedor, no entregado. "
-			+ "Corte tras tres fallos consecutivos de proveedor o al agotar cuota diaria. Quien ya respondió no recibe correo.")
+			+ "Corte tras tres fallos consecutivos de proveedor o al agotar cuota diaria. Quien ya respondió no recibe correo."
+			+ " El envío y reenvío manual siguen disponibles y comparten reservas y cuotas con el envío automático.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "Resultado por invitado y cuota final; Cache-Control: no-store"),
 			@ApiResponse(responseCode = "401", description = "Sin sesión", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),

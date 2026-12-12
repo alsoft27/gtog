@@ -312,6 +312,27 @@ El frontend abrirá de uno en uno por gesto, confirmará cada envío y ofrecerá
 puede afectar a todo el evento con un título de emojis; debe sugerir acortarlo.
 Telegram queda fuera de R11; su formato de enlace y la hipótesis del selector de chat están sin verificar.
 
+## Envío automático de invitaciones (8.4.10)
+
+Las altas del anfitrión usan `findAndModify` para devolver el estado del evento en la misma operación
+atómica que añade a los invitados. El trabajo de un alta confirmada en `PUBLISHED` contiene solo sus
+nuevos invitados elegibles. Si el alta se confirma en `DRAFT`, el incremento de versión impide
+que una publicación con una lectura anterior omita a esos invitados. Si gana la publicación,
+el alta observa `PUBLISHED` y programa a sus nuevos invitados. El lote sigue siendo todo o nada.
+
+El trabajo lleva el evento, el anfitrión, los ids de los candidatos y el correo de contacto confirmado.
+El trabajador recupera el nombre del anfitrión y revalida el evento, contacto y respuesta vigente.
+Mientras dure un envío autorizado puede cancelarse o eliminarse el evento. Al comprobar los siguientes
+candidatos se omiten los que ya no pueden recibir correo. El registro y las compensaciones posteriores
+son escrituras condicionales sin upsert.
+
+El modo automático exige que la reserva del correo actual sea la primera, con `emailSendCount` ausente
+o cero, en el mismo filtro posicional que comprueba las condiciones habituales. La reserva manual sigue
+las reglas de cuota e intervalo existentes. Una reserva ya retenida o confirmada por cualquiera de los
+dos modos impide otra reserva automática para el contacto actual. Cambiar el correo reinicia los
+contadores existentes y no programa un envío. Un trabajo pendiente omite el contacto si ha cambiado
+desde que se confirmó la escritura.
+
 ## Reservas de correo (R10, commit 1)
 
 Implementadas en el commit 1, con transporte SMTP desde el commit 2 y endpoint de envío desde el commit 3. EmailSendPolicy evalúa estado PUBLISHED, correo,
