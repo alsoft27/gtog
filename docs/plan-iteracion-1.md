@@ -950,7 +950,9 @@ paquetes de la cuenta personal, con y sin el filtro de visibilidad. El workflow
 simplificado pasa de `validate` a `publish` sin consultar la API REST de Packages.
 Conserva el control de etiquetas y la verificación por digest en GHCR. El propietario
 comprueba la privacidad en Packages y la recuperación de publicaciones es manual.
-El bloque sigue abierto hasta verificar la primera publicación satisfactoria.
+La tercera ejecución llegó a `validate` y se detuvo en `actions/setup-java` al
+resolver `25.0.5+8`. El runner solicita ahora Temurin `25.0.5` y registra la versión
+efectiva. El bloque sigue abierto hasta verificar la primera publicación satisfactoria.
 
 Requisitos pendientes antes de publicar:
 

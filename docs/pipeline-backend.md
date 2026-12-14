@@ -36,6 +36,12 @@ en el listado de paquetes de la cuenta personal, primero con el filtro
 `confirm_new_package` y la recuperación automática basada en recibos anteriores.
 El propietario asume la comprobación de privacidad en Packages.
 
+La tercera ejecución llegó a `validate` y se detuvo en `actions/setup-java`.
+La acción buscaba el build exacto `25.0.5+8` y el catálogo de Temurin ofrecía
+`25.0.5+8.0.LTS`. El runner solicita ahora `25.0.5` y registra el JDK resuelto
+con `java -version`. La comprobación de `25.0.5+8` durante la inspección de la
+imagen usa el Java del contenedor, que procede de la base fijada en el Dockerfile.
+
 ## Jobs y herramientas
 
 | Job | Permisos del token | Tiempo máximo | Resultado |
@@ -43,7 +49,7 @@ El propietario asume la comprobación de privacidad en Packages.
 | `validate` | `contents: read` | 45 min | Ejecuta Maven, construye una vez, prueba la imagen y aplica la política de Trivy. |
 | `publish` | `contents: read`, `packages: write` | 15 min | Tras el éxito de `validate`, comprueba el artefacto y la etiqueta en GHCR, publica y verifica la descarga por digest. |
 
-Se usa `ubuntu-24.04` hospedado por GitHub sobre x86_64, Temurin `25.0.5+8`,
+Se usa `ubuntu-24.04` hospedado por GitHub sobre x86_64, Temurin `25.0.5` en el runner,
 Maven Wrapper `3.3.4` con Maven `3.9.16` y la caché Maven de `setup-java`.
 El resumen registra la revisión y las versiones efectivas del runner, Java,
 Maven, Docker y Buildx. La publicación se serializa con un grupo de concurrencia
