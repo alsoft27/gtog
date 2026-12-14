@@ -4,47 +4,112 @@
 
 | Perfil | Base de aplicación | Activación y alcance |
 |---|---|---|
-| `dev` | `gtog_dev` | Predeterminado al ejecutar el backend fuera del contenedor sin un perfil explícito. SMTP es opcional. |
-| `local` | `gtog_dev` por sí solo | Habilita Swagger UI y OpenAPI generado. Funciona por sí solo y con `dev` o `test`. |
-| `test` | `gtog_test` | Los tests de integración lo activan desde el código. Su configuración y el transporte de correo simulado solo están en el classpath de pruebas. |
-| `prod` | `gtog_prod` | Predeterminado en la imagen. Compose deberá declararlo explícitamente. Solo expone el endpoint de salud de Actuator y deshabilita springdoc. |
+| `dev` | `gtog_dev` | Predeterminado al ejecutar el JAR fuera del contenedor sin perfil explícito. En la imagen se declara explícitamente y requiere fichero externo. SMTP es opcional. |
+| `local` | `gtog_dev` por sí solo | Habilita Swagger UI y OpenAPI generado. Fuera del contenedor funciona solo o con `dev` o `test`. |
+| `test` | `gtog_test` | Los tests de integración lo activan desde el código. Su configuración y el transporte simulado solo están en el classpath de pruebas. |
+| `prod` | `gtog_prod` | Requiere fichero externo también fuera del contenedor. Actuator conserva la salud sin detalles y springdoc permanece deshabilitado. |
 
-Las combinaciones `dev,test`, `prod,dev`, `prod,test` y `prod,local` fallan antes de crear
-el contexto. Para desarrollo, `mvn spring-boot:run` usa `dev`. Para Swagger, usa
-`mvn spring-boot:run -Dspring-boot.run.profiles=local` o activa `local` en la configuración
-de ejecución de IntelliJ. `mvn clean verify` utiliza `gtog_test` en las integraciones reales.
+La imagen activa la guarda `GTOG_REQUIRE_EXTERNAL_CONFIG=true`. Para arrancar, infraestructura
+selecciona `dev` o `prod` como único perfil mediante `SPRING_PROFILES_ACTIVE`. La guarda rechaza
+la ausencia de perfil explícito, `local`, `test` y las combinaciones de perfiles. Fuera de la
+imagen, `dev,test`, `prod,dev`, `prod,test` y `prod,local` siguen siendo incompatibles.
+Para desarrollo local, `mvn spring-boot:run` usa `dev`. Swagger se activa con
+`mvn spring-boot:run -Dspring-boot.run.profiles=local` o con el perfil `local` en IntelliJ.
+`mvn clean verify` utiliza exclusivamente `gtog_test` en las integraciones reales.
 
-Spring Boot 4.1 determina la base de aplicación mediante `spring.mongodb.database` y usa
-la URI para la conexión. La validación comprueba el valor efectivo de ambas propiedades
-antes de inicializar clientes. Una URI puede omitir la base o indicar la del perfil.
-`authSource` identifica la base de autenticación y puede ser distinta. El perfil no identifica
-por sí solo el clúster o el usuario autorizado. En el aprovisionamiento de Atlas se deberán
-asignar credenciales de producción con permisos limitados a `gtog_prod` y mantener las de
-prueba separadas. Verificar soporte de transacciones y permisos de creación de índices.
+## Configuración empaquetada y externa
 
-## Variables de entorno
+El JAR conserva las propiedades comunes, los límites y cuotas de aplicación, las plantillas,
+la configuración de los ejecutores y los valores seguros por defecto de Actuator, SMTP
+y apagado. Conserva `application-dev.properties` para desarrollo local. La configuración
+de pruebas está en los recursos de test y queda fuera del JAR ejecutable. El perfil `prod`
+aplica sus invariantes en el backend. El fichero de producción es externo.
 
-| Variable | Producción | Desarrollo y pruebas |
+`gtog_infra` seleccionará el perfil, montará un fichero en solo lectura en
+`/etc/gtog/config/application.properties` e indicará la ubicación con
+`SPRING_CONFIG_ADDITIONAL_LOCATION=file:/etc/gtog/config/application.properties`. Spring Boot
+carga un único fichero absoluto `.properties` obligatorio. El validador comprueba que ese
+fichero fue cargado y que declara `spring.mongodb.database`, `spring.mongodb.uri`,
+`app.public-base-url` y `app.cors.allowed-origin`. Las variables pueden aportar o
+sobrescribir los valores efectivos. El fichero sigue siendo obligatorio y debe declarar
+las cuatro propiedades. Esta comprobación impide que un despliegue herede silenciosamente
+la configuración de desarrollo local.
+
+El fichero externo tiene precedencia sobre la configuración empaquetada. Spring Boot
+aplica por encima las variables de entorno, las propiedades JVM, `SPRING_APPLICATION_JSON`
+y los argumentos de línea de comandos, en ese orden. El backend comprueba los valores
+efectivos después de aplicar esta precedencia y antes de inicializar clientes. Una
+sobrescritura compatible se admite. Una ubicación ausente, opcional o no cargada, una
+propiedad obligatoria que falte o un valor incompatible provocan un fallo de arranque.
+El diagnóstico identifica la propiedad sin mostrar su valor.
+
+Spring Boot usa `spring.mongodb.database` para seleccionar la base y la URI para conectarse.
+Se validan ambos valores. La URI puede omitir la base o indicar la del perfil.
+`authSource` identifica la base de autenticación y puede ser distinta. El usuario y el
+clúster dependen de la URI. En Atlas se deberán asignar credenciales con permisos limitados
+a la base del entorno y verificar el soporte de transacciones y la creación de índices.
+
+### Variables de entorno
+
+| Variable | Despliegue | Desarrollo local y pruebas |
 |---|---|---|
-| `SPRING_PROFILES_ACTIVE` | `prod` en la imagen y explícito en Compose | `dev` por defecto. Los tests seleccionan `test`. |
-| `MONGODB_URI` | Obligatoria. URI de Atlas, con base omitida o `gtog_prod`. | Obligatoria al conectar. Base omitida o la del perfil. |
-| `PUBLIC_BASE_URL` | Obligatoria. URL HTTPS del frontend, usada para construir enlaces. | En `dev`, `http://localhost:4200` por defecto. Las pruebas usan la URL local del fixture. |
-| `APP_CORS_ALLOWED_ORIGIN` | Obligatoria. Un origen HTTPS, sin ruta ni barra final. | En `dev`, `http://localhost:4200` por defecto. |
-| `MAIL_FROM` | Obligatoria. Remitente verificado en Mailjet. | Opcional. En `test` se usa transporte simulado. |
-| `MAILJET_API_KEY` | Obligatoria. Usuario SMTP. | Opcional para desarrollo. |
-| `MAILJET_SECRET_KEY` | Obligatoria. Contraseña SMTP. | Opcional para desarrollo. |
-| `JAVA_TOOL_OPTIONS` | Opcional. Valor inicial en Compose `-XX:MaxRAMPercentage=65.0`. | Normalmente sin definir. |
+| `GTOG_REQUIRE_EXTERNAL_CONFIG` | `true` en la imagen. Se conserva al desplegar. | Ausente por defecto. Todo arranque con `prod` sigue exigiendo fichero externo. |
+| `SPRING_PROFILES_ACTIVE` | Obligatoria en la imagen. `dev` o `prod` como único perfil. | `dev` por defecto. Los tests seleccionan `test`. |
+| `SPRING_CONFIG_ADDITIONAL_LOCATION` | Obligatoria en la imagen y con `prod` fuera de ella. `file:/etc/gtog/config/application.properties`. | Opcional en desarrollo local y pruebas. |
+| `MONGODB_URI` | Obligatoria con los ejemplos. URI de Atlas, con base omitida o la del perfil. | Obligatoria al conectar. Base omitida o la del perfil. |
+| `PUBLIC_BASE_URL` | Obligatoria con los ejemplos. URL del frontend. En `prod` debe usar HTTPS. | En `dev`, `http://localhost:4200` por defecto. Las pruebas usan la URL local del fixture. |
+| `APP_CORS_ALLOWED_ORIGIN` | Obligatoria con los ejemplos. Un origen sin ruta ni barra final. En `prod` debe usar HTTPS. | En `dev`, `http://localhost:4200` por defecto. |
+| `MAIL_FROM` | Obligatoria en `prod`. Remitente verificado en Mailjet. | Opcional en `dev`. En `test` se usa transporte simulado. |
+| `MAILJET_API_KEY` | Obligatoria en `prod`. Usuario SMTP. | Opcional en `dev`. |
+| `MAILJET_SECRET_KEY` | Obligatoria en `prod`. Contraseña SMTP. | Opcional en `dev`. |
+| `JAVA_TOOL_OPTIONS` | Opcional. Valor inicial recomendado `-XX:MaxRAMPercentage=65.0` con límite de 3 GiB. | Normalmente sin definir. |
 | `TZ` | `UTC` en la imagen. | La ejecución local conserva el entorno del desarrollador. |
 | `APP_INVITATIONS_AUTOMATIC_THREADS` | Opcional. Valor inicial `1`. | Valor común. |
 | `APP_INVITATIONS_AUTOMATIC_QUEUECAPACITY` | Opcional. Valor inicial `50`. | Valor común. |
 | `APP_INVITATIONS_AUTOMATIC_SHUTDOWNSECONDS` | Opcional. Valor inicial `30`. | Valor común. |
 
-Los ficheros de perfiles enlazan estas variables con las propiedades de Spring Boot.
-El servidor SMTP común es `in-v3.mailjet.com:587` con STARTTLS obligatorio. Los límites de
-conexión, lectura y escritura son 5, 10 y 10 segundos. El nombre del remitente por defecto es
-GTog (`app.mail.from-name`). No se pasa configuración real al construir. Produce un fallo
-de arranque cualquier dato obligatorio de producción ausente, y la validación identifica
-la propiedad sin mostrar su valor.
+Los ejemplos mantienen las credenciales fuera del fichero montado y de los repositorios.
+El servidor SMTP común es `in-v3.mailjet.com:587` con STARTTLS obligatorio. Los límites
+de conexión, lectura y escritura son 5, 10 y 10 segundos. El nombre del remitente por
+defecto es GTog. Puerto, límites, nivel de logs y tiempos de espera pueden ajustarse
+desde infraestructura. En producción, el modo de apagado ordenado y los controles
+de cookies, forwarded headers, springdoc, errores, Actuator y SMTP siguen protegidos
+por el backend.
+
+### Ejemplo de fichero externo para dev
+
+```properties
+spring.mongodb.database=gtog_dev
+spring.mongodb.uri=${MONGODB_URI:}
+app.public-base-url=${PUBLIC_BASE_URL:}
+app.cors.allowed-origin=${APP_CORS_ALLOWED_ORIGIN:}
+app.mail.from=${MAIL_FROM:}
+spring.mail.username=${MAILJET_API_KEY:}
+spring.mail.password=${MAILJET_SECRET_KEY:}
+
+server.port=8080
+logging.level.root=INFO
+spring.lifecycle.timeout-per-shutdown-phase=30s
+```
+
+### Ejemplo de fichero externo para prod
+
+```properties
+spring.mongodb.database=gtog_prod
+spring.mongodb.uri=${MONGODB_URI:}
+app.public-base-url=${PUBLIC_BASE_URL:}
+app.cors.allowed-origin=${APP_CORS_ALLOWED_ORIGIN:}
+app.mail.from=${MAIL_FROM:}
+spring.mail.username=${MAILJET_API_KEY:}
+spring.mail.password=${MAILJET_SECRET_KEY:}
+
+server.port=8080
+logging.level.root=INFO
+spring.lifecycle.timeout-per-shutdown-phase=30s
+```
+
+Los controles de producción se aplican aunque el fichero no los enumere. Una
+configuración externa que intente debilitarlos se rechaza al arrancar.
 
 ## Imagen y contrato para gtog_infra
 
@@ -69,16 +134,34 @@ En un entorno autorizado, la construcción prevista para el VPS es:
 docker build --platform linux/amd64 -t gtog:local .
 ```
 
-Ejemplo de comprobación del arranque seguro sin credenciales. La ejecución debe fallar
-por configuración obligatoria ausente:
+Construir una imagen por versión y arquitectura y promover ese mismo artefacto por su
+digest publicado. La etiqueta local de estos dos ejemplos identifica la misma imagen
+en un entorno autorizado.
+Los ficheros `dev.env` y `prod.env` representan fuentes externas de las variables de
+la tabla. Los ficheros `application.properties` corresponden a los ejemplos anteriores.
 
 ```sh
-docker run --rm --platform linux/amd64 gtog:local
+docker run --rm --platform linux/amd64 \
+  --env SPRING_PROFILES_ACTIVE=dev \
+  --env SPRING_CONFIG_ADDITIONAL_LOCATION=file:/etc/gtog/config/application.properties \
+  --env-file /ruta/privada/dev.env \
+  --mount type=bind,src=/ruta/config/dev/application.properties,dst=/etc/gtog/config/application.properties,readonly \
+  gtog:local
+
+docker run --rm --platform linux/amd64 \
+  --env SPRING_PROFILES_ACTIVE=prod \
+  --env SPRING_CONFIG_ADDITIONAL_LOCATION=file:/etc/gtog/config/application.properties \
+  --env-file /ruta/privada/prod.env \
+  --mount type=bind,src=/ruta/config/prod/application.properties,dst=/etc/gtog/config/application.properties,readonly \
+  gtog:local
 ```
 
+Una ejecución de la imagen sin perfil ni fichero debe fallar antes de iniciar el servidor.
+
 Para el futuro Compose, conectar el backend a la red privada de Caddy sin publicar su
-puerto al host. El puerto interno es **8080**. Declarar el perfil `prod`, suministrar los
-valores obligatorios externamente, reservar un límite de **3 GiB** y comenzar con
+puerto al host. El puerto interno inicial es **8080**. Declarar el perfil del
+despliegue y suministrar su configuración externamente. Para producción, reservar un
+límite inicial de **3 GiB** y comenzar con
 `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=65.0`. Mantener una sola instancia mientras la
 coordinación, la revocación y el registro de sesiones dependan de memoria local.
 
@@ -126,7 +209,8 @@ manual y sujeta a cuotas. [Métricas y recuperación](correos-transaccionales.md
 ## Validaciones en entorno autorizado
 
 Quedan pendientes la construcción y ejecución real para `linux/amd64`, la inspección
-del contexto, manifiesto y capas, la búsqueda de vulnerabilidades sobre la imagen
-construida y las comprobaciones en contenedor de usuario, certificados, arranque,
+del contexto, manifiesto y capas, la promoción y ejecución de la misma imagen con
+ambas configuraciones, la búsqueda de vulnerabilidades sobre la imagen construida
+y las comprobaciones en contenedor de usuario, certificados, arranque,
 sonda, memoria y señales. La comprobación HTTPS por Caddy corresponde a los bloques
 posteriores. Esta etapa prepara el backend y su contrato de despliegue.

@@ -23,6 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
+		"spring.config.additional-location=file:${user.dir}/src/test/resources/deployment/application-prod.properties",
 		"MONGODB_URI=mongodb://127.0.0.1/?authSource=admin",
 		"PUBLIC_BASE_URL=https://gtog.example.invalid",
 		"APP_CORS_ALLOWED_ORIGIN=https://gtog.example.invalid",

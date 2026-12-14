@@ -110,9 +110,10 @@ mvn spring-boot:run -Dspring-boot.run.profiles=local
 
 ## Backend en producción
 
-La imagen del backend activa `prod` y requiere configuración externa de Atlas, Mailjet y las
-URLs. Consulta el [contrato de despliegue del backend](docs/despliegue-backend.md) para
-ver las variables, los perfiles, el uso de 8080, las sondas y el apagado ordenado.
+La misma imagen del backend se usa en los distintos entornos. Infraestructura selecciona
+`dev` o `prod` explícitamente, monta el fichero de configuración en solo lectura e inyecta
+las variables del entorno. Consulta el [contrato de despliegue del backend](docs/despliegue-backend.md)
+para ver los dos ejemplos, la precedencia, las sondas y el apagado ordenado.
 
 ## Estructura del proyecto
 

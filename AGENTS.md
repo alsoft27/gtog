@@ -117,8 +117,9 @@ La base de datos es **MongoDB Atlas**, no local. Hace falta la variable de entor
 
 - El perfil por defecto `dev` usa `application-dev.properties` y la base `gtog_dev`.
 - El perfil `test` usa `src/test/resources/application-test.properties` y la base `gtog_test`.
-- El perfil `prod` usa `application-prod.properties` y la base `gtog_prod`, con configuración externa
-  obligatoria. Una URI puede omitir la base o nombrar la del perfil. Ver [despliegue del backend](docs/despliegue-backend.md).
+- El perfil `prod` usa la base `gtog_prod` y exige configuración externa. En la imagen, `dev` también
+  requiere un perfil explícito y un fichero externo. Una URI puede omitir la base o nombrar la
+  del perfil. Ver [despliegue del backend](docs/despliegue-backend.md).
 - En Spring Boot 4 el prefijo de propiedad es `spring.mongodb`, no `spring.data.mongodb` (ese era el de la rama 3.x). Las propiedades son `spring.mongodb.uri` y `spring.mongodb.database`.
 
 En desarrollo, el perfil `local` habilita Swagger UI y OpenAPI generado. Los recorridos `.http`

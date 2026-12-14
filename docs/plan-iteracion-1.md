@@ -914,22 +914,25 @@ desarrollo, con un buzón controlado y autorización para el envío.
 
 Infraestructura inicial de 8.3.1 y 8.3.2 cerrada. La primera publicación sigue pendiente.
 
-**8.3.3.1 · Dockerización y perfiles del backend.** Implementación aprobada y cerrada.
-Se separan `dev`, `test` y `prod`, con guardas de configuración antes de conectar y `local`
-para Swagger. El [contrato de despliegue](despliegue-backend.md) recoge las variables,
-el puerto interno, las sondas y el apagado.
+**8.3.3.1 · Dockerización y perfiles del backend.** Implementación aprobada y cerrada,
+incluida la externalización de la configuración. Una imagen por versión y arquitectura
+sirve para `dev` y `prod`. La imagen exige perfil explícito y fichero externo.
+El desarrollo local fuera del contenedor conserva `dev` por defecto.
+El [contrato de despliegue](despliegue-backend.md) recoge los ejemplos de ambos entornos,
+la precedencia, las validaciones de arranque, las sondas y el apagado.
 
-Quedan pendientes, en un entorno autorizado con Docker, la construcción y ejecución
-de la imagen para `linux/amd64`, la inspección de capas y dependencias, el análisis
-de vulnerabilidades y las pruebas de la sonda, certificados, memoria y apagado en
-contenedor. La disponibilidad de Bash y `/dev/tcp` para la sonda sigue pendiente de
-comprobación en la imagen. 8.3.3.2 y los bloques posteriores siguen pendientes.
+Quedan pendientes la construcción y la ejecución real de la imagen para `linux/amd64`
+en un entorno autorizado con Docker, la promoción del mismo artefacto por digest con
+ambas configuraciones y las comprobaciones de seguridad de la imagen. Estas incluyen
+inspeccionar las capas y dependencias, analizar vulnerabilidades y validar el usuario
+de ejecución y los certificados. También quedan pendientes las pruebas de sonda,
+memoria y apagado en contenedor. 8.3.3.2 y los bloques posteriores siguen pendientes.
 
-La verificación local con `mvn -o clean verify` terminó con 1.426 pruebas, 0 fallos,
-0 errores y 0 omitidas. Las integraciones usaron `gtog_test` y transporte de correo
-simulado. El JAR ejecutable rechazó cinco configuraciones inválidas de producción
-antes de inicializar MongoDB o Tomcat. En la consolidación se comprobó que
-`docs/openapi.json` es idéntico al de la referencia `b164710`. Pasó `git diff --check`.
+La referencia consolidada pasó 1.426 pruebas. Con la externalización, `mvn -o clean verify`
+pasó 1.464 pruebas, con 0 fallos, errores u omisiones. Las integraciones usaron exclusivamente
+`gtog_test` y correo simulado. El JAR ejecutable no contiene los ficheros de producción
+ni de pruebas y rechazó nueve arranques inválidos antes de inicializar MongoDB o Tomcat.
+`docs/openapi.json` sigue idéntico al de la referencia consolidada y pasó `git diff --check`.
 
 Requisitos pendientes antes de publicar:
 

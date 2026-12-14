@@ -12,7 +12,7 @@ RUN groupadd --gid 10001 gtog \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin gtog
 WORKDIR /app
 COPY --from=build /build/target/gtog-0.0.1-SNAPSHOT.jar /app/gtog.jar
-ENV SPRING_PROFILES_ACTIVE=prod TZ=UTC
+ENV GTOG_REQUIRE_EXTERNAL_CONFIG=true TZ=UTC
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/gtog.jar"]
