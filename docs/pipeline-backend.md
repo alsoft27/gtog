@@ -21,11 +21,20 @@ en GHCR. La configuración de ejecución se aporta externamente según el
    resumen de `publish`. Ese valor se entregará a `gtog_infra` en 8.3.4.1.3.
 
 En un paquete privado comprobado, GHCR debe responder explícitamente
-`MANIFEST_UNKNOWN` para considerar que falta la etiqueta. Un 401 o 403 bloquea
-la ejecución. Un 404 ambiguo de Packages requiere comprobar el paquete como
-propietario en GitHub. Si ya existe, se debe corregir el acceso de Actions y
-mantener desmarcada la confirmación de primera publicación. Los resultados sin
-evidencia suficiente se tratan como bloqueantes.
+`MANIFEST_UNKNOWN` para considerar que falta la etiqueta. Si la consulta directa
+de Packages devuelve 404, se lista el espacio personal con `package_type=container`
+y se comprueba la visibilidad en los metadatos de `gtog-backend`. Un error del
+listado o una página incompleta sin el paquete bloquean la ejecución. Un listado
+completo sin coincidencia y un 404 de la consulta anónima requieren además
+`confirm_new_package`. Si el paquete ya existe, se debe corregir el acceso de
+Actions y mantener esa confirmación desmarcada.
+
+La primera ejecución se detuvo en `check-publication` cuando el listado con
+`visibility=private` devolvió HTTP 400 tras el 404 de la consulta directa.
+`validate` y `publish` no llegaron a ejecutarse. Se ha retirado el filtro y se
+ha añadido un diagnóstico con la operación, el estado HTTP, el identificador de
+petición de GitHub cuando es válido y mensajes de una lista conocida. La siguiente
+ejecución autorizada comprobará la compatibilidad con el token real de Actions.
 
 ## Jobs y herramientas
 

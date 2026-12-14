@@ -1,12 +1,13 @@
 """Prueba las decisiones de publicación sin Docker ni servicios externos."""
 import copy
+from contextlib import nullcontext
 from email.message import Message
 import hashlib
 import json
 import os
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import ghcr
 import policy
@@ -106,18 +107,70 @@ class RegistryPolicyTest(unittest.TestCase):
     def test_public_and_denied_packages_are_not_eligible_even_with_confirmation(self):
         for responses in ([self.response(200, {"name": "gtog-backend", "package_type": "container",
                                                 "visibility": "public"})],
-                          [self.response(403)],
-                          [self.response(404), self.response(404), self.response(200)],
-                          [self.response(404), self.response(403)]):
+                          [self.response(404), self.response(200, [
+                              {"name": "gtog-backend", "package_type": "container", "visibility": "public"},
+                          ])],
+                          [self.response(404), self.response(200, []), self.response(200)]):
             with self.subTest(responses=responses), patch.object(ghcr, "api", side_effect=responses), self.assertRaises(
                     ValueError):
                 ghcr.package_exists(True)
 
     def test_private_package_visible_through_an_authorized_listing(self):
         with patch.object(ghcr, "api", side_effect=[self.response(404), self.response(200, [
-            {"name": "gtog-backend", "visibility": "private"},
-        ])]):
+            {"name": "other", "package_type": "container", "visibility": "public"},
+            {"name": "gtog-backend", "package_type": "container", "visibility": "private"},
+        ])]) as api:
             self.assertTrue(ghcr.package_exists(False))
+        self.assertEqual(api.call_args_list, [
+            call(ghcr.PRIVATE_PACKAGE), call(f"{ghcr.PACKAGE_API}?package_type=container&per_page=100"),
+        ])
+
+    def test_listing_errors_cannot_enable_first_publication(self):
+        for status in (400, 401, 403, 404):
+            with self.subTest(status=status), patch.object(ghcr, "api", side_effect=[
+                self.response(404), self.response(status),
+            ]) as api, self.assertRaisesRegex(ValueError, rf"listado\) \(HTTP {status}\)"):
+                ghcr.package_exists(True)
+            self.assertEqual(api.call_count, 2)
+
+    def test_direct_or_public_authentication_failures_block_first_publication(self):
+        for status in (401, 403):
+            for prefix in ([], [self.response(404), self.response(200, [])]):
+                with self.subTest(status=status, public=bool(prefix)), patch.object(
+                        ghcr, "api", side_effect=[*prefix, self.response(status)]), self.assertRaisesRegex(
+                            ValueError, rf"HTTP {status}.*Autenticación o acceso rechazado"):
+                    ghcr.package_exists(True)
+
+    def test_incomplete_listing_without_the_target_cannot_enable_first_publication(self):
+        headers = {"Link": '<https://api.github.com/users/alsoft27/packages?page=2>; rel="next"'}
+        with patch.object(ghcr, "api", side_effect=[
+            self.response(404), self.response(200, [], headers),
+        ]) as api, self.assertRaisesRegex(ValueError, "inaccesible"):
+            ghcr.package_exists(True)
+        self.assertEqual(api.call_count, 2)
+
+    def test_diagnostics_only_show_known_details_and_valid_request_ids(self):
+        secret = "synthetic-token-never-log"
+        signed_url = f"https://example.invalid/blob?sig={secret}"
+        request_id = "ABCD:1234:0C45:DCBA:12345678"
+        headers = {"X-GitHub-Request-Id": request_id, "Authorization": f"Bearer {secret}", "Location": signed_url}
+        body = {"message": "Validation Failed", "documentation_url": signed_url, "errors": [
+            {"field": "visibility", "code": "invalid", "value": secret},
+            {"field": secret, "code": secret, "message": signed_url},
+        ]}
+        with patch.object(ghcr, "api", side_effect=[
+            self.response(404), self.response(400, body, headers),
+        ]), self.assertRaises(ValueError) as error:
+            ghcr.package_exists(True)
+        diagnostic = str(error.exception)
+        for expected in ("GitHub Packages (listado)", "HTTP 400", f"X-GitHub-Request-Id={request_id}", "visibility"):
+            self.assertIn(expected, diagnostic)
+        for sensitive in (secret, signed_url, "Authorization", "Location"):
+            self.assertNotIn(sensitive, diagnostic)
+
+        with self.assertRaises(ValueError) as error:
+            ghcr.check_status(self.response(400, {"message": secret}, {"X-GitHub-Request-Id": secret}), "Consulta")
+        self.assertEqual(str(error.exception), "Consulta (HTTP 400). Respuesta inesperada.")
 
     def test_only_explicit_manifest_unknown_can_mean_missing_tag(self):
         token = self.response(200, {"token": "synthetic"})
@@ -128,7 +181,7 @@ class RegistryPolicyTest(unittest.TestCase):
                 self.assertIsNone(ghcr.manifest("a" * 40))
             with patch.object(ghcr, "request", side_effect=[
                 token, self.response(404, {"errors": [{"code": "NAME_UNKNOWN"}]})
-            ]), self.assertRaisesRegex(ValueError, "ambiguo"):
+            ]), self.assertRaisesRegex(ValueError, "HTTP 404.*no reconoce"):
                 ghcr.manifest("a" * 40)
 
     def test_checks_manifest_content_and_config_as_distinct_hashes(self):
@@ -167,6 +220,42 @@ class RegistryPolicyTest(unittest.TestCase):
         with patch.object(ghcr, "api", side_effect=[self.response(200, {"workflow_runs": [run]}),
                                                      self.response(200, {"artifacts": []})]):
             self.assertFalse(ghcr.verified_publication("a" * 40, {}))
+
+    def test_preflight_rejects_an_existing_tag_without_a_verified_receipt(self):
+        with patch.object(ghcr, "api", return_value=self.response(200, {"full_name": ghcr.REPO})), patch.object(
+                ghcr, "package_exists", return_value=True), patch.object(
+                ghcr, "manifest", return_value={"digest": "sha256:" + "1" * 64}), patch.object(
+                ghcr, "verified_publication", return_value=False), self.assertRaisesRegex(ValueError, "sin recibo"):
+            ghcr.preflight("a" * 40, True)
+
+    def test_recovery_verifies_by_digest_without_pushing_or_issuing_receipt_on_mismatch(self):
+        revision = "a" * 40
+        config = "sha256:" + "0" * 64
+        digest = "sha256:" + "1" * 64
+        remote = {"config_id": config, "digest": digest}
+        reference = f"{ghcr.IMAGE}@{digest}"
+        for attempt, final_digest in (("2", digest), ("2", "sha256:" + "2" * 64), ("1", digest)):
+            with self.subTest(attempt=attempt, final_digest=final_digest), patch.dict(os.environ, {
+                "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_ACTOR": "owner", "GH_TOKEN": "synthetic",
+            }), patch.object(ghcr, "validated_archive", return_value={
+                "config_id": config, "validation_attempt": "1",
+            }), patch.object(ghcr, "verify_docker_image"), patch.object(
+                ghcr.tempfile, "TemporaryDirectory", return_value=nullcontext("synthetic")), patch.object(
+                ghcr, "package_exists", return_value=True), patch.object(
+                ghcr, "manifest", side_effect=[remote, {**remote, "digest": final_digest}]), patch.object(
+                ghcr, "docker"), patch.object(ghcr, "docker_json", return_value=[{"RepoDigests": [reference]}]), patch.object(
+                ghcr, "write_json") as receipt, patch.object(ghcr, "summary"):
+                if attempt == "2" and final_digest == digest:
+                    ghcr.publish(revision, False)
+                    self.assertEqual(receipt.call_args.args[1]["digest"], digest)
+                else:
+                    with self.assertRaises(ValueError):
+                        ghcr.publish(revision, False)
+                    receipt.assert_not_called()
+                commands = [item.args for item in ghcr.docker.call_args_list]
+                self.assertFalse(any(args[0] == "push" for args in commands))
+                if attempt == "2":
+                    self.assertIn(("pull", "--platform", "linux/amd64", reference), commands)
 
     def test_tampered_archive_or_different_validation_never_passes(self):
         sha = "a" * 64

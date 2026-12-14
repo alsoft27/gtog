@@ -944,6 +944,11 @@ Las 1.464 pruebas del backend son la referencia del control de publicación.
 La transferencia del contrato a `gtog_infra` queda para 8.3.4.1.3. La promoción
 por digest, los recursos, Atlas real, HTTPS y Caddy permanecen pendientes.
 
+La primera ejecución se detuvo en `check-publication` por un HTTP 400 al listar los
+paquetes de la cuenta personal tras el 404 de la consulta directa. Se ha retirado el
+filtro de visibilidad del listado y se ha añadido un diagnóstico saneado. El bloque
+sigue abierto hasta verificar la primera publicación satisfactoria.
+
 Requisitos pendientes antes de publicar:
 
 - Limitar por ruta e IP las peticiones de autenticación y operaciones públicas, incluida recuperación.

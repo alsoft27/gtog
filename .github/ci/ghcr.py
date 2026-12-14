@@ -29,6 +29,25 @@ MANIFEST_TYPES = {"application/vnd.oci.image.manifest.v1+json",
 MANUAL = ("No se puede distinguir un paquete inexistente de uno inaccesible. "
           "Comprueba su existencia y visibilidad como propietario en GitHub Packages. "
           "Si existe, concede acceso a alsoft27/gtog. Confirma la primera publicación solo si no existe.")
+REQUEST_ID = re.compile(r"[0-9a-f]{1,16}(?::[0-9a-f]{1,16}){3,5}", re.IGNORECASE)
+ERROR_MESSAGES = {
+    "Bad credentials": "Credenciales rechazadas.",
+    "Requires authentication": "La operación requiere autenticación.",
+    "Resource not accessible by integration": "La instalación no tiene acceso al recurso.",
+    "Not Found": "Recurso no visible con esta credencial.",
+    "Bad Request": "GitHub rechazó la petición.",
+    "Validation Failed": "GitHub rechazó los parámetros de la petición.",
+    "The value of `per_page` multiplied by `page` cannot be greater than 10000.":
+        "La paginación supera el límite de GitHub.",
+}
+ERROR_CODES = {
+    "DENIED": "El registro denegó el acceso.",
+    "UNAUTHORIZED": "El registro requiere autenticación.",
+    "NAME_UNKNOWN": "El registro no reconoce el nombre del paquete.",
+    "MANIFEST_UNKNOWN": "El registro no encuentra el manifiesto solicitado.",
+}
+QUERY_FIELDS = {"visibility", "package_type", "page", "per_page"}
+VALIDATION_CODES = {"invalid", "missing", "missing_field"}
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -58,53 +77,95 @@ def api(url, token=True):
     return request(url, f'Bearer {os.environ["GH_TOKEN"]}' if token else None)
 
 
-def check_status(status, service):
-    require(status not in (401, 403), f"{service} rechazó la autenticación o el permiso de acceso.")
-    require(status == 200, f"Respuesta ambigua de {service} (HTTP {status}).")
+def error_detail(headers, raw):
+    details = []
+    request_id = headers.get("X-GitHub-Request-Id", "")
+    if REQUEST_ID.fullmatch(request_id):
+        details.append(f"X-GitHub-Request-Id={request_id}.")
+    try:
+        body = json.loads(raw) if len(raw) <= 16_384 else None
+    except (ValueError, RecursionError):
+        return " ".join(details)
+    if isinstance(body, dict):
+        message = body.get("message")
+        if isinstance(message, str) and message in ERROR_MESSAGES:
+            details.append(ERROR_MESSAGES[message])
+        errors = body.get("errors")
+        if isinstance(errors, list):
+            for error in errors[:10]:
+                if not isinstance(error, dict):
+                    continue
+                code, field = error.get("code"), error.get("field")
+                if isinstance(code, str) and code in ERROR_CODES:
+                    details.append(ERROR_CODES[code])
+                elif isinstance(code, str) and code in VALIDATION_CODES and isinstance(field, str) and field in QUERY_FIELDS:
+                    details.append(f"GitHub señaló un problema con el parámetro {field}.")
+    return " ".join(dict.fromkeys(details))
+
+
+def check_status(response, operation, expected=200):
+    status, headers, raw = response
+    if status == expected:
+        return
+    reason = "Autenticación o acceso rechazado." if status in (401, 403) else "Respuesta inesperada."
+    detail = error_detail(headers, raw)
+    raise ValueError(f"{operation} (HTTP {status}). {reason} {detail}".rstrip())
+
+
+def require_private_package(package):
+    require(isinstance(package, dict) and package.get("name") == "gtog-backend"
+            and package.get("package_type") == "container", "El paquete no corresponde a la imagen configurada.")
+    require(package.get("visibility") == "private", "La publicación exige un paquete privado.")
 
 
 def package_exists(allow_first):
-    status, _, raw = api(PRIVATE_PACKAGE)
-    if status == 404:
-        # El endpoint para usuarios individuales puede mostrar un paquete privado mediante el listado autorizado.
-        query = urlencode({"package_type": "container", "visibility": "private", "per_page": 100})
-        status, headers, raw = api(f"{PACKAGE_API}?{query}")
-        if status == 200:
-            packages = json.loads(raw)
-            require(isinstance(packages, list), "Listado de paquetes inesperado.")
-            if any(package.get("name") == "gtog-backend" and package.get("visibility") == "private"
-                   for package in packages):
-                return True
-            require('rel="next"' not in headers.get("Link", ""), MANUAL)
-        elif status != 404:
-            check_status(status, "GitHub Packages (listado)")
-        public, _, _ = api(PRIVATE_PACKAGE, token=False)
-        require(public != 200, "El paquete es públicamente accesible. La publicación está bloqueada.")
-        require(public == 404 and allow_first, MANUAL)
-        return False
+    response = api(PRIVATE_PACKAGE)
+    if response[0] != 404:
+        check_status(response, "GitHub Packages (consulta del paquete)")
+        require_private_package(json.loads(response[2]))
+        return True
 
-    check_status(status, "GitHub Packages")
-    package = json.loads(raw)
-    require(package.get("name") == "gtog-backend" and package.get("package_type") == "container",
-            "El paquete no corresponde a la imagen configurada.")
-    require(package.get("visibility") == "private", "La publicación exige un paquete privado.")
-    return True
+    # El listado autorizado puede mostrar el paquete privado aunque la consulta directa devuelva 404.
+    query = urlencode({"package_type": "container", "per_page": 100})
+    listing = api(f"{PACKAGE_API}?{query}")
+    check_status(listing, "GitHub Packages (listado)")
+    _, headers, raw = listing
+    packages = json.loads(raw)
+    require(isinstance(packages, list) and all(isinstance(package, dict) for package in packages),
+            "Listado de paquetes inesperado.")
+    matches = [package for package in packages if package.get("name") == "gtog-backend"]
+    require(len(matches) <= 1, "El listado devolvió varios candidatos para gtog-backend.")
+    if matches:
+        require_private_package(matches[0])
+        return True
+
+    require('rel="next"' not in headers.get("Link", ""), MANUAL)
+    public = api(PRIVATE_PACKAGE, token=False)
+    require(public[0] != 200, "El paquete es públicamente accesible. La publicación está bloqueada.")
+    check_status(public, "GitHub Packages (consulta pública)", expected=404)
+    require(allow_first, MANUAL)
+    return False
 
 
 def manifest(revision):
     auth = base64.b64encode(f'{os.environ["GITHUB_ACTOR"]}:{os.environ["GH_TOKEN"]}'.encode()).decode()
     query = urlencode({"service": "ghcr.io", "scope": f"repository:{PACKAGE}:pull"})
-    status, _, raw = request(f"https://ghcr.io/token?{query}", f"Basic {auth}")
-    check_status(status, "GHCR (token de lectura)")
-    token = json.loads(raw)["token"]
-    status, headers, raw = request(f"https://ghcr.io/v2/{PACKAGE}/manifests/sha-{revision}",
-                                   f"Bearer {token}", ", ".join(sorted(MANIFEST_TYPES)))
+    response = request(f"https://ghcr.io/token?{query}", f"Basic {auth}")
+    check_status(response, "GHCR (token de lectura)")
+    token = json.loads(response[2])["token"]
+    response = request(f"https://ghcr.io/v2/{PACKAGE}/manifests/sha-{revision}",
+                       f"Bearer {token}", ", ".join(sorted(MANIFEST_TYPES)))
+    status, headers, raw = response
     if status == 404:
-        errors = json.loads(raw).get("errors")
-        require(isinstance(errors, list) and errors and all(error.get("code") == "MANIFEST_UNKNOWN" for error in errors),
-                "GHCR devolvió un 404 ambiguo. Comprueba el acceso del repositorio al paquete.")
-        return None
-    check_status(status, "GHCR (manifiesto)")
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            body = None
+        errors = body.get("errors") if isinstance(body, dict) else None
+        if isinstance(errors, list) and errors and all(
+                isinstance(error, dict) and error.get("code") == "MANIFEST_UNKNOWN" for error in errors):
+            return None
+    check_status(response, "GHCR (manifiesto, comprueba el acceso al paquete)")
     data = json.loads(raw)
     digest = headers.get("Docker-Content-Digest")
     require(digest == "sha256:" + hashlib.sha256(raw).hexdigest(), "Digest de manifiesto distinto del contenido.")
@@ -116,12 +177,14 @@ def manifest(revision):
 
 
 def receipt_data(artifact_id):
-    status, headers, _ = api(f"{API}/actions/artifacts/{artifact_id}/zip")
-    require(status == 302 and "Location" in headers, "No se puede descargar el recibo de publicación.")
+    response = api(f"{API}/actions/artifacts/{artifact_id}/zip")
+    check_status(response, "GitHub Actions (ubicación del recibo)", expected=302)
+    headers = response[1]
+    require("Location" in headers, "No se puede descargar el recibo de publicación.")
     # La URL de descarga ya está firmada. Nunca reenviar GITHUB_TOKEN al almacén de artefactos.
-    status, _, raw = request(headers["Location"], limit=128_000)
-    check_status(status, "GitHub Actions (recibo)")
-    with ZipFile(BytesIO(raw)) as archive:
+    response = request(headers["Location"], limit=128_000)
+    check_status(response, "GitHub Actions (descarga del recibo)")
+    with ZipFile(BytesIO(response[2])) as archive:
         entry = archive.getinfo("publication-receipt.json")
         require(entry.file_size <= 16_000, "Tamaño inesperado del recibo.")
         return json.loads(archive.read(entry))
@@ -148,16 +211,16 @@ def receipt_matches(receipt, run, revision, remote):
 def verified_publication(revision, remote):
     query = urlencode({"event": "workflow_dispatch", "status": "success", "head_sha": revision,
                        "branch": "main", "per_page": 100})
-    status, _, raw = api(f"{API}/actions/workflows/{WORKFLOW}/runs?{query}")
-    check_status(status, "GitHub Actions (ejecuciones)")
-    for run in json.loads(raw)["workflow_runs"]:
+    response = api(f"{API}/actions/workflows/{WORKFLOW}/runs?{query}")
+    check_status(response, "GitHub Actions (ejecuciones)")
+    for run in json.loads(response[2])["workflow_runs"]:
         if (run["head_sha"], run["head_branch"], run["conclusion"], run["head_repository"]["full_name"],
                 run["event"], run["path"]) != (revision, "main", "success", REPO, "workflow_dispatch",
                                               f".github/workflows/{WORKFLOW}"):
             continue
-        status, _, raw = api(f'{API}/actions/runs/{run["id"]}/artifacts?per_page=100')
-        check_status(status, "GitHub Actions (artefactos)")
-        for artifact in json.loads(raw)["artifacts"]:
+        response = api(f'{API}/actions/runs/{run["id"]}/artifacts?per_page=100')
+        check_status(response, "GitHub Actions (artefactos)")
+        for artifact in json.loads(response[2])["artifacts"]:
             if (artifact["name"] == f'publication-receipt-{run["run_attempt"]}'
                     and not artifact["expired"] and receipt_matches(receipt_data(artifact["id"]), run, revision, remote)):
                 return True
@@ -173,9 +236,9 @@ def record_checkout(revision):
 
 
 def preflight(revision, allow_first):
-    status, _, raw = api(API)
-    check_status(status, "GitHub (repositorio)")
-    require(json.loads(raw).get("full_name") == REPO, "No se pudo acreditar el acceso al repositorio.")
+    response = api(API)
+    check_status(response, "GitHub (repositorio)")
+    require(json.loads(response[2]).get("full_name") == REPO, "No se pudo acreditar el acceso al repositorio.")
     exists = package_exists(allow_first)
     remote = manifest(revision) if exists else None
     if remote:
