@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 // Contexto completo, sin perfil test ni credenciales y sin conexiones SMTP o Mongo.
 @SpringBootTest(properties = {
-		"spring.profiles.active=", "MAILJET_API_KEY=", "MAILJET_SECRET_KEY=", "app.mail.from=",
+		"spring.profiles.active=dev", "spring.mongodb.uri=mongodb://127.0.0.1", "MAILJET_API_KEY=", "MAILJET_SECRET_KEY=", "app.mail.from=",
 		"spring.autoconfigure.exclude=org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration,"
 				+ "org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration,"
 				+ "org.springframework.boot.data.mongodb.autoconfigure.DataMongoRepositoriesAutoConfiguration" })

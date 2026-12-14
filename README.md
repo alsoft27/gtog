@@ -39,10 +39,10 @@ Este repositorio es solo el backend. La especificación funcional completa vive 
    export MONGODB_URI="mongodb+srv://usuario:contraseña@cluster.mongodb.net/?retryWrites=true&w=majority"
    ```
 
-   La aplicación usa `gtog_dev` como base de datos en desarrollo y `gtog_test` en los tests de integración
-   (misma URI, base distinta — ver `application.properties` / `application-test.properties`).
+   La URI puede omitir la base o incluir la del perfil. `dev` usa `gtog_dev`, `test` usa `gtog_test`
+   y `prod` usa `gtog_prod`. La aplicación comprueba la selección antes de inicializar MongoDB.
 
-2. Arranca la aplicación:
+2. Arranca la aplicación con el perfil predeterminado `dev`:
 
    ```bash
    mvn spring-boot:run
@@ -107,6 +107,12 @@ mvn spring-boot:run -Dspring-boot.run.profiles=local
   componentes. El indicador propio comprueba la conexión a la base configurada.
 
 ---
+
+## Backend en producción
+
+La imagen del backend activa `prod` y requiere configuración externa de Atlas, Mailjet y las
+URLs. Consulta el [contrato de despliegue del backend](docs/despliegue-backend.md) para
+ver las variables, los perfiles, el uso de 8080, las sondas y el apagado ordenado.
 
 ## Estructura del proyecto
 

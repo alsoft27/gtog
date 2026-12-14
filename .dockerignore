@@ -1,0 +1,13 @@
+# Lista de inclusión para Maven y los recursos de ejecución.
+**
+!pom.xml
+!mvnw
+!.mvn/wrapper/maven-wrapper.properties
+!src/main/java/**/*.java
+!src/main/resources/META-INF/spring.factories
+!src/main/resources/application.properties
+!src/main/resources/application-dev.properties
+!src/main/resources/application-prod.properties
+!src/main/resources/ical4j.properties
+!src/main/resources/mail/gtog-logo-oficial.png
+!src/main/resources/mail/message.html

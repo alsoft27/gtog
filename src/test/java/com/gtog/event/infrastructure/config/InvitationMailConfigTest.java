@@ -5,9 +5,9 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.condition.ConditionEvaluationReport;
 import org.springframework.boot.mail.autoconfigure.MailHealthContributorAutoConfiguration;
 import org.springframework.boot.mail.autoconfigure.MailSenderAutoConfiguration;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
-import org.springframework.core.io.support.ResourcePropertySource;
 
 import com.gtog.event.domain.port.out.EmailSenderPort;
 import com.gtog.event.domain.model.InvitationEmail;
@@ -18,12 +18,7 @@ import static org.assertj.core.api.Assertions.*;
 
 class InvitationMailConfigTest {
 	private final ApplicationContextRunner runner = new ApplicationContextRunner()
-			.withInitializer(context -> {
-				try {
-					context.getEnvironment().getPropertySources().addLast(new ResourcePropertySource("classpath:application.properties"));
-				}
-				catch (java.io.IOException exception) { throw new java.io.UncheckedIOException(exception); }
-			})
+			.withInitializer(new ConfigDataApplicationContextInitializer())
 			.withConfiguration(AutoConfigurations.of(MailSenderAutoConfiguration.class, MailHealthContributorAutoConfiguration.class))
 			.withUserConfiguration(InvitationMailConfig.class)
 			.withPropertyValues("spring.mail.username=", "spring.mail.password=", "app.mail.from=");
@@ -54,7 +49,7 @@ class InvitationMailConfigTest {
 
 	@Test
 	void testProfileAlwaysUsesTheFakeEvenWithCredentialsPresent() {
-		runner.withInitializer(context -> context.getEnvironment().setActiveProfiles("test"))
+		runner.withPropertyValues("spring.profiles.active=test")
 				.withUserConfiguration(CapturingEmailSenderAdapter.class)
 				.withPropertyValues("spring.mail.username=fake-key", "spring.mail.password=fake-secret", "app.mail.from=sender@example.com")
 				.run(context -> {

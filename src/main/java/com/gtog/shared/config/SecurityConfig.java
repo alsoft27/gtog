@@ -46,18 +46,22 @@ import com.gtog.shared.security.ProblemDetailSessionExpiredStrategy;
 @EnableWebSecurity
 public class SecurityConfig {
 
-	@Value("${app.cors.allowed-origin:http://localhost:4200}")
+	@Value("${app.cors.allowed-origin}")
 	private String allowedOrigin;
 
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http, ProblemDetailAccessDeniedHandler accessDeniedHandler,
 			ProblemDetailAuthenticationEntryPoint authenticationEntryPoint, SessionAuthenticationStrategy sessionAuthenticationStrategy,
 			SessionRegistry sessionRegistry, ProblemDetailSessionExpiredStrategy expiredStrategy, Environment environment) throws Exception {
+		var csrfCookies = CookieCsrfTokenRepository.withHttpOnlyFalse();
+		if (environment.matchesProfiles("prod")) {
+			csrfCookies.setCookieCustomizer(cookie -> cookie.secure(true).sameSite("Lax"));
+		}
 		http
 			.cors(cors -> cors.configurationSource(corsConfigurationSource()))
 			.csrf(csrf -> csrf
 				.ignoringRequestMatchers(anonymousInvitation())
-				.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+				.csrfTokenRepository(csrfCookies)
 				.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
 				// Se conserva el valor crudo y la cookie existente: autenticar no ejecuta CsrfAuthenticationStrategy.
 				.sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))

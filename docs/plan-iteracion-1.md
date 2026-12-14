@@ -912,7 +912,26 @@ desarrollo, con un buzón controlado y autorización para el envío.
 
 ### Bloque 8.3 · Requisitos previos a publicar
 
-Pendiente de inicio. Estos requisitos siguen bloqueando la primera publicación.
+Infraestructura inicial de 8.3.1 y 8.3.2 cerrada. La primera publicación sigue pendiente.
+
+**8.3.3.1 · Dockerización y perfiles del backend.** Implementación aprobada y cerrada.
+Se separan `dev`, `test` y `prod`, con guardas de configuración antes de conectar y `local`
+para Swagger. El [contrato de despliegue](despliegue-backend.md) recoge las variables,
+el puerto interno, las sondas y el apagado.
+
+Quedan pendientes, en un entorno autorizado con Docker, la construcción y ejecución
+de la imagen para `linux/amd64`, la inspección de capas y dependencias, el análisis
+de vulnerabilidades y las pruebas de la sonda, certificados, memoria y apagado en
+contenedor. La disponibilidad de Bash y `/dev/tcp` para la sonda sigue pendiente de
+comprobación en la imagen. 8.3.3.2 y los bloques posteriores siguen pendientes.
+
+La verificación local con `mvn -o clean verify` terminó con 1.426 pruebas, 0 fallos,
+0 errores y 0 omitidas. Las integraciones usaron `gtog_test` y transporte de correo
+simulado. El JAR ejecutable rechazó cinco configuraciones inválidas de producción
+antes de inicializar MongoDB o Tomcat. En la consolidación se comprobó que
+`docs/openapi.json` es idéntico al de la referencia `b164710`. Pasó `git diff --check`.
+
+Requisitos pendientes antes de publicar:
 
 - Limitar por ruta e IP las peticiones de autenticación y operaciones públicas, incluida recuperación.
   Proteger específicamente el alta pública de invitados frente al agotamiento de plazas.
