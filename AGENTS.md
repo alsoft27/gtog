@@ -113,7 +113,7 @@ mvn test
 mvn spring-boot:run
 ```
 
-La base de datos es **MongoDB Atlas**, no local. Hace falta la variable de entorno `MONGODB_URI` (la cadena de conexión de Atlas, sin base o con la base del perfil) en el entorno antes de arrancar la aplicación o de lanzar los tests de integración. Nunca la pongas en un archivo versionado: lleva credenciales.
+En el Mac se usa **MongoDB Atlas**. Hace falta la variable de entorno `MONGODB_URI` (la cadena de conexión de Atlas, sin base o con la base del perfil) antes de arrancar la aplicación o de lanzar los tests de integración. Nunca la pongas en un archivo versionado: lleva credenciales. GitHub Actions usa exclusivamente un Replica Set efímero para las integraciones y otro separado para arrancar la imagen con configuraciones ficticias. Ver [pipeline del backend](docs/pipeline-backend.md).
 
 - El perfil por defecto `dev` usa `application-dev.properties` y la base `gtog_dev`.
 - El perfil `test` usa `src/test/resources/application-test.properties` y la base `gtog_test`.
@@ -300,7 +300,7 @@ OpenAPI generado por springdoc y Swagger UI solo se habilitan con el perfil `loc
 - Ejecuta Maven siempre en primer plano y de una en una, nunca con & ni dos a la vez (comparten gtog_test y se borran los datos). No hace falta comprobar procesos antes de cada ejecución. Solo si una ejecución se interrumpió, antes de la siguiente comprueba que no queda ningún Maven o surefire de este repositorio, mostrando solo pid, tiempo y nombre del ejecutable.
 
 - Dominio y casos de uso: tests unitarios planos, sin contexto de Spring. Deben ser rápidos, y la arquitectura hexagonal es justamente lo que lo permite: si un test de caso de uso necesita Spring, las dependencias están mal.
-- Adaptadores y flujos completos: tests de integración con `@SpringBootTest @ActiveProfiles("test")` contra MongoDB Atlas (base `gtog_test`). La conexión está en `src/test/resources/application-test.properties`. Hace falta `MONGODB_URI` en el entorno antes de lanzar los tests (ver sección Comandos). Nada de Mongo embebido.
+- Adaptadores y flujos completos: tests de integración con `@SpringBootTest @ActiveProfiles("test")` exclusivamente sobre `gtog_test`. La conexión en `src/test/resources/application-test.properties` usa `MONGODB_URI`: Atlas en el Mac y el Replica Set de un nodo en GitHub Actions. Nada de Mongo embebido. No ejecutar Docker ni instalar herramientas en el Mac corporativo.
 - También en los tests de integración, inyecta los beans por constructor en campos `final`, con `@TestConstructor(autowireMode = ALL)`, sin `@Autowired` en campos. `@MockitoBean` y `@MockitoSpyBean` se mantienen para declarar los dobles del contexto.
 - El ejecutor de correo de autenticación es síncrono y el transporte es falso en tests. Si un test necesita un anfitrión activo, siembra una cuenta verificada o completa la activación con el correo capturado.
 - Los tests de integración limpian las colecciones que usan antes de cada test (`@BeforeEach`) para no depender del orden de ejecución.
@@ -316,6 +316,7 @@ OpenAPI generado por springdoc y Swagger UI solo se habilitan con el perfil `loc
 - No hagas commit sin que `mvn clean verify` pase en verde antes de cada uno.
 - Un commit que solo modifica Markdown y no cambia src, pom.xml ni configuración no requiere repetir la suite si la última sigue en verde sobre el mismo código; compruébalo con git diff --stat y git status --short. Si aparece cualquier fichero que no sea Markdown, ejecuta la suite.
 - Sin push salvo petición expresa del usuario.
+- El pipeline de imagen solo se activa manualmente en GitHub, desde `main` y con autorización expresa. No despliega ni accede al VPS.
 - Nunca subas `.env`, credenciales ni la clave de Google Maps.
 
 ---

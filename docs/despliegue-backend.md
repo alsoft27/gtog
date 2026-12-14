@@ -116,23 +116,28 @@ configuración externa que intente debilitarlos se rechaza al arrancar.
 El `Dockerfile` usa `eclipse-temurin:25.0.5_8-jdk-noble` para construir con el Maven Wrapper
 versionado (Maven 3.9.16). Primero copia el POM y el Wrapper para reutilizar la capa de
 dependencias. Después empaqueta un JAR Spring Boot a partir de `src/main`, sin ejecutar
-pruebas ni usar credenciales. La pipeline futura ejecutará las pruebas antes de publicar
-la imagen. El contexto permite solo el POM, el Wrapper, fuentes Java y los recursos de
+pruebas ni usar credenciales. El [pipeline manual](pipeline-backend.md) ejecuta las pruebas,
+comprueba la imagen y la analiza antes de publicarla. El contexto permite solo el POM, el Wrapper, fuentes Java y los recursos de
 ejecución enumerados en `.dockerignore`.
 
 La etapa de ejecución copia el JAR a `/app/gtog.jar` sobre
 `eclipse-temurin:25.0.5_8-jre-noble`. Usa `10001:10001`, UTC y los certificados de
 confianza de la imagen oficial. El proceso principal es Java con un `ENTRYPOINT` en
-formato exec. Las etiquetas fijan edición y versión. Antes de publicar en CI/CD, verificar
-los manifiestos y fijar los digests aprobados para la arquitectura publicada o para el
-índice multiplataforma. Las actualizaciones de base requieren revisión de parches,
-reconstrucción y análisis de la imagen.
+formato exec. Las etiquetas fijan edición y versión. El pipeline registra los digests
+de las bases resueltas cuando Buildx suministra su procedencia. La fijación de las bases
+por digest requiere revisión del manifiesto y aprobación expresa. Sus actualizaciones
+requieren revisión de parches, reconstrucción y análisis de la imagen.
 
-En un entorno autorizado, la construcción prevista para el VPS es:
+En un entorno autorizado, una construcción diagnóstica local puede verificar el Dockerfile:
 
 ```sh
 docker build --platform linux/amd64 -t gtog:local .
 ```
+
+Para desplegar, `gtog_infra` consumirá exclusivamente el artefacto validado y
+publicado en GHCR como `ghcr.io/alsoft27/gtog-backend@sha256:<digest>`. Se promoverá
+esa misma referencia entre entornos. La configuración, los secretos, los permisos de
+descarga y los recursos del contenedor se aportarán desde infraestructura.
 
 Construir una imagen por versión y arquitectura y promover ese mismo artefacto por su
 digest publicado. La etiqueta local de estos dos ejemplos identifica la misma imagen

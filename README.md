@@ -115,6 +115,11 @@ La misma imagen del backend se usa en los distintos entornos. Infraestructura se
 las variables del entorno. Consulta el [contrato de despliegue del backend](docs/despliegue-backend.md)
 para ver los dos ejemplos, la precedencia, las sondas y el apagado ordenado.
 
+El [pipeline manual del backend](docs/pipeline-backend.md) usa un MongoDB efímero aislado,
+ejecuta la misma suite Maven, construye una sola imagen `linux/amd64`, comprueba sus arranques
+y la examina con Trivy antes de publicarla en GHCR. La referencia de despliegue usa el digest
+del manifiesto. La primera ejecución requiere autorización del propietario.
+
 ## Estructura del proyecto
 
 Arquitectura hexagonal, un hexágono por contexto de negocio:

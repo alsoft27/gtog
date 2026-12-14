@@ -1,0 +1,163 @@
+name: Imagen del backend
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_new_package:
+        description: He comprobado como propietario que gtog-backend todavía no existe en GHCR
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: gtog-backend-ghcr
+  cancel-in-progress: false
+
+env:
+  BACKEND_IMAGE: ghcr.io/alsoft27/gtog-backend
+  MONGO_IMAGE: mongo:8.0.40-noble
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  check-publication:
+    if: github.repository == 'alsoft27/gtog' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+      actions: read
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Comprobar la publicación existente
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIRM_NEW_PACKAGE: ${{ inputs.confirm_new_package }}
+        run: python3 .github/ci/ghcr.py check
+
+  validate:
+    needs: check-publication
+    if: needs.check-publication.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.archive.outputs.artifact-id }}
+      archive-sha: ${{ steps.image.outputs.archive-sha }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: 25.0.5+8
+          architecture: x64
+          cache: maven
+      - name: Versiones del runner y del Wrapper
+        run: |
+          {
+            printf '### Revisión `%s`\n' "$GITHUB_SHA"
+            echo '~~~'
+            uname -m
+            java -version
+            ./mvnw --version
+            docker version --format 'Docker cliente {{.Client.Version}} / servidor {{.Server.Version}}'
+            docker buildx version
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY" 2>&1
+          test "$(uname -m)" = x86_64
+      - name: Probar la política de Trivy y las comprobaciones de GHCR
+        run: python3 -B .github/ci/test_policy.py
+      - name: Ejecutar Maven con MongoDB efímero
+        id: maven
+        run: bash .github/ci/containers.sh maven
+      - name: Generar informes de pruebas saneados
+        if: always()
+        run: python3 .github/ci/policy.py junit
+      - name: Conservar informes de pruebas
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: backend-tests-${{ github.run_attempt }}
+          path: execution-logs/ci/junit/
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Comprobar el resultado de la suite
+        run: python3 .github/ci/policy.py test-gate
+      - name: Construir una vez y validar el contenedor
+        id: image
+        run: bash .github/ci/containers.sh image
+      - name: Analizar la imagen y aplicar la política
+        id: scan
+        run: bash .github/ci/containers.sh scan
+      - name: Conservar el informe de Trivy saneado
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-report-${{ github.run_attempt }}
+          path: execution-logs/ci/trivy-report.json
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Transferir la imagen validada
+        id: archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: backend-image-${{ github.run_attempt }}
+          path: |
+            execution-logs/ci/image/backend.tar
+            execution-logs/ci/image/identity.json
+          retention-days: 1
+          if-no-files-found: error
+      - name: Limpiar recursos efímeros
+        if: always()
+        run: bash .github/ci/containers.sh cleanup
+      - name: Resumir las comprobaciones
+        if: always()
+        env:
+          MAVEN_RESULT: ${{ steps.maven.outcome }}
+          IMAGE_RESULT: ${{ steps.image.outcome }}
+          SCAN_RESULT: ${{ steps.scan.outcome }}
+          ARCHIVE_RESULT: ${{ steps.archive.outcome }}
+        run: |
+          printf '## Resultado de validación\n- Suite Maven %s\n- Construcción y arranques %s\n- Trivy %s\n- Transferencia de imagen %s\n' \
+            "$MAVEN_RESULT" "$IMAGE_RESULT" "$SCAN_RESULT" "$ARCHIVE_RESULT" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: [check-publication, validate]
+    if: needs.validate.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Recibir la imagen de esta validación
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.validate.outputs.artifact-id }}
+          path: execution-logs/ci/image
+          merge-multiple: true
+      - name: Publicar y verificar por digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIRM_NEW_PACKAGE: ${{ inputs.confirm_new_package }}
+          VALIDATED_ARCHIVE_SHA: ${{ needs.validate.outputs.archive-sha }}
+        run: python3 .github/ci/ghcr.py publish
+      - name: Conservar el recibo de publicación verificada
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: publication-receipt-${{ github.run_attempt }}
+          path: execution-logs/ci/publication-receipt.json
+          retention-days: 7
+          if-no-files-found: error

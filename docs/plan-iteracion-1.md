@@ -838,7 +838,7 @@ puede disparar `MESSAGE_TOO_LONG` para todo el evento.
 | D-LIST-SCALE | El listado calcula contadores en memoria, sin paginar | Una sola consulta de respuestas evita N+1 pero no limita el volumen |
 | D-FINISHED | Ningún mecanismo lleva un evento a `FINISHED` | La regla "no responder tras el fin del evento" cubre el hueco |
 | D-DELETE-DRAFT | No se puede eliminar un borrador | Tampoco cancelarlo |
-| D-5 | Tests de integración contra Atlas | Necesitan red y son más lentos; aceptable con un solo desarrollador. Los tests no pueden ejecutarse en paralelo: comparten gtog_test y se borran los datos entre sí. Los tests no se ejecutan en paralelo contra gtog_test, ni desde Codex ni desde el IDE a la vez. Mejora pendiente: una base distinta por ejecución. |
+| D-5 | Integraciones sobre `gtog_test` | El Mac usa Atlas y no ejecuta dos sesiones de prueba en paralelo sobre la base compartida. En GitHub Actions, la misma suite con perfil `test` usa un Replica Set MongoDB efímero de un nodo por ejecución, con correo simulado. Las pruebas conservan sus perfiles declarados y no usan Atlas en CI. |
 | expectedVersion | El parámetro expectedVersion de addGuest se conserva por compatibilidad con los tests, pero el adaptador no lo utiliza: delega en addGuests | Retirar la firma obsoleta cuando se autorice; no vuelve a introducirse como condición de escritura |
 | D-6 | Sin herramienta de migraciones | Sin cambio de esquema versionado hasta que haya datos reales |
 
@@ -926,13 +926,23 @@ en un entorno autorizado con Docker, la promoción del mismo artefacto por diges
 ambas configuraciones y las comprobaciones de seguridad de la imagen. Estas incluyen
 inspeccionar las capas y dependencias, analizar vulnerabilidades y validar el usuario
 de ejecución y los certificados. También quedan pendientes las pruebas de sonda,
-memoria y apagado en contenedor. 8.3.3.2 y los bloques posteriores siguen pendientes.
+memoria y apagado en contenedor.
 
 La referencia consolidada pasó 1.426 pruebas. Con la externalización, `mvn -o clean verify`
 pasó 1.464 pruebas, con 0 fallos, errores u omisiones. Las integraciones usaron exclusivamente
 `gtog_test` y correo simulado. El JAR ejecutable no contiene los ficheros de producción
 ni de pruebas y rechazó nueve arranques inválidos antes de inicializar MongoDB o Tomcat.
 `docs/openapi.json` sigue idéntico al de la referencia consolidada y pasó `git diff --check`.
+
+**8.3.4.1.1 · Pipeline de construcción y publicación del backend.** Implementación
+consolidada. El bloque sigue abierto hasta completar la primera ejecución
+satisfactoria en GitHub Actions. El
+[pipeline y sus criterios de validación](pipeline-backend.md) documentan la
+decisión de utilizar MongoDB efímero en GitHub Actions, la construcción única,
+los arranques aislados, la política de Trivy y la publicación privada por digest.
+Las 1.464 pruebas del backend son la referencia del control de publicación.
+La transferencia del contrato a `gtog_infra` queda para 8.3.4.1.3. La promoción
+por digest, los recursos, Atlas real, HTTPS y Caddy permanecen pendientes.
 
 Requisitos pendientes antes de publicar:
 
