@@ -939,15 +939,18 @@ consolidada. El bloque sigue abierto hasta completar la primera ejecución
 satisfactoria en GitHub Actions. El
 [pipeline y sus criterios de validación](pipeline-backend.md) documentan la
 decisión de utilizar MongoDB efímero en GitHub Actions, la construcción única,
-los arranques aislados, la política de Trivy y la publicación privada por digest.
+los arranques aislados, la política de Trivy y la publicación por digest con
+verificación manual de privacidad.
 Las 1.464 pruebas del backend son la referencia del control de publicación.
 La transferencia del contrato a `gtog_infra` queda para 8.3.4.1.3. La promoción
 por digest, los recursos, Atlas real, HTTPS y Caddy permanecen pendientes.
 
-La primera ejecución se detuvo en `check-publication` por un HTTP 400 al listar los
-paquetes de la cuenta personal tras el 404 de la consulta directa. Se ha retirado el
-filtro de visibilidad del listado y se ha añadido un diagnóstico saneado. El bloque
-sigue abierto hasta verificar la primera publicación satisfactoria.
+Dos ejecuciones se detuvieron en `check-publication` por HTTP 400 al listar los
+paquetes de la cuenta personal, con y sin el filtro de visibilidad. El workflow
+simplificado pasa de `validate` a `publish` sin consultar la API REST de Packages.
+Conserva el control de etiquetas y la verificación por digest en GHCR. El propietario
+comprueba la privacidad en Packages y la recuperación de publicaciones es manual.
+El bloque sigue abierto hasta verificar la primera publicación satisfactoria.
 
 Requisitos pendientes antes de publicar:
 

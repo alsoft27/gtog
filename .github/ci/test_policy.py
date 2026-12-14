@@ -1,13 +1,12 @@
 """Prueba las decisiones de publicación sin Docker ni servicios externos."""
-import copy
-from contextlib import nullcontext
-from email.message import Message
+from contextlib import ExitStack, nullcontext
 import hashlib
 import json
 import os
 from pathlib import Path
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import patch
+from urllib.error import URLError
 
 import ghcr
 import policy
@@ -95,82 +94,7 @@ class RegistryPolicyTest(unittest.TestCase):
 
     @staticmethod
     def response(status, data=None, headers=None):
-        return status, headers or Message(), json.dumps(data).encode()
-
-    def test_first_publication_requires_explicit_owner_confirmation(self):
-        responses = [self.response(404), self.response(200, []), self.response(404)]
-        with patch.object(ghcr, "api", side_effect=responses):
-            self.assertFalse(ghcr.package_exists(True))
-        with patch.object(ghcr, "api", side_effect=responses), self.assertRaisesRegex(ValueError, "inaccesible"):
-            ghcr.package_exists(False)
-
-    def test_public_and_denied_packages_are_not_eligible_even_with_confirmation(self):
-        for responses in ([self.response(200, {"name": "gtog-backend", "package_type": "container",
-                                                "visibility": "public"})],
-                          [self.response(404), self.response(200, [
-                              {"name": "gtog-backend", "package_type": "container", "visibility": "public"},
-                          ])],
-                          [self.response(404), self.response(200, []), self.response(200)]):
-            with self.subTest(responses=responses), patch.object(ghcr, "api", side_effect=responses), self.assertRaises(
-                    ValueError):
-                ghcr.package_exists(True)
-
-    def test_private_package_visible_through_an_authorized_listing(self):
-        with patch.object(ghcr, "api", side_effect=[self.response(404), self.response(200, [
-            {"name": "other", "package_type": "container", "visibility": "public"},
-            {"name": "gtog-backend", "package_type": "container", "visibility": "private"},
-        ])]) as api:
-            self.assertTrue(ghcr.package_exists(False))
-        self.assertEqual(api.call_args_list, [
-            call(ghcr.PRIVATE_PACKAGE), call(f"{ghcr.PACKAGE_API}?package_type=container&per_page=100"),
-        ])
-
-    def test_listing_errors_cannot_enable_first_publication(self):
-        for status in (400, 401, 403, 404):
-            with self.subTest(status=status), patch.object(ghcr, "api", side_effect=[
-                self.response(404), self.response(status),
-            ]) as api, self.assertRaisesRegex(ValueError, rf"listado\) \(HTTP {status}\)"):
-                ghcr.package_exists(True)
-            self.assertEqual(api.call_count, 2)
-
-    def test_direct_or_public_authentication_failures_block_first_publication(self):
-        for status in (401, 403):
-            for prefix in ([], [self.response(404), self.response(200, [])]):
-                with self.subTest(status=status, public=bool(prefix)), patch.object(
-                        ghcr, "api", side_effect=[*prefix, self.response(status)]), self.assertRaisesRegex(
-                            ValueError, rf"HTTP {status}.*Autenticación o acceso rechazado"):
-                    ghcr.package_exists(True)
-
-    def test_incomplete_listing_without_the_target_cannot_enable_first_publication(self):
-        headers = {"Link": '<https://api.github.com/users/alsoft27/packages?page=2>; rel="next"'}
-        with patch.object(ghcr, "api", side_effect=[
-            self.response(404), self.response(200, [], headers),
-        ]) as api, self.assertRaisesRegex(ValueError, "inaccesible"):
-            ghcr.package_exists(True)
-        self.assertEqual(api.call_count, 2)
-
-    def test_diagnostics_only_show_known_details_and_valid_request_ids(self):
-        secret = "synthetic-token-never-log"
-        signed_url = f"https://example.invalid/blob?sig={secret}"
-        request_id = "ABCD:1234:0C45:DCBA:12345678"
-        headers = {"X-GitHub-Request-Id": request_id, "Authorization": f"Bearer {secret}", "Location": signed_url}
-        body = {"message": "Validation Failed", "documentation_url": signed_url, "errors": [
-            {"field": "visibility", "code": "invalid", "value": secret},
-            {"field": secret, "code": secret, "message": signed_url},
-        ]}
-        with patch.object(ghcr, "api", side_effect=[
-            self.response(404), self.response(400, body, headers),
-        ]), self.assertRaises(ValueError) as error:
-            ghcr.package_exists(True)
-        diagnostic = str(error.exception)
-        for expected in ("GitHub Packages (listado)", "HTTP 400", f"X-GitHub-Request-Id={request_id}", "visibility"):
-            self.assertIn(expected, diagnostic)
-        for sensitive in (secret, signed_url, "Authorization", "Location"):
-            self.assertNotIn(sensitive, diagnostic)
-
-        with self.assertRaises(ValueError) as error:
-            ghcr.check_status(self.response(400, {"message": secret}, {"X-GitHub-Request-Id": secret}), "Consulta")
-        self.assertEqual(str(error.exception), "Consulta (HTTP 400). Respuesta inesperada.")
+        return status, headers or {}, json.dumps(data).encode()
 
     def test_only_explicit_manifest_unknown_can_mean_missing_tag(self):
         token = self.response(200, {"token": "synthetic"})
@@ -179,10 +103,30 @@ class RegistryPolicyTest(unittest.TestCase):
                 token, self.response(404, {"errors": [{"code": "MANIFEST_UNKNOWN"}]})
             ]):
                 self.assertIsNone(ghcr.manifest("a" * 40))
-            with patch.object(ghcr, "request", side_effect=[
-                token, self.response(404, {"errors": [{"code": "NAME_UNKNOWN"}]})
-            ]), self.assertRaisesRegex(ValueError, "HTTP 404.*no reconoce"):
+            for status, codes in ((401, ["MANIFEST_UNKNOWN"]), (403, ["DENIED"]), (404, []),
+                                  (404, ["NAME_UNKNOWN"]), (404, ["MANIFEST_UNKNOWN", "DENIED"]),
+                                  (429, []), (502, [])):
+                with self.subTest(status=status, codes=codes), patch.object(ghcr, "request", side_effect=[
+                    token, self.response(status, {"errors": [{"code": code} for code in codes]})
+                ]), self.assertRaisesRegex(ValueError, f"HTTP {status}"):
+                    ghcr.manifest("a" * 40)
+
+            with patch.object(ghcr, "request", return_value=self.response(401)), self.assertRaisesRegex(
+                    ValueError, "token del registro.*HTTP 401"):
                 ghcr.manifest("a" * 40)
+
+    def test_registry_diagnostics_redact_unknown_fields_and_credentials(self):
+        secret = "synthetic-token-never-log"
+        request_id = "ABCD:1234:0C45:DCBA:12345678"
+        headers = {"X-GitHub-Request-Id": request_id, "Authorization": f"Bearer {secret}"}
+        body = {"message": secret, "errors": [{"code": "DENIED", "detail": secret}, {"code": secret}]}
+        with self.assertRaises(ValueError) as error:
+            ghcr.check_status(self.response(403, body, headers), "GHCR (manifiesto)")
+        diagnostic = str(error.exception)
+        for expected in ("GHCR (manifiesto)", "HTTP 403", request_id, "El registro denegó el acceso"):
+            self.assertIn(expected, diagnostic)
+        self.assertNotIn(secret, diagnostic)
+        self.assertNotIn("Authorization", diagnostic)
 
     def test_checks_manifest_content_and_config_as_distinct_hashes(self):
         config = "sha256:" + "0" * 64
@@ -198,64 +142,14 @@ class RegistryPolicyTest(unittest.TestCase):
                 ghcr, "request", side_effect=fetch), self.assertRaisesRegex(ValueError, "Digest"):
             ghcr.manifest("a" * 40)
 
-    def test_receipt_must_match_successful_run_and_current_digest(self):
-        run = {"id": 123, "run_attempt": 2}
-        remote = {"digest": "sha256:" + "1" * 64, "config_id": "sha256:" + "2" * 64}
-        receipt = {"run_id": "123", "publication_attempt": "2", "validation_attempt": "1",
-                   "revision": "a" * 40, "archive_sha": "b" * 64, "image": ghcr.IMAGE,
-                   "source": ghcr.SOURCE, "visibility": "private", "layers": ["sha256:" + "3" * 64], **remote}
-        self.assertTrue(ghcr.receipt_matches(receipt, run, "a" * 40, remote))
-        for key in ("run_id", "publication_attempt", "revision", "digest", "config_id", "archive_sha", "visibility"):
-            other = copy.copy(receipt)
-            other[key] = "incorrect"
-            self.assertFalse(ghcr.receipt_matches(other, run, "a" * 40, remote))
-
-    def test_existing_tag_without_a_receipt_from_a_successful_workflow_cannot_be_reused(self):
-        run = {"id": 123, "run_attempt": 2, "head_sha": "a" * 40, "head_branch": "main",
-               "conclusion": "failure", "head_repository": {"full_name": ghcr.REPO},
-               "event": "workflow_dispatch", "path": f".github/workflows/{ghcr.WORKFLOW}"}
-        with patch.object(ghcr, "api", return_value=self.response(200, {"workflow_runs": [run]})):
-            self.assertFalse(ghcr.verified_publication("a" * 40, {}))
-        run["conclusion"] = "success"
-        with patch.object(ghcr, "api", side_effect=[self.response(200, {"workflow_runs": [run]}),
-                                                     self.response(200, {"artifacts": []})]):
-            self.assertFalse(ghcr.verified_publication("a" * 40, {}))
-
-    def test_preflight_rejects_an_existing_tag_without_a_verified_receipt(self):
-        with patch.object(ghcr, "api", return_value=self.response(200, {"full_name": ghcr.REPO})), patch.object(
-                ghcr, "package_exists", return_value=True), patch.object(
-                ghcr, "manifest", return_value={"digest": "sha256:" + "1" * 64}), patch.object(
-                ghcr, "verified_publication", return_value=False), self.assertRaisesRegex(ValueError, "sin recibo"):
-            ghcr.preflight("a" * 40, True)
-
-    def test_recovery_verifies_by_digest_without_pushing_or_issuing_receipt_on_mismatch(self):
-        revision = "a" * 40
-        config = "sha256:" + "0" * 64
-        digest = "sha256:" + "1" * 64
-        remote = {"config_id": config, "digest": digest}
-        reference = f"{ghcr.IMAGE}@{digest}"
-        for attempt, final_digest in (("2", digest), ("2", "sha256:" + "2" * 64), ("1", digest)):
-            with self.subTest(attempt=attempt, final_digest=final_digest), patch.dict(os.environ, {
-                "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_ACTOR": "owner", "GH_TOKEN": "synthetic",
-            }), patch.object(ghcr, "validated_archive", return_value={
-                "config_id": config, "validation_attempt": "1",
-            }), patch.object(ghcr, "verify_docker_image"), patch.object(
-                ghcr.tempfile, "TemporaryDirectory", return_value=nullcontext("synthetic")), patch.object(
-                ghcr, "package_exists", return_value=True), patch.object(
-                ghcr, "manifest", side_effect=[remote, {**remote, "digest": final_digest}]), patch.object(
-                ghcr, "docker"), patch.object(ghcr, "docker_json", return_value=[{"RepoDigests": [reference]}]), patch.object(
-                ghcr, "write_json") as receipt, patch.object(ghcr, "summary"):
-                if attempt == "2" and final_digest == digest:
-                    ghcr.publish(revision, False)
-                    self.assertEqual(receipt.call_args.args[1]["digest"], digest)
-                else:
-                    with self.assertRaises(ValueError):
-                        ghcr.publish(revision, False)
-                    receipt.assert_not_called()
-                commands = [item.args for item in ghcr.docker.call_args_list]
-                self.assertFalse(any(args[0] == "push" for args in commands))
-                if attempt == "2":
-                    self.assertIn(("pull", "--platform", "linux/amd64", reference), commands)
+    def test_existing_index_also_occupies_the_tag(self):
+        raw = json.dumps({"schemaVersion": 2, "mediaType": sorted(ghcr.INDEX_TYPES)[0]}).encode()
+        digest = "sha256:" + hashlib.sha256(raw).hexdigest()
+        with patch.dict(os.environ, {"GITHUB_ACTOR": "owner", "GH_TOKEN": "synthetic"}), patch.object(
+                ghcr, "request", side_effect=[
+                    self.response(200, {"token": "synthetic"}), (200, {"Docker-Content-Digest": digest}, raw),
+                ]):
+            self.assertEqual({"digest": digest, "config_id": None}, ghcr.manifest("a" * 40))
 
     def test_tampered_archive_or_different_validation_never_passes(self):
         sha = "a" * 64
@@ -270,6 +164,80 @@ class RegistryPolicyTest(unittest.TestCase):
                     ghcr, "archive_identity", return_value={"layers": ["changed"]}), self.assertRaisesRegex(
                     ValueError, "capas"):
                 ghcr.validated_archive("c" * 40)
+
+
+class PublicationTest(unittest.TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.revision = "a" * 40
+        self.config = "sha256:" + "0" * 64
+        self.layer = "sha256:" + "1" * 64
+        self.digest = "sha256:" + "2" * 64
+        self.reference = f"{ghcr.IMAGE}:sha-{self.revision}"
+        self.deployed = f"{ghcr.IMAGE}@{self.digest}"
+        self.remote = {"config_id": self.config, "digest": self.digest}
+        stack.enter_context(patch.dict(os.environ, {
+            "GITHUB_RUN_ATTEMPT": "1", "GITHUB_ACTOR": "owner", "GH_TOKEN": "synthetic",
+        }))
+        stack.enter_context(patch.object(ghcr, "validated_archive", return_value={
+            "config_id": self.config, "layers": [self.layer], "source": ghcr.SOURCE, "revision": self.revision,
+        }))
+        stack.enter_context(patch.object(ghcr.tempfile, "TemporaryDirectory", return_value=nullcontext("synthetic")))
+        self.docker = stack.enter_context(patch.object(ghcr, "docker"))
+        self.local_image = {
+            "Id": self.config, "RootFS": {"Layers": [self.layer]}, "Os": "linux", "Architecture": "amd64",
+            "Config": {"Labels": {"org.opencontainers.image.source": ghcr.SOURCE,
+                                  "org.opencontainers.image.revision": self.revision}},
+            "RepoDigests": [self.deployed],
+        }
+        self.inspect = stack.enter_context(patch.object(ghcr, "docker_json", return_value=[self.local_image]))
+        self.receipt = stack.enter_context(patch.object(ghcr, "write_json"))
+        self.summary = stack.enter_context(patch.object(ghcr, "summary"))
+
+    def commands(self):
+        return [item.args for item in self.docker.call_args_list]
+
+    def test_authentication_or_connectivity_errors_prevent_push(self):
+        for error in (ValueError("HTTP 401"), ValueError("HTTP 403"), URLError("unavailable")):
+            with self.subTest(error=error), patch.object(ghcr, "manifest", side_effect=error), self.assertRaises(
+                    type(error)):
+                ghcr.publish(self.revision)
+            self.assertFalse(any(args[0] == "push" for args in self.commands()))
+        self.receipt.assert_not_called()
+
+    def test_existing_tag_reports_digest_and_never_pushes(self):
+        with patch.object(ghcr, "manifest", return_value=self.remote), self.assertRaisesRegex(ValueError, self.digest):
+            ghcr.publish(self.revision)
+        self.assertIn(self.deployed, self.summary.call_args.args[0])
+        self.assertEqual([args[0] for args in self.commands()], ["load", "login"])
+        self.receipt.assert_not_called()
+
+    def test_pushes_loaded_image_once_then_verifies_digest_and_records_evidence(self):
+        with patch.object(ghcr, "manifest", side_effect=[None, self.remote, self.remote]):
+            ghcr.publish(self.revision)
+        self.assertEqual([args[0] for args in self.commands()], ["load", "login", "push", "pull"])
+        self.assertIn(("push", self.reference), self.commands())
+        self.assertIn(("pull", "--platform", "linux/amd64", self.deployed), self.commands())
+        evidence = self.receipt.call_args.args[1]
+        self.assertEqual(evidence["digest"], self.digest)
+        self.assertEqual(evidence["config_id"], self.config)
+        self.assertNotIn("visibility", evidence)
+
+    def test_does_not_issue_receipt_if_the_pulled_layers_differ(self):
+        modified = {**self.local_image, "RootFS": {"Layers": ["sha256:" + "a" * 64]}}
+        self.inspect.side_effect = [[self.local_image], [modified]]
+        with patch.object(ghcr, "manifest", side_effect=[None, self.remote]), self.assertRaisesRegex(
+                ValueError, "capas"):
+            ghcr.publish(self.revision)
+        self.receipt.assert_not_called()
+
+    def test_does_not_issue_receipt_if_tag_changes_after_push(self):
+        changed = {**self.remote, "digest": "sha256:" + "3" * 64}
+        with patch.object(ghcr, "manifest", side_effect=[None, self.remote, changed]), self.assertRaisesRegex(
+                ValueError, "etiqueta cambió"):
+            ghcr.publish(self.revision)
+        self.receipt.assert_not_called()
 
 
 if __name__ == "__main__":

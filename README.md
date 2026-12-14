@@ -117,8 +117,9 @@ para ver los dos ejemplos, la precedencia, las sondas y el apagado ordenado.
 
 El [pipeline manual del backend](docs/pipeline-backend.md) usa un MongoDB efímero aislado,
 ejecuta la misma suite Maven, construye una sola imagen `linux/amd64`, comprueba sus arranques
-y la examina con Trivy antes de publicarla en GHCR. La referencia de despliegue usa el digest
-del manifiesto. La primera ejecución requiere autorización del propietario.
+y la examina con Trivy antes de publicarla en GHCR. El propietario autoriza la primera
+ejecución y confirma en GitHub Packages que el paquete es privado antes de usar el
+digest del manifiesto para desplegar.
 
 ## Estructura del proyecto
 

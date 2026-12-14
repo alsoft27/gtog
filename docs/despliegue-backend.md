@@ -136,7 +136,9 @@ docker build --platform linux/amd64 -t gtog:local .
 
 Para desplegar, `gtog_infra` consumirá exclusivamente el artefacto validado y
 publicado en GHCR como `ghcr.io/alsoft27/gtog-backend@sha256:<digest>`. Se promoverá
-esa misma referencia entre entornos. La configuración, los secretos, los permisos de
+esa misma referencia entre entornos una vez que el propietario confirme en GitHub
+Packages que el paquete es privado y que el digest coincide con la publicación
+verificada. La configuración, los secretos, los permisos de
 descarga y los recursos del contenedor se aportarán desde infraestructura.
 
 Construir una imagen por versión y arquitectura y promover ese mismo artefacto por su

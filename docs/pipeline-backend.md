@@ -11,46 +11,46 @@ en GHCR. La configuración de ejecución se aporta externamente según el
 1. Como propietario, revisa [GitHub Packages de alsoft27](https://github.com/alsoft27?tab=packages).
    Si `gtog-backend` existe, verifica que sea **privado**, enlázalo al repositorio y comprueba
    en **Package settings → Manage Actions access** que `alsoft27/gtog` tenga acceso de
-   escritura para publicar. La identificación por repositorio se incluye también en
-   `org.opencontainers.image.source`. Un paquete público bloquea el workflow.
-2. En **Actions → Imagen del backend → Run workflow**, selecciona `main`. Marca
-   `confirm_new_package` únicamente si comprobaste que el paquete aún no existe.
-   GitHub crea inicialmente un paquete privado. Una vez publicado, confirma su
-   visibilidad también en la interfaz de Packages.
-3. Comprueba los resultados de los tres jobs y toma la referencia por digest del
-   resumen de `publish`. Ese valor se entregará a `gtog_infra` en 8.3.4.1.3.
+   escritura para publicar. Si el paquete es público o el acceso no está claro,
+   detén el procedimiento. La identificación por repositorio se incluye también en
+   `org.opencontainers.image.source`.
+2. Con el workflow en `main` remoto y la ejecución autorizada, ve a
+   **Actions → Imagen del backend → Run workflow**, selecciona `main` y pulsa
+   **Run workflow**. El formulario no requiere parámetros.
+3. Comprueba que `validate` y `publish` hayan terminado correctamente. Revisa los
+   informes de Maven y Trivy y toma la referencia por digest del resumen de
+   `publish`. GitHub crea inicialmente el paquete como privado. Comprueba de nuevo
+   la visibilidad y el digest en **Packages**. Autoriza el despliegue solo después
+   de esa comprobación. La referencia se entregará a `gtog_infra` en 8.3.4.1.3.
 
-En un paquete privado comprobado, GHCR debe responder explícitamente
-`MANIFEST_UNKNOWN` para considerar que falta la etiqueta. Si la consulta directa
-de Packages devuelve 404, se lista el espacio personal con `package_type=container`
-y se comprueba la visibilidad en los metadatos de `gtog-backend`. Un error del
-listado o una página incompleta sin el paquete bloquean la ejecución. Un listado
-completo sin coincidencia y un 404 de la consulta anónima requieren además
-`confirm_new_package`. Si el paquete ya existe, se debe corregir el acceso de
-Actions y mantener esa confirmación desmarcada.
+En `publish`, el registro autenticado debe responder con HTTP 404 y el código
+`MANIFEST_UNKNOWN` para considerar que falta la etiqueta. Una denegación de acceso,
+un 404 ambiguo, un fallo de conectividad u otro error detienen la publicación.
+El diagnóstico muestra la operación y el estado, con un identificador de petición
+y mensajes conocidos cuando están disponibles.
 
-La primera ejecución se detuvo en `check-publication` cuando el listado con
-`visibility=private` devolvió HTTP 400 tras el 404 de la consulta directa.
-`validate` y `publish` no llegaron a ejecutarse. Se ha retirado el filtro y se
-ha añadido un diagnóstico con la operación, el estado HTTP, el identificador de
-petición de GitHub cuando es válido y mensajes de una lista conocida. La siguiente
-ejecución autorizada comprobará la compatibilidad con el token real de Actions.
+Las dos primeras ejecuciones se detuvieron en `check-publication` por HTTP 400
+en el listado de paquetes de la cuenta personal, primero con el filtro
+`visibility=private` y después de retirarlo. Ninguna llegó a `validate` ni a
+`publish`. Se eliminó ese job, las consultas a la API REST de GitHub Packages,
+`confirm_new_package` y la recuperación automática basada en recibos anteriores.
+El propietario asume la comprobación de privacidad en Packages.
 
 ## Jobs y herramientas
 
 | Job | Permisos del token | Tiempo máximo | Resultado |
 | --- | --- | --- | --- |
-| `check-publication` | `contents: read`, `packages: read`, `actions: read` | 5 min | Verifica visibilidad, estado de la etiqueta y procedencia de una publicación previa. |
 | `validate` | `contents: read` | 45 min | Ejecuta Maven, construye una vez, prueba la imagen y aplica la política de Trivy. |
-| `publish` | `contents: read`, `packages: write` | 15 min | Verifica el artefacto de `validate`, publica si corresponde y verifica la descarga por digest. |
+| `publish` | `contents: read`, `packages: write` | 15 min | Tras el éxito de `validate`, comprueba el artefacto y la etiqueta en GHCR, publica y verifica la descarga por digest. |
 
 Se usa `ubuntu-24.04` hospedado por GitHub sobre x86_64, Temurin `25.0.5+8`,
 Maven Wrapper `3.3.4` con Maven `3.9.16` y la caché Maven de `setup-java`.
 El resumen registra la revisión y las versiones efectivas del runner, Java,
 Maven, Docker y Buildx. La publicación se serializa con un grupo de concurrencia
 común sin cancelar la ejecución que ya está en curso. El checkout descarta las
-credenciales. El token temporal se usa en los pasos que consultan o publican;
-el workflow carece de credenciales de Atlas, Mailjet, Mapbox y producción.
+credenciales. Solo `publish` recibe permiso de escritura en GHCR con
+`GITHUB_TOKEN`. El workflow carece de credenciales de Atlas, Mailjet, Mapbox y
+producción.
 
 | Acción | Versión | SHA |
 | --- | --- | --- |
@@ -72,7 +72,8 @@ y el nombre único del Replica Set antes de ejecutar la suite estándar
 `./mvnw -B -ntp clean verify`. La referencia es 1.464 pruebas, sin fallos,
 errores ni omisiones. Los tests de configuración conservan sus propios perfiles
 y dobles. No se ha identificado una prueba que requiera un servicio exclusivo
-de Atlas. La primera ejecución comprobará esa compatibilidad sobre todo el conjunto.
+de Atlas. La primera ejecución que alcance `validate` comprobará esa
+compatibilidad sobre todo el conjunto.
 
 Para las pruebas de la imagen se usa un segundo Replica Set con bases efímeras
 `gtog_dev` y `gtog_prod`. Su red Docker es interna, sin IPv6, con gateway
@@ -117,7 +118,7 @@ secretos. El archivo de imagen y la identidad comprobada solo se transfieren si
 pasan todos los controles y se conservan un día. El recibo de publicación verificada
 se conserva siete días.
 
-## Artefacto y recuperación
+## Artefacto y verificación
 
 El Dockerfile se construye una vez. `validate` guarda la imagen y registra el
 SHA-256 del archivo, el ID de configuración, la identidad y orden de sus capas,
@@ -135,21 +136,16 @@ las versiones explícitas de Temurin del Dockerfile y registra su procedencia
 cuando Buildx la proporciona. La fijación de esas bases por digest se aprobará
 después de revisar sus manifiestos y su estrategia de actualización.
 
-En una nueva ejecución manual, una etiqueta existente solo se reutiliza cuando
-su digest y configuración tienen un recibo vigente de una ejecución anterior
-satisfactoria de este workflow en `main` para esa revisión. Una etiqueta sin
-recibo válido bloquea, aunque las anotaciones coincidan. Si la ejecución se
-interrumpió entre el push y la verificación final, usa **Re-run failed jobs**
-en la misma ejecución mientras conserve el artefacto de validación. `publish`
-compara la etiqueta con ese artefacto y puede dejar el recibo sin volver a
-publicarla. Si el artefacto o el recibo expiraron, o si hay discrepancias, detén
-la publicación y solicita revisión del propietario. El procedimiento automático
-no elimina paquetes ni sustituye etiquetas. Mantén este workflow como único
-escritor de las etiquetas `sha-*` para evitar carreras con publicaciones externas.
+Si la etiqueta ya existe, `publish` muestra su digest y se detiene. Ese digest
+identifica la etiqueta existente y el fallo del job impide usarlo como evidencia
+de una nueva publicación validada. Si el push terminó pero falló la verificación
+posterior, el propietario debe revisar la ejecución y el estado del paquete antes
+de autorizar cualquier uso. Mantén este workflow como único escritor de las
+etiquetas `sha-*` para evitar carreras con publicaciones externas.
 
 ## Pendiente antes de publicar o desplegar
 
-La primera ejecución autorizada verificará el conjunto Maven y la arquitectura,
+La primera ejecución autorizada del flujo simplificado verificará el conjunto Maven y la arquitectura,
 la construcción real, los arranques de la imagen, la política aplicada a un
 informe real y el acceso efectivo a GHCR. La validación posterior en
 infraestructura incluye promoción por digest, límites de recursos, disponibilidad
