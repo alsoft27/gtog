@@ -1,6 +1,7 @@
 """Prueba las decisiones de publicación sin Docker ni servicios externos."""
 from contextlib import ExitStack, nullcontext
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -65,16 +66,39 @@ class TrivyPolicyTest(unittest.TestCase):
     def test_invalid_json_never_writes_source(self):
         marker = "synthetic-unauthorized-output"
         with patch.object(policy.Path, "read_text", return_value=f'{{ "{marker}": !}}'), patch.object(
-                policy, "write_json") as write, self.assertRaises(ValueError):
+                policy, "write_json") as write, patch.object(policy, "scan_evidence") as evidence, self.assertRaises(ValueError):
             policy.scan_report(policy.Path("unused"))
         self.assertFalse(write.call_args.args[1]["passed"])
+        self.assertEqual("invalid_report", write.call_args.args[1]["result"])
         self.assertNotIn(marker, json.dumps(write.call_args.args[1]))
+        self.assertIn("análisis inválido o incompleto", evidence.call_args.args[0])
 
     def test_analyzer_or_database_error_records_blocking_evidence(self):
         with patch.object(policy.sys, "argv", ["policy.py", "scan-error"]), patch.object(
-                policy, "summary"), patch.object(policy, "write_json") as write:
+                policy, "scan_evidence") as evidence, patch.object(policy, "write_json") as write:
             policy.main()
         self.assertFalse(write.call_args.args[1]["passed"])
+        self.assertEqual("scanner_error", write.call_args.args[1]["result"])
+        self.assertIn("fallo del analizador", evidence.call_args.args[0])
+
+    def test_sanitized_evidence_reports_blocking_vulnerabilities_and_secrets(self):
+        secret = "synthetic-secret-never-publish"
+        report = self.report_with("HIGH", "1.2")
+        for severity in ("CRITICAL", "MEDIUM", "LOW"):
+            report["Results"][0]["Vulnerabilities"].extend(self.report_with(severity)["Results"][0]["Vulnerabilities"])
+        report["Results"].append({"Target": secret, "Secrets": [{"Match": secret, "Code": secret}]})
+        with patch.object(policy.Path, "read_text", return_value=json.dumps(report)), patch.object(
+                policy, "write_json") as write, patch.object(policy, "summary") as summary, patch.object(
+                policy.sys, "stdout", new_callable=io.StringIO) as log, self.assertRaises(ValueError):
+            policy.scan_report(policy.Path("unused"))
+        rendered = log.getvalue()
+        self.assertEqual(rendered, "".join(call.args[0] + "\n" for call in summary.call_args_list))
+        for marker in ("cobertura Ubuntu y Java", "Hallazgos totales: 5", "Hallazgos bloqueantes: 3",
+                       "Vulnerabilidades: 4", "Vulnerabilidades bloqueantes: 2",
+                       "Secretos: 1", "CVE-2099-0001 (HIGH), bash 1.1", "versión corregida: 1.2",
+                       "bloqueada por vulnerabilidades", "bloqueada por secretos"):
+            self.assertIn(marker, rendered)
+        self.assertNotIn(secret, rendered + json.dumps(write.call_args.args[1]))
 
     @staticmethod
     def report_with(severity, fix=""):
@@ -304,6 +328,37 @@ if [[ "$*" == "-B -ntp clean verify" ]]; then exit "${MAVEN_STATUS:-0}"; fi
                 expected_check = "trivy" if pull_status == 0 else "scan-error"
                 self.assertIn(f"python3 .github/ci/policy.py {expected_check}", self.calls.read_text())
                 self.assertFalse((self.workspace / policy.OUTPUT / "scan-private").exists())
+                self.assertIn("limpieza de temporales correcta", result.stdout)
+
+    def test_scan_uses_runner_identity_and_retains_evidence_if_cleanup_fails(self):
+        self.command("rm", 'exit 1\n')
+        self.command("python3", '''
+printf '{}\n' > execution-logs/ci/trivy-report.json
+exit "$POLICY_STATUS"
+''')
+        private = self.workspace / policy.OUTPUT / "scan-private"
+        for policy_status, expected in ((0, 1), (23, 23)):
+            with self.subTest(policy_status=policy_status):
+                result = self.run_phase("scan", POLICY_STATUS=str(policy_status))
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertIn("error de limpieza", result.stderr)
+                self.assertIn("error de limpieza", (self.workspace / "summary").read_text())
+                for path in (private, private / "cache", private / "home", private / "tmp"):
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o700)
+                self.assertEqual((private.parent / "trivy-report.json").read_text(), "{}\n")
+                runs = [line for line in self.calls.read_text().splitlines() if line.startswith("docker run ")]
+                self.assertEqual(len(runs), 4)
+                for line in runs:
+                    self.assertIn(f"--user {os.getuid()}:{os.getgid()} --env HOME=/work/home --env TMPDIR=/work/tmp",
+                                  line)
+                    self.assertIn("dst=/image.tar,readonly", line)
+                self.assertIn("--network none", runs[-1])
+                self.assertIn("--offline-scan", runs[-1])
+                # Dejar limpio el siguiente intento sin usar el rm simulado.
+                for path in (private / "cache", private / "home", private / "tmp"):
+                    path.rmdir()
+                (private / "trivy.log").unlink()
+                private.rmdir()
 
 
 class SmokeHealthTest(unittest.TestCase):

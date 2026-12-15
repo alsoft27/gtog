@@ -8,6 +8,20 @@ image="$BACKEND_IMAGE:sha-${GITHUB_SHA:?}"
 
 summary() { printf '%s\n' "$*" >> "$GITHUB_STEP_SUMMARY"; }
 
+clean_scan_private() {
+  local message
+  if rm -rf -- "$output/scan-private"; then
+    message='Trivy: limpieza de temporales correcta.'
+  else
+    message='Trivy: error de limpieza de temporales. Publicación bloqueada.'
+    printf '%s\n' "$message" >&2
+    summary "$message"
+    return 1
+  fi
+  printf '%s\n' "$message"
+  summary "$message"
+}
+
 cleanup() {
   local ids result=0
   ids=$(docker ps -aq --filter "label=$label") || result=1
@@ -19,7 +33,8 @@ cleanup() {
   if [[ -n "$ids" ]]; then
     while IFS= read -r id; do docker network rm "$id" >/dev/null || result=1; done <<< "$ids"
   fi
-  rm -rf -- "$output/runtime" "$output/scan-private"
+  rm -rf -- "$output/runtime" || result=1
+  if [[ -d "$output/scan-private" ]]; then clean_scan_private || result=1; fi
   return "$result"
 }
 
@@ -371,14 +386,15 @@ PROPERTIES
 }
 
 scan_image() {
-  rm -rf -- "$output/scan-private"
-  mkdir -p "$output/scan-private"
+  if [[ -d "$output/scan-private" ]]; then clean_scan_private; fi
   local private="$PWD/$output/scan-private" archive="$PWD/$output/image/backend.tar"
-  trap 'rm -rf -- "$output/scan-private"' EXIT
+  trap 'status=$?; if ! clean_scan_private && (( status == 0 )); then status=1; fi; exit "$status"' EXIT
+  install -d -m 0700 "$private" "$private/cache" "$private/home" "$private/tmp"
   local before
   before=$(sha256sum "$archive" | cut -d' ' -f1)
   [[ "$before" == "$(jq -er .archive_sha "$output/image/identity.json")" ]]
   local trivy=(docker run --rm --label "$label" --platform linux/amd64
+    --user "$(id -u):$(id -g)" --env HOME=/work/home --env TMPDIR=/work/tmp
     --mount "type=bind,src=$private,dst=/work"
     --mount "type=bind,src=$archive,dst=/image.tar,readonly")
   if ! {

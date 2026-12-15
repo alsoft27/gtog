@@ -27,6 +27,11 @@ def summary(line):
         file.write(line + "\n")
 
 
+def scan_evidence(line):
+    print(line)
+    summary(line)
+
+
 def write_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -102,13 +107,28 @@ def scan_report(raw):
     except (ValueError, KeyError, TypeError, OSError) as exc:
         # Los errores del decodificador y el informe original pueden contener datos sensibles.
         message = str(exc) if type(exc) is ValueError else "Informe de Trivy no válido o no disponible."
-        write_json(output, {"passed": False, "error": message})
+        write_json(output, {"passed": False, "result": "invalid_report", "error": message})
+        scan_evidence(f"Trivy: análisis inválido o incompleto. {message} Publicación bloqueada.")
         raise ValueError(message) from None
-    write_json(output, report)
     counts = {severity: sum(finding["severity"] == severity for finding in report["vulnerabilities"])
               for severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")}
-    summary(f"Trivy (Ubuntu y Java): {counts}, secretos: {report['secrets']}. "
-            f"{'Control superado.' if report['passed'] else 'Publicación bloqueada.'}")
+    blocking = [finding for finding in report["vulnerabilities"] if finding["severity"] in {"CRITICAL", "HIGH"}]
+    report.update(total_vulnerabilities=sum(counts.values()), severities=counts, blocking_vulnerabilities=len(blocking),
+                  total_findings=sum(counts.values()) + report["secrets"], blocking_findings=len(blocking) + report["secrets"])
+    write_json(output, report)
+    severities = ", ".join(f"{name}={count}" for name, count in counts.items())
+    scan_evidence(f"Trivy: cobertura Ubuntu y Java. Hallazgos totales: {report['total_findings']}. "
+                  f"Hallazgos bloqueantes: {report['blocking_findings']}. Vulnerabilidades: {report['total_vulnerabilities']} "
+                  f"({severities}). Vulnerabilidades bloqueantes: {len(blocking)}. Secretos: {report['secrets']}.")
+    for finding in blocking:
+        scan_evidence(f"- {finding['id']} ({finding['severity']}), {finding['package']} "
+                      f"{finding['installed']}, versión corregida: {finding['fixed'] or 'sin corrección disponible'}.")
+    if report["passed"]:
+        scan_evidence("Trivy: política superada.")
+    if blocking:
+        scan_evidence("Trivy: publicación bloqueada por vulnerabilidades.")
+    if report["secrets"]:
+        scan_evidence("Trivy: publicación bloqueada por secretos.")
     require(report["passed"], "Trivy bloqueó la publicación. Consultar el informe saneado.")
 
 
@@ -161,6 +181,10 @@ def inspect_image(image):
         ["docker", "run", "--rm", "--network", "none", "--entrypoint", "java", image, "-version"],
         stderr=subprocess.STDOUT, text=True)
     require('version "25.0.5"' in version and "+8" in version, "Versión de Java inesperada.")
+    packages = subprocess.check_output(
+        ["docker", "run", "--rm", "--network", "none", "--entrypoint", "dpkg-query", image,
+         "-W", "libc6", "libc-bin", "locales"], text=True)
+    summary("Paquetes Ubuntu en runtime: " + ", ".join(" ".join(line.split()) for line in packages.splitlines()))
     subprocess.run(["docker", "run", "--rm", "--network", "none", "--entrypoint", "bash", image, "-ec",
                     'test "$(id -u):$(id -g)" = 10001:10001 && test "$(date +%Z)" = UTC '
                     '&& ! command -v javac && ! command -v mvn && test ! -d /build'], check=True)
@@ -181,7 +205,7 @@ def inspect_image(image):
             require(not any(re.search(r"(?:^|/)application-(prod|test)\.(properties|ya?ml)$", name)
                             for name in names), "El JAR incluye configuración específica de un despliegue.")
             require("BOOT-INF/classes/application-dev.properties" in names and
-                    b"Spring-Boot-Version: 4.1.0" in jar.read("META-INF/MANIFEST.MF"), "JAR inesperado.")
+                    b"Spring-Boot-Version: 4.1.3" in jar.read("META-INF/MANIFEST.MF"), "JAR inesperado.")
     finally:
         subprocess.run(["docker", "rm", "-v", container], check=True, stdout=subprocess.DEVNULL)
     metadata = json.loads((OUTPUT / "runtime/build.json").read_text())
@@ -192,7 +216,7 @@ def inspect_image(image):
         if re.fullmatch(r"pkg:docker/(?:library/)?eclipse-temurin@25\.0\.5_8-(?:jdk|jre)-noble(?:\?platform=linux%2Famd64)?",
                         uri) and DIGEST.fullmatch("sha256:" + digest):
             summary(f"Base de construcción registrada: {uri} @ sha256:{digest}.")
-    summary("Imagen inspeccionada: Temurin 25.0.5+8, linux/amd64, 10001:10001, UTC y 8080/tcp. JAR Boot 4.1.0.")
+    summary("Imagen inspeccionada: Temurin 25.0.5+8, linux/amd64, 10001:10001, UTC y 8080/tcp. JAR Boot 4.1.3.")
 
 
 def archive_identity():
@@ -237,8 +261,10 @@ def main():
     elif command == "trivy":
         scan_report(Path(args[0]))
     elif command == "scan-error":
-        write_json(OUTPUT / "trivy-report.json", {"passed": False, "error": "Falló Trivy o la descarga de sus bases."})
-        summary("Trivy: fallo del analizador o de sus bases. Publicación bloqueada.")
+        write_json(OUTPUT / "trivy-report.json", {
+            "passed": False, "result": "scanner_error", "error": "Falló Trivy o la descarga de sus bases.",
+        })
+        scan_evidence("Trivy: fallo del analizador o de sus bases. Publicación bloqueada.")
     elif command == "inspect":
         inspect_image(args[0])
     elif command == "record":

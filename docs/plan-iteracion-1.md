@@ -974,6 +974,21 @@ por exigir un objeto cuya única propiedad fuese `status: "UP"`. La presencia de
 validación del estado del control de privacidad para ambos perfiles. El bloque
 sigue abierto hasta la primera publicación satisfactoria en GHCR.
 
+La séptima ejecución completó por primera vez ambos smoke tests de Docker,
+con configuración externa, permisos, red aislada, salud, índices y cierre
+ordenado verificados. Trivy analizó Ubuntu y Java sin detectar secretos y
+bloqueó la publicación por 21 hallazgos HIGH y CRITICAL. La caché del escáner
+también impidió completar la limpieza por permisos.
+
+La corrección incorpora Spring Boot 4.1.3, Tomcat 11.0.30 mediante una única
+sobrescritura, actualización dirigida de glibc en Noble y ejecución de Trivy
+con el UID y GID del runner. Consultar el
+[pipeline y su política](pipeline-backend.md#trivy-y-evidencias). La validación
+local superó 1.464 pruebas Maven en `gtog_test` y 27 pruebas del pipeline,
+confirmó las versiones del JAR y verificó que el OpenAPI se conserva.
+El bloque sigue abierto hasta confirmar los paquetes de la imagen AMD64, el nuevo
+análisis, la limpieza y la primera publicación satisfactoria en GitHub Actions.
+
 Requisitos pendientes antes de publicar:
 
 - Limitar por ruta e IP las peticiones de autenticación y operaciones públicas, incluida recuperación.

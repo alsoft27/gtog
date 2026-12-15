@@ -129,17 +129,46 @@ JSON, el estado raíz y la privacidad, sin mostrar el cuerpo.
 
 ### Trivy y evidencias
 
+En la séptima ejecución terminaron correctamente los smoke tests de `dev` y
+`prod`, incluidos configuración externa, aislamiento, salud, índices y apagado
+ordenado. El primer análisis real de Trivy cubrió Ubuntu y Java y detectó cero
+secretos. La política bloqueó la publicación por 21 hallazgos HIGH y CRITICAL.
+También falló el borrado de la caché del escáner por permisos.
+
+La corrección actualiza Spring Boot a 4.1.3, que gestiona Spring Framework
+7.0.11, Jackson 2.x 2.21.8 y Jackson 3.x 3.1.8. `tomcat.version` fija 11.0.30
+para incorporar correcciones posteriores a 11.0.27, incluido CVE-2026-133325.
+Revisar y retirar esta sobrescritura cuando el BOM de Spring Boot gestione una
+versión suficientemente corregida. La actualización dirigida de glibc en runtime
+está descrita en el [contrato de despliegue](despliegue-backend.md#imagen-y-contrato-para-gtog_infra).
+
 Se analiza el archivo de imagen con
 `ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36`.
 Cada ejecución descarga la base de vulnerabilidades y la de Java en una caché
 efímera antes de analizar el sistema Ubuntu, los paquetes Java y posibles secretos
 del sistema de archivos y de la configuración de imagen. El análisis se ejecuta
-sin red. Se bloquean las vulnerabilidades Critical, las High con corrección,
+sin red y lee el archivo de imagen en solo lectura. Las descargas de bases y el
+análisis usan el UID y GID del runner, con caché, `HOME` y `TMPDIR` en directorios
+privados. Se bloquean las vulnerabilidades Critical, las High con corrección,
 las High sin corrección hasta revisión expresa, y cualquier hallazgo de secretos.
 Medium y Low se informan. Los fallos del analizador o de las bases y los informes
 vacíos, inválidos o incompletos también bloquean. No existen exclusiones
 automáticas. Una vulnerabilidad bloqueante requiere revisar la evidencia antes
 de proponer cambios de bases o dependencias.
+
+El log y el resumen detallan la cobertura, los recuentos por severidad, los
+bloqueos, los secretos detectados y las versiones instaladas y corregidas de
+los hallazgos bloqueantes. Distinguen un fallo del escáner, un informe inválido,
+un bloqueo por política y un error de limpieza. La limpieza fallida bloquea la
+publicación y conserva el informe ya generado.
+
+La validación local de la corrección superó las 1.464 pruebas Maven en
+`gtog_test` sin fallos, errores ni omisiones, y las 27 pruebas del pipeline,
+incluidas las simulaciones de permisos y limpieza. El POM efectivo, el árbol
+de dependencias y `BOOT-INF/lib` confirmaron las versiones corregidas.
+El OpenAPI versionado conserva sus 51 operaciones y 81 esquemas. El generado
+es idéntico al de la revisión anterior tras normalizar el puerto local
+efímero, con 50 operaciones y 74 esquemas en ambas revisiones.
 
 El resumen y los artefactos conservan recuentos, resultados, el informe JUnit
 saneado y el informe Trivy saneado durante siete días. Los informes omiten
@@ -175,9 +204,10 @@ etiquetas `sha-*` para evitar carreras con publicaciones externas.
 
 ## Pendiente antes de publicar o desplegar
 
-Queda por completar los smoke tests de ambos perfiles y verificar la exportación del artefacto con `docker save`,
-la política aplicada a un
-informe real y el acceso efectivo a GHCR. La validación posterior en
+Con la imagen actualizada, queda por verificar las versiones de glibc en AMD64,
+repetir los smoke tests de ambos perfiles y confirmar que Trivy completa el nuevo
+análisis y la limpieza. También queda pendiente la primera publicación en GHCR
+y la verificación de su digest. La validación posterior en
 infraestructura incluye promoción por digest, límites de recursos, disponibilidad
 y credenciales reales de Atlas, periodos de salud, drenaje bajo carga,
 recepción de señales en el VPS y comportamiento HTTPS detrás de Caddy.
