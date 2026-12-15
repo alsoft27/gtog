@@ -50,7 +50,8 @@ start_mongo() {
 
 maven() {
   local container="$prefix-maven" replica="$prefix-test" port
-  trap 'docker rm -fv "$container" >/dev/null 2>&1 || true' EXIT
+  # El trap de salida se ejecuta cuando las variables locales ya no existen.
+  trap 'docker rm -fv "$prefix-maven" >/dev/null 2>&1 || true' EXIT
   start_mongo "$container" "$replica" --publish 127.0.0.1::27017
   port=$(docker port "$container" 27017/tcp)
   [[ "$port" =~ ^127\.0\.0\.1:([0-9]+)$ ]] || { echo 'MongoDB no está publicado exclusivamente en loopback' >&2; exit 1; }
@@ -188,7 +189,7 @@ scan_image() {
   rm -rf -- "$output/scan-private"
   mkdir -p "$output/scan-private"
   local private="$PWD/$output/scan-private" archive="$PWD/$output/image/backend.tar"
-  trap 'rm -rf -- "$private"' EXIT
+  trap 'rm -rf -- "$output/scan-private"' EXIT
   local before
   before=$(sha256sum "$archive" | cut -d' ' -f1)
   [[ "$before" == "$(jq -er .archive_sha "$output/image/identity.json")" ]]

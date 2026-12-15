@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from urllib.error import URLError
@@ -238,6 +240,69 @@ class PublicationTest(unittest.TestCase):
                 ValueError, "etiqueta cambió"):
             ghcr.publish(self.revision)
         self.receipt.assert_not_called()
+
+
+class ContainerCleanupTest(unittest.TestCase):
+    def setUp(self):
+        logs = policy.OUTPUT.parent.resolve()
+        logs.mkdir(exist_ok=True)
+        directory = TemporaryDirectory(prefix="ci-cleanup-", dir=logs)
+        self.addCleanup(directory.cleanup)
+        self.workspace = Path(directory.name)
+        self.calls = self.workspace / "calls"
+
+        self.command("docker", '''
+printf 'docker %s\n' "$*" >> "$CALLS"
+case "$1" in
+    port) printf '127.0.0.1:27018\n' ;;
+    pull) exit "${SCAN_STATUS:-0}" ;;
+    run) if [[ "${*: -1}" == --version ]]; then printf 'Version: 0.77.0\n'; fi ;;
+    exec|rm) ;;
+    *) exit 99 ;;
+esac
+''')
+        self.command("timeout", 'shift\nexec "$@"\n')
+        self.command("mvnw", '''
+printf 'mvnw %s\n' "$*" >> "$CALLS"
+if [[ "$*" == "-B -ntp clean verify" ]]; then exit "${MAVEN_STATUS:-0}"; fi
+''')
+        self.command("sha256sum", "printf 'synthetic  %s\\n' \"$1\"\n")
+        self.command("jq", "printf 'synthetic\\n'\n")
+        self.command("python3", 'printf "python3 %s\\n" "$*" >> "$CALLS"\n')
+
+    def command(self, name, body):
+        path = self.workspace / name
+        path.write_text("#!/bin/bash\nset -eu\n" + body, encoding="utf-8")
+        path.chmod(0o700)
+
+    def run_phase(self, phase, **statuses):
+        self.calls.write_text("", encoding="utf-8")
+        script = Path(__file__).with_name("containers.sh").resolve()
+        return subprocess.run(
+            ["bash", str(script), phase], cwd=self.workspace, capture_output=True, text=True, timeout=10,
+            env={"PATH": f"{self.workspace}{os.pathsep}{os.defpath}", "CALLS": str(self.calls),
+                 "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_SHA": "a" * 40,
+                 "GITHUB_STEP_SUMMARY": str(self.workspace / "summary"), "BACKEND_IMAGE": "fixture",
+                 "MONGO_IMAGE": "fixture-mongo", "TRIVY_IMAGE": "fixture-trivy", **statuses},
+        )
+
+    def test_maven_removes_the_container_and_preserves_success_or_failure(self):
+        for status in (0, 23):
+            with self.subTest(status=status):
+                result = self.run_phase("maven", MAVEN_STATUS=str(status))
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual(self.calls.read_text().splitlines()[-2:], [
+                    "mvnw -B -ntp clean verify", "docker rm -fv gtog-123-1-maven",
+                ])
+
+    def test_scan_removes_private_files_and_preserves_success_or_failure(self):
+        for pull_status, expected in ((0, 0), (23, 1)):
+            with self.subTest(pull_status=pull_status):
+                result = self.run_phase("scan", SCAN_STATUS=str(pull_status))
+                self.assertEqual(result.returncode, expected, result.stderr)
+                expected_check = "trivy" if pull_status == 0 else "scan-error"
+                self.assertIn(f"python3 .github/ci/policy.py {expected_check}", self.calls.read_text())
+                self.assertFalse((self.workspace / policy.OUTPUT / "scan-private").exists())
 
 
 if __name__ == "__main__":

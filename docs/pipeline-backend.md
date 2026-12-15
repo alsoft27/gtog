@@ -75,11 +75,11 @@ volúmenes persistentes. Para Maven se publica en un puerto dinámico de
 `gtog_test` mediante `MONGODB_URI`, con `replicaSet` y `directConnection=true`.
 La prueba de arranque existente comprueba desde el cliente Java la base efectiva
 y el nombre único del Replica Set antes de ejecutar la suite estándar
-`./mvnw -B -ntp clean verify`. La referencia es 1.464 pruebas, sin fallos,
-errores ni omisiones. Los tests de configuración conservan sus propios perfiles
-y dobles. No se ha identificado una prueba que requiera un servicio exclusivo
-de Atlas. La primera ejecución que alcance `validate` comprobará esa
-compatibilidad sobre todo el conjunto.
+`./mvnw -B -ntp clean verify`. La cuarta ejecución superó las 1.464 pruebas en
+1 min 44 s, sin fallos, errores ni omisiones. Los tests de configuración
+conservan sus propios perfiles y dobles. Tras generar el JAR, el trap de salida
+falló al resolver una variable local de limpieza. Se corrigió ese patrón en
+Maven y en el análisis de Trivy.
 
 Para las pruebas de la imagen se usa un segundo Replica Set con bases efímeras
 `gtog_dev` y `gtog_prod`. Su red Docker es interna, sin IPv6, con gateway
@@ -151,8 +151,8 @@ etiquetas `sha-*` para evitar carreras con publicaciones externas.
 
 ## Pendiente antes de publicar o desplegar
 
-La primera ejecución autorizada del flujo simplificado verificará el conjunto Maven y la arquitectura,
-la construcción real, los arranques de la imagen, la política aplicada a un
+Queda por verificar el paso de limpieza en GitHub Actions, la construcción real,
+la arquitectura, los arranques de la imagen, la política aplicada a un
 informe real y el acceso efectivo a GHCR. La validación posterior en
 infraestructura incluye promoción por digest, límites de recursos, disponibilidad
 y credenciales reales de Atlas, periodos de salud, drenaje bajo carga,

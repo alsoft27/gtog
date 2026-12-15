@@ -952,7 +952,11 @@ Conserva el control de etiquetas y la verificación por digest en GHCR. El propi
 comprueba la privacidad en Packages y la recuperación de publicaciones es manual.
 La tercera ejecución llegó a `validate` y se detuvo en `actions/setup-java` al
 resolver `25.0.5+8`. El runner solicita ahora Temurin `25.0.5` y registra la versión
-efectiva. El bloque sigue abierto hasta verificar la primera publicación satisfactoria.
+efectiva. La cuarta ejecución superó las 1.464 pruebas Maven con MongoDB efímero
+en GitHub Actions en 1 min 44 s, sin fallos, errores ni omisiones. Tras generar
+el JAR, el paso falló al limpiar el contenedor porque el trap de salida usaba una
+variable local fuera de su ámbito. Se corrigieron los traps de Maven y Trivy.
+El bloque sigue abierto hasta verificar la primera publicación satisfactoria.
 
 Requisitos pendientes antes de publicar:
 
