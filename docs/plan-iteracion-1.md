@@ -912,7 +912,8 @@ desarrollo, con un buzón controlado y autorización para el envío.
 
 ### Bloque 8.3 · Requisitos previos a publicar
 
-Infraestructura inicial de 8.3.1 y 8.3.2 cerrada. La primera publicación sigue pendiente.
+Infraestructura inicial de 8.3.1 y 8.3.2 cerrada. La primera publicación del
+backend en GHCR está verificada y el despliegue del MVP sigue pendiente.
 
 **8.3.3.1 · Dockerización y perfiles del backend.** Implementación aprobada y cerrada,
 incluida la externalización de la configuración. Una imagen por versión y arquitectura
@@ -921,12 +922,11 @@ El desarrollo local fuera del contenedor conserva `dev` por defecto.
 El [contrato de despliegue](despliegue-backend.md) recoge los ejemplos de ambos entornos,
 la precedencia, las validaciones de arranque, las sondas y el apagado.
 
-Quedan pendientes la construcción y la ejecución real de la imagen para `linux/amd64`
-en un entorno autorizado con Docker, la promoción del mismo artefacto por digest con
-ambas configuraciones y las comprobaciones de seguridad de la imagen. Estas incluyen
-inspeccionar las capas y dependencias, analizar vulnerabilidades y validar el usuario
-de ejecución y los certificados. También quedan pendientes las pruebas de sonda,
-memoria y apagado en contenedor.
+GitHub Actions verificó la construcción y la ejecución de la imagen `linux/amd64`
+con ambos perfiles, la inspección de la imagen, el usuario de ejecución, Trivy,
+la sonda y el apagado ordenado. Quedan pendientes en infraestructura la promoción
+por digest, los límites de memoria, el drenaje bajo carga y las comprobaciones
+con los servicios y certificados del entorno real.
 
 La referencia consolidada pasó 1.426 pruebas. Con la externalización, `mvn -o clean verify`
 pasó 1.464 pruebas, con 0 fallos, errores u omisiones. Las integraciones usaron exclusivamente
@@ -934,13 +934,18 @@ pasó 1.464 pruebas, con 0 fallos, errores u omisiones. Las integraciones usaron
 ni de pruebas y rechazó nueve arranques inválidos antes de inicializar MongoDB o Tomcat.
 `docs/openapi.json` sigue idéntico al de la referencia consolidada y pasó `git diff --check`.
 
-**8.3.4.1.1 · Pipeline de construcción y publicación del backend.** Implementación
-consolidada. El bloque sigue abierto hasta completar la primera ejecución
-satisfactoria en GitHub Actions. El
+**8.3.4.1.1 · Pipeline de construcción y publicación del backend.** Cerrado el
+15 de diciembre de 2026 tras la ejecución **Imagen del backend #8**. Se validó
+una única imagen `linux/amd64`, con 1.464 pruebas Maven superadas, siete
+rechazos de arranque esperados, smoke tests de ambos perfiles y apagado por
+SIGTERM. Trivy 0.77.0 redujo de 21 a 0 los hallazgos bloqueantes y la limpieza
+concluyó correctamente. GHCR confirmó el digest y generó el recibo de publicación.
+El propietario cambió el paquete de público a privado y comprobó que el acceso
+web sin autenticación devolvía HTTP 404. El
 [pipeline y sus criterios de validación](pipeline-backend.md) documentan la
 decisión de utilizar MongoDB efímero en GitHub Actions, la construcción única,
 los arranques aislados, la política de Trivy y la publicación por digest con
-verificación manual de privacidad.
+verificación manual de privacidad, además del digest y las evidencias del cierre.
 Las 1.464 pruebas del backend son la referencia del control de publicación.
 La transferencia del contrato a `gtog_infra` queda para 8.3.4.1.3. La promoción
 por digest, los recursos, Atlas real, HTTPS y Caddy permanecen pendientes.
@@ -956,23 +961,20 @@ efectiva. La cuarta ejecución superó las 1.464 pruebas Maven con MongoDB efím
 en GitHub Actions en 1 min 44 s, sin fallos, errores ni omisiones. Tras generar
 el JAR, el paso falló al limpiar el contenedor porque el trap de salida usaba una
 variable local fuera de su ámbito. Se corrigieron los traps de Maven y Trivy.
-El bloque sigue abierto hasta verificar la primera publicación satisfactoria.
 
 La quinta ejecución repitió las 1.464 pruebas con MongoDB efímero en 1 min 38 s,
 sin fallos, errores ni omisiones. Limpió los recursos de Maven, publicó los informes
 y completó la primera construcción Docker para `linux/amd64`. La validación se
 detuvo en la sonda de salud. Su causa exacta sigue sin confirmarse. Se corrigió
 la comparación literal del cuerpo HTTP y se añadió diagnóstico de perfil,
-fase, estado y conectividad antes de limpiar. Queda pendiente completar
-los smoke tests, transferir la imagen validada y publicarla en GHCR.
+fase, estado y conectividad antes de limpiar.
 
 La sexta ejecución confirmó el arranque en Docker con perfil `dev`, la carga de
 la configuración externa, los permisos, el aislamiento de red y la conectividad
 DNS y TCP hacia MongoDB. Actuator respondió HTTP 200. La sonda rechazó la respuesta
 por exigir un objeto cuya única propiedad fuese `status: "UP"`. La presencia de
 `groups` es la causa probable y sigue sin confirmación directa. Se separó la
-validación del estado del control de privacidad para ambos perfiles. El bloque
-sigue abierto hasta la primera publicación satisfactoria en GHCR.
+validación del estado del control de privacidad para ambos perfiles.
 
 La séptima ejecución completó por primera vez ambos smoke tests de Docker,
 con configuración externa, permisos, red aislada, salud, índices y cierre
@@ -986,8 +988,13 @@ con el UID y GID del runner. Consultar el
 [pipeline y su política](pipeline-backend.md#trivy-y-evidencias). La validación
 local superó 1.464 pruebas Maven en `gtog_test` y 27 pruebas del pipeline,
 confirmó las versiones del JAR y verificó que el OpenAPI se conserva.
-El bloque sigue abierto hasta confirmar los paquetes de la imagen AMD64, el nuevo
-análisis, la limpieza y la primera publicación satisfactoria en GitHub Actions.
+La octava ejecución confirmó `libc6`, `libc-bin` y `locales` en
+`2.39-0ubuntu8.13`, la transferencia íntegra, el nuevo análisis y la publicación.
+[Ejecución 49499332394](https://github.com/alsoft27/gtog/actions/runs/49499332394).
+
+**Siguiente bloque · 8.3.4.1.2 · Pipeline del frontend.** Reutilizar las lecciones
+sobre permisos de contenedores, Trivy, transferencia de artefactos, verificación
+en GHCR y simplicidad de las validaciones.
 
 Requisitos pendientes antes de publicar:
 

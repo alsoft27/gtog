@@ -19,9 +19,11 @@ en GHCR. La configuración de ejecución se aporta externamente según el
    **Run workflow**. El formulario no requiere parámetros.
 3. Comprueba que `validate` y `publish` hayan terminado correctamente. Revisa los
    informes de Maven y Trivy y toma la referencia por digest del resumen de
-   `publish`. GitHub crea inicialmente el paquete como privado. Comprueba de nuevo
-   la visibilidad y el digest en **Packages**. Autoriza el despliegue solo después
-   de esa comprobación. La referencia se entregará a `gtog_infra` en 8.3.4.1.3.
+   `publish`. Comprueba expresamente la visibilidad de cada paquete después de
+   su primera publicación, y verifica el digest en **Packages**. Si el paquete
+   quedó público, cámbialo a privado en **Package settings** y vuelve a comprobar
+   la visibilidad. Autoriza el despliegue solo después de comprobar ambos datos.
+   La referencia se entregará a `gtog_infra` en 8.3.4.1.3.
 
 En `publish`, el registro autenticado debe responder con HTTP 404 y el código
 `MANIFEST_UNKNOWN` para considerar que falta la etiqueta. Una denegación de acceso,
@@ -202,12 +204,55 @@ posterior, el propietario debe revisar la ejecución y el estado del paquete ant
 de autorizar cualquier uso. Mantén este workflow como único escritor de las
 etiquetas `sha-*` para evitar carreras con publicaciones externas.
 
-## Pendiente antes de publicar o desplegar
+## Cierre del bloque
 
-Con la imagen actualizada, queda por verificar las versiones de glibc en AMD64,
-repetir los smoke tests de ambos perfiles y confirmar que Trivy completa el nuevo
-análisis y la limpieza. También queda pendiente la primera publicación en GHCR
-y la verificación de su digest. La validación posterior en
-infraestructura incluye promoción por digest, límites de recursos, disponibilidad
-y credenciales reales de Atlas, periodos de salud, drenaje bajo carga,
-recepción de señales en el VPS y comportamiento HTTPS detrás de Caddy.
+El 15 de diciembre de 2026, **Imagen del backend #8** completó la primera
+publicación verificada en GHCR en 5 min 55 s. `validate` terminó correctamente
+en 5 min 15 s y `publish` en 32 s. El bloque 8.3.4.1.1 queda cerrado.
+[Ejecución 49499332394](https://github.com/alsoft27/gtog/actions/runs/49499332394).
+
+- Maven superó 1.464 pruebas, con 0 fallos, errores u omisiones. La validación
+  local del pipeline superó 27 pruebas.
+- Se construyó una sola imagen `linux/amd64`, se rechazaron los siete arranques
+  inválidos y pasaron los smoke tests de `dev` y `prod`. Se verificaron la
+  configuración externa, los permisos, el aislamiento y el apagado ordenado
+  mediante SIGTERM.
+- `libc6`, `libc-bin` y `locales` quedaron en `2.39-0ubuntu8.13`.
+  La transferencia de la imagen y la limpieza de los recursos temporales
+  concluyeron correctamente.
+- Trivy 0.77.0 cubrió Ubuntu y Java y superó la política. Registró 0 CRITICAL,
+  0 HIGH, 76 MEDIUM, 5 LOW, 0 UNKNOWN y 0 secretos. Los hallazgos bloqueantes
+  bajaron de 21 en la séptima ejecución a 0.
+- GHCR publicó la revisión `b8df7a493dc550cdd267e4a2346df47fd562199c` con
+  la etiqueta `sha-b8df7a493dc550cdd267e4a2346df47fd562199c` y generó el recibo
+  de publicación con la referencia verificada
+  `ghcr.io/alsoft27/gtog-backend@sha256:07fce92843b1653eb099ec756ad597ce3a3ac03034607383514ece831e8901fb`.
+
+El paquete quedó inicialmente **público**. El propietario cambió la visibilidad
+a **privado** en **Package settings** sin eliminar el paquete ni volver a
+publicar la imagen. La comprobación posterior del acceso web sin autenticación
+devolvió HTTP 404 en una ventana de incógnito. La descarga Docker anónima queda
+fuera del alcance de esa comprobación.
+
+## Lecciones para el pipeline del frontend
+
+- Ejecutar los contenedores que escriban en montajes con el UID/GID del runner,
+  rutas privadas de caché, `HOME` y temporales escribibles, y limpieza comprobada.
+- Analizar el artefacto con Trivy, conservar el informe saneado y distinguir
+  entre fallos del análisis, bloqueos de la política y fallos de limpieza.
+- Construir una vez, transferir por ID de artefacto y comprobar su integridad e
+  identidad antes de publicar. Registrar el digest del manifiesto confirmado.
+- Usar el registro autenticado para comprobar las etiquetas y reservar la
+  comprobación de privacidad en **Packages** para el propietario. Verificarla
+  después de la primera publicación de cada paquete.
+- Validar las condiciones que necesita el despliegue, como el estado de salud,
+  sin exigir formas de respuesta ajenas al contrato. Mantener los controles de
+  privacidad separados y registrar el diagnóstico antes de limpiar.
+
+## Pendiente antes del despliegue
+
+El siguiente bloque es **8.3.4.1.2 · Pipeline del frontend**. Quedan pendientes
+la transferencia del contrato a `gtog_infra` en 8.3.4.1.3, la promoción por
+digest, los límites de recursos, la disponibilidad y credenciales reales de
+Atlas, los periodos de salud, el drenaje bajo carga, la recepción de señales
+en el VPS y el comportamiento HTTPS detrás de Caddy.

@@ -149,6 +149,16 @@ Packages que el paquete es privado y que el digest coincide con la publicación
 verificada. La configuración, los secretos, los permisos de
 descarga y los recursos del contenedor se aportarán desde infraestructura.
 
+La primera referencia verificada para ese traspaso es
+`ghcr.io/alsoft27/gtog-backend@sha256:07fce92843b1653eb099ec756ad597ce3a3ac03034607383514ece831e8901fb`,
+correspondiente a la revisión `b8df7a493dc550cdd267e4a2346df47fd562199c`.
+Tras la primera publicación de cada paquete, el propietario debe verificar
+expresamente su visibilidad. El paquete del backend quedó inicialmente público
+y se cambió a privado en **Package settings** sin volver a publicar. La
+comprobación posterior del acceso web sin autenticación devolvió HTTP 404.
+La promoción y la descarga en infraestructura se validarán en sus bloques.
+[Evidencias del cierre del pipeline](pipeline-backend.md#cierre-del-bloque).
+
 Construir una imagen por versión y arquitectura y promover ese mismo artefacto por su
 digest publicado. La etiqueta local de estos dos ejemplos identifica la misma imagen
 en un entorno autorizado.
@@ -209,24 +219,25 @@ de reinicio que tampoco provoque un bucle ante esa condición.
 
 Para 8.3.4, usar estos valores iniciales para la sonda de disponibilidad: periodo inicial
 **60 s**, intervalo **30 s**, timeout **5 s**. La petición HTTP puede ejecutarla un
-observador externo en la red privada. Para una sonda dentro del contenedor, queda
-pendiente comprobar si bastan Bash y `/dev/tcp` en la imagen oficial Ubuntu, leyendo
-el código HTTP sin añadir herramientas a la imagen. Validar estos valores con Atlas
-disponible e indisponible y con los índices de arranque.
+observador externo en la red privada. Los smoke tests de ambos perfiles comprobaron
+que Bash y `/dev/tcp` pueden consultar el endpoint desde el contenedor. El runner
+validó el cuerpo JSON. Queda por validar la sonda de Compose con Atlas disponible
+e indisponible y con los índices de arranque.
 
 Spring Boot admite **30 s por fase** de cierre ordenado. El ejecutor de invitaciones
 dispone de **30 s** adicionales para drenar la cola durante la destrucción de beans.
-Proponer **90 s** de espera para la parada del contenedor. Quedan por medir las fases y
-la entrega de `SIGTERM` en contenedor. Una parada forzada puede descartar trabajos de la
+Proponer **90 s** de espera para la parada del contenedor. GitHub Actions verificó el
+cierre ordenado de Tomcat mediante `SIGTERM` en ambos perfiles. Queda por medir el
+drenaje bajo carga y confirmar el plazo con Compose en el VPS. Una parada forzada puede descartar trabajos de la
 cola en memoria. El ejecutor de correo de autenticación conserva su propio ciclo de cierre
 y tampoco tiene una cola persistente. La recuperación de invitaciones omitidas sigue siendo
 manual y sujeta a cuotas. [Métricas y recuperación](correos-transaccionales.md#programación-automática-de-invitaciones).
 
 ## Validaciones en entorno autorizado
 
-Quedan pendientes la construcción y ejecución real para `linux/amd64`, la inspección
-del contexto, manifiesto y capas, la promoción y ejecución de la misma imagen con
-ambas configuraciones, la búsqueda de vulnerabilidades sobre la imagen construida
-y las comprobaciones en contenedor de usuario, certificados, arranque,
-sonda, memoria y señales. La comprobación HTTPS por Caddy corresponde a los bloques
-posteriores. Esta etapa prepara el backend y su contrato de despliegue.
+GitHub Actions verificó la construcción y ejecución para `linux/amd64` con ambos
+perfiles, inspeccionó la imagen y sus capas, completó el análisis de Trivy y
+verificó el digest en GHCR. Quedan pendientes la promoción y descarga por digest
+desde infraestructura, los límites de memoria, los certificados y la conectividad
+con los servicios reales, y la validación de salud, apagado y HTTPS detrás de
+Caddy en el VPS. [Evidencias del cierre del pipeline](pipeline-backend.md#cierre-del-bloque).
