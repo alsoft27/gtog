@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -303,6 +304,141 @@ if [[ "$*" == "-B -ntp clean verify" ]]; then exit "${MAVEN_STATUS:-0}"; fi
                 expected_check = "trivy" if pull_status == 0 else "scan-error"
                 self.assertIn(f"python3 .github/ci/policy.py {expected_check}", self.calls.read_text())
                 self.assertFalse((self.workspace / policy.OUTPUT / "scan-private").exists())
+
+
+class SmokeHealthTest(unittest.TestCase):
+    def setUp(self):
+        script = Path(__file__).with_name("containers.sh").read_text(encoding="utf-8")
+        self.functions, self.dispatch = script.rsplit('\ncase ', 1)
+        self.variables = {"PATH": os.environ["PATH"], "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1",
+                          "GITHUB_SHA": "a" * 40, "BACKEND_IMAGE": "fixture"}
+
+    def shell(self, script, stdin=None, args=()):
+        return subprocess.run(["bash", "-c", script, "fixture", *args], env=self.variables,
+                              stdin=stdin, capture_output=True, text=True, timeout=5)
+
+    def test_reads_status_headers_and_json_independently(self):
+        fake_exec = """
+timeout() { [[ "$1" == 5s ]] || exit 99; shift; "$@"; }
+docker() { [[ "$1 $2" == "exec fixture" ]] || exit 99; shift 2; "$@"; }
+health_probe fixture
+"""
+        source = self.functions.replace("exec 3<>/dev/tcp/127.0.0.1/8080", "exec 3<&0")
+        cases = [
+            ("200", b'{"status":"UP"}', 0, "HTTP 200. UP"),
+            ("200", b'{\n "status": "UP"\n}', 0, "HTTP 200. UP"),
+            ("200", b'{"status":"DOWN"}', 1, "estado UP"),
+            ("503", b'{"status":"DOWN"}', 1, "HTTP 503."),
+            ("200", b'{broken', 1, "JSON inválido."),
+            ("invalid", b'{"status":"UP"}', 1, "Respuesta HTTP inválida"),
+        ]
+        for status, body, code, message in cases:
+            with self.subTest(status=status, body=body):
+                client, server = socket.socketpair()
+                with client, server:
+                    server.settimeout(2)
+                    line = f"HTTP/1.1 {status} \r\n" if status != "invalid" else "sin estado\r\n"
+                    server.sendall(line.encode() + b"X-Fixture: synthetic-header\r\n\r\n" + body)
+                    server.shutdown(socket.SHUT_WR)
+                    result = self.shell(source + fake_exec, stdin=client)
+                    self.assertIn(b"GET /actuator/health HTTP/1.0\r\n", server.recv(4096))
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertIn(message, result.stdout)
+                self.assertNotIn("synthetic-header", result.stdout)
+
+    def test_connection_failure_and_timeout_have_distinct_reasons(self):
+        source = self.functions.replace("exec 3<>/dev/tcp/127.0.0.1/8080", "exec 3<>/dev/null/fixture")
+        result = self.shell(source + """
+timeout() { shift; "$@"; }
+docker() { shift 2; "$@"; }
+health_probe fixture
+""")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("No se pudo conectar", result.stdout)
+        self.assertEqual(result.stderr, "")
+
+        result = self.shell(self.functions + """
+timeout() { [[ "$1" == 5s ]] || exit 99; printf '200\n'; return 124; }
+health_probe fixture
+""")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("HTTP 200. Se agotó el plazo", result.stdout)
+
+    def test_stopped_container_reports_evidence_before_workflow_cleanup(self):
+        fake = """
+timeout() { shift; "$@"; }
+docker() {
+    case "$1 $2" in
+      "inspect --format")
+        if [[ "$3" == '{{.State.Status}}' ]]; then echo exited
+        else echo 'Estado=exited salida=17 OOM=false'; fi ;;
+      "logs --tail")
+        echo 'APPLICATION FAILED TO START synthetic-secret'
+        echo 'Caused by: java.net.UnknownHostException: mongodb://synthetic-secret'
+        return 2 ;;
+      "ps -aq") echo fixture ;;
+      "rm -fv") echo 'cleanup fixture' >&2 ;;
+      "network ls") ;;
+      "exec fixture") echo 'unexpected probe' >&2; return 99 ;;
+      *) return 99 ;;
+    esac
+}
+rm() { :; }
+mongo_eval() { echo '{primary: true}'; }
+health_probe() { echo 'unexpected probe' >&2; return 99; }
+build_image() {
+    smoke_context=dev
+    smoke_container=fixture
+    smoke_mongo=fixture-mongo
+    image_phase 'salud HTTP'
+    wait_for_health fixture
+}
+"""
+        program = self.functions + "\n" + fake + "\ncase " + self.dispatch
+        result = self.shell(program, args=("image",))
+        self.assertEqual(result.returncode, 1)
+        for marker in ("[dev] Falló: salud HTTP", "dejó de estar en ejecución", "Estado=exited salida=17 OOM=false",
+                       "APPLICATION FAILED TO START", "java.net.UnknownHostException", "Replica Set: {primary: true}"):
+            self.assertIn(marker, result.stderr)
+        self.assertNotIn("synthetic-secret", result.stderr)
+        self.assertNotIn("unexpected probe", result.stderr)
+        self.assertNotIn("cleanup fixture", result.stderr)
+        cleanup = self.shell(program, args=("cleanup",))
+        self.assertEqual(cleanup.returncode, 0)
+        self.assertIn("cleanup fixture", cleanup.stderr)
+
+    def test_diagnostics_preserve_original_failure_and_last_http(self):
+        fake = """
+timeout() { shift; "$@"; }
+docker() {
+    case "$1 $2" in
+      "inspect --format")
+        if [[ "$3" == '{{.State.Status}}' ]]; then echo running
+        else return 9; fi ;;
+      "exec fixture")
+        [[ "$3" == bash ]] ;;
+      *) return 9 ;;
+    esac
+}
+mongo_eval() { return 9; }
+build_image() {
+    smoke_context=prod
+    smoke_container=fixture
+    smoke_mongo=fixture-mongo
+    image_phase 'salud HTTP'
+    last_http=503
+    last_probe='Se agotó el plazo del intento de salud.'
+    return 23
+}
+"""
+        result = self.shell(self.functions + "\n" + fake + "\ncase " + self.dispatch, args=("image",))
+        self.assertEqual(result.returncode, 23)
+        self.assertIn("[prod] Falló: salud HTTP (salida 23)", result.stderr)
+        self.assertIn("Último código HTTP: 503", result.stderr)
+        self.assertIn("Última sonda: Se agotó el plazo", result.stderr)
+        self.assertIn("Estado del contenedor no disponible", result.stderr)
+        self.assertIn("DNS hacia MongoDB: no se pudo confirmar", result.stderr)
+        self.assertIn("TCP hacia MongoDB: accesible", result.stderr)
 
 
 if __name__ == "__main__":

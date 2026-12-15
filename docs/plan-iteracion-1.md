@@ -958,6 +958,14 @@ el JAR, el paso falló al limpiar el contenedor porque el trap de salida usaba u
 variable local fuera de su ámbito. Se corrigieron los traps de Maven y Trivy.
 El bloque sigue abierto hasta verificar la primera publicación satisfactoria.
 
+La quinta ejecución repitió las 1.464 pruebas con MongoDB efímero en 1 min 38 s,
+sin fallos, errores ni omisiones. Limpió los recursos de Maven, publicó los informes
+y completó la primera construcción Docker para `linux/amd64`. La validación se
+detuvo en la sonda de salud. Su causa exacta sigue sin confirmarse. Se corrigió
+la comparación literal del cuerpo HTTP y se añadió diagnóstico de perfil,
+fase, estado y conectividad antes de limpiar. Queda pendiente completar
+los smoke tests, transferir la imagen validada y publicarla en GHCR.
+
 Requisitos pendientes antes de publicar:
 
 - Limitar por ruta e IP las peticiones de autenticación y operaciones públicas, incluida recuperación.

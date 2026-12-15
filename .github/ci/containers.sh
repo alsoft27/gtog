@@ -76,29 +76,160 @@ rejected_start() {
   local expected=$1
   shift
   local container="$prefix-invalid" log code
+  smoke_container=$container
   docker create --label "$label" --network none --name "$container" "$@" "$image" >/dev/null
   docker start "$container" >/dev/null
   code=$(timeout 25s docker wait "$container")
   log=$(docker logs "$container" 2>&1)
   [[ "$code" == 1 && "$log" == *"$expected"* && "$log" != *"MongoClient with metadata"* && "$log" != *"Tomcat initialized"* ]]
   docker rm -v "$container" >/dev/null
+  smoke_container=
 }
 
 health_probe() {
-  timeout 5s docker exec "$1" bash -ec '
-    exec 3<>/dev/tcp/127.0.0.1/8080
-    printf "GET /actuator/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3
-    IFS=" " read -r protocol status _ <&3
-    [[ "$protocol" =~ ^HTTP/1\.[01]$ && "$status" == 200 ]]
-    while IFS= read -r line <&3 && [[ "$line" != $'"'"'\r'"'"' ]]; do :; done
-    body=$(cat <&3)
-    [[ "$body" == *'"'"'{"status":"UP"}'"'"'* ]]
-  '
+  local response status http health
+  status=0
+  response=$(timeout 5s docker exec "$1" bash -c '
+    { exec 3<>/dev/tcp/127.0.0.1/8080; } 2>/dev/null || exit 10
+    printf "GET /actuator/health HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 || exit 10
+    cr=$(printf "\r")
+    IFS= read -r line <&3 || exit 11
+    line=${line%"$cr"}
+    [[ "$line" =~ ^HTTP/1\.[01][[:blank:]]+([0-9]{3})([[:blank:]]|$) ]] || exit 11
+    http=${BASH_REMATCH[1]}
+    printf "%s\n" "$http"
+    while IFS= read -r line <&3; do
+      if [[ -z "${line%"$cr"}" ]]; then
+        if [[ "$http" == 200 ]]; then cat <&3 || exit 11; fi
+        exit 0
+      fi
+    done
+    exit 11
+  ' 2>/dev/null) || status=$?
+  http=${response%%$'\n'*}
+  if [[ "$http" =~ ^[0-9]{3}$ ]]; then printf 'HTTP %s. ' "$http"; fi
+  case "$status" in
+    0) ;;
+    10) echo 'No se pudo conectar o enviar la petición a 127.0.0.1:8080.'; return 1 ;;
+    11) echo 'Respuesta HTTP inválida o incompleta.'; return 1 ;;
+    124) echo 'Se agotó el plazo del intento de salud.'; return 1 ;;
+    *) echo "Docker exec falló durante la sonda (salida $status)."; return 1 ;;
+  esac
+  if [[ "$http" != 200 ]]; then
+    echo 'La salud no respondió HTTP 200.'
+    return 1
+  fi
+  local body=
+  if [[ "$response" == *$'\n'* ]]; then body=${response#*$'\n'}; fi
+  health=$(jq -sr 'if length != 1 then "JSON inválido." elif .[0] == {"status":"UP"} then "UP"
+                  else "El JSON de salud no contiene exclusivamente el estado UP." end' <<< "$body" 2>/dev/null) || health='JSON inválido.'
+  echo "$health"
+  [[ "$health" == UP ]]
+}
+
+image_phase() {
+  phase=$1
+  printf '[%s] Inicio: %s\n' "$smoke_context" "$phase"
+}
+
+image_phase_ok() {
+  printf '[%s] Correcto: %s\n' "$smoke_context" "$phase"
+}
+
+wait_for_health() {
+  local container=$1 state probe_status end=$((SECONDS + 90))
+  while true; do
+    state=$(timeout 5s docker inspect --format '{{.State.Status}}' "$container" 2>/dev/null) || {
+      echo 'No se pudo consultar el estado del contenedor.' >&2
+      return 1
+    }
+    if [[ "$state" != running ]]; then
+      echo 'El contenedor dejó de estar en ejecución durante el arranque.' >&2
+      return 1
+    fi
+    probe_status=0
+    last_probe=$(health_probe "$container") || probe_status=$?
+    if [[ "$last_probe" =~ ^HTTP\ ([0-9]{3})\. ]]; then last_http=${BASH_REMATCH[1]}; fi
+    if (( probe_status == 0 )); then
+      printf '[%s] %s\n' "$smoke_context" "$last_probe"
+      return 0
+    fi
+    if (( SECONDS >= end )); then return 1; fi
+    sleep 1
+  done
+}
+
+smoke_logs() {
+  # Solo se muestran marcadores de arranque y clases de excepción, sin sus valores.
+  timeout 5s docker logs --tail 100 "$1" 2>&1 | awk '
+    /APPLICATION FAILED TO START/ { print "Spring Boot: APPLICATION FAILED TO START" }
+    /Tomcat initialized/ { print "Tomcat: inicializado" }
+    /Tomcat started/ { print "Tomcat: iniciado" }
+    /Started GtogApplication/ { print "GTog: aplicación iniciada" }
+    /MongoDB health check failed/ { print "MongoDB: fallo del indicador de salud" }
+    /requires SPRING_PROFILES_ACTIVE|Incompatible GTog profiles/ { print "GTog: perfil de arranque rechazado" }
+    /spring.config.additional-location|GTog configuration file|Missing GTog configuration property/ {
+      print "GTog: problema con la configuración externa"
+    }
+    /spring.mongodb.database does not match|database in spring.mongodb.uri does not match/ {
+      print "GTog: base de datos incompatible con el perfil"
+    }
+    /Commencing graceful shutdown/ { print "Tomcat: cierre ordenado iniciado" }
+    /Graceful shutdown complete/ { print "Tomcat: cierre ordenado completado" }
+    match($0, /(Caused by: )?(java\.[[:alnum:]_$.]+|org\.springframework\.[[:alnum:]_$.]+|com\.mongodb\.[[:alnum:]_$.]+)(Exception|Error):/) {
+      print substr($0, RSTART, RLENGTH - 1)
+    }
+  ' | awk '!seen[$0]++'
+}
+
+report_image_failure() {
+  local status=$1 state
+  (( status != 0 )) || return 0
+  printf '[%s] Falló: %s (salida %s).\n' "$smoke_context" "$phase" "$status" >&2
+  if [[ -n "$last_http" ]]; then printf 'Último código HTTP: %s\n' "$last_http" >&2; fi
+  if [[ -n "$last_probe" ]]; then printf 'Última sonda: %s\n' "$last_probe" >&2; fi
+  if [[ -n "$smoke_container" ]]; then
+    timeout 5s docker inspect --format 'Estado={{.State.Status}} salida={{.State.ExitCode}} OOM={{.State.OOMKilled}}' \
+      "$smoke_container" >&2 2>/dev/null || echo 'Estado del contenedor no disponible.' >&2
+    echo 'Marcadores de los últimos 100 registros del contenedor:' >&2
+    smoke_logs "$smoke_container" >&2 || echo 'No se pudieron leer todos los registros.' >&2
+  fi
+  case "$phase" in
+    'Replica Set de smoke tests'|'salud HTTP'|'índice de la base')
+      if [[ -n "$smoke_mongo" ]]; then
+        printf 'Replica Set: ' >&2
+        mongo_eval "$smoke_mongo" 'const h = db.hello(); printjson({primary: h.isWritablePrimary === true, secondary: h.secondary === true, initialized: !!h.setName})' \
+          >&2 2>/dev/null || echo 'estado no disponible' >&2
+      fi
+      if [[ -n "$smoke_container" ]]; then
+        state=$(timeout 5s docker inspect --format '{{.State.Status}}' "$smoke_container" 2>/dev/null)
+        if [[ "$state" == running ]]; then
+          if timeout 5s docker exec "$smoke_container" getent ahostsv4 "$smoke_mongo" >/dev/null 2>&1; then
+            echo 'DNS hacia MongoDB: resuelve.' >&2
+          else
+            echo 'DNS hacia MongoDB: no se pudo confirmar la resolución.' >&2
+          fi
+          if timeout 5s docker exec "$smoke_container" bash -c 'exec 3<>"/dev/tcp/$1/27017"' bash "$smoke_mongo" >/dev/null 2>&1; then
+            echo 'TCP hacia MongoDB: accesible.' >&2
+          else
+            echo 'TCP hacia MongoDB: conexión no confirmada.' >&2
+          fi
+        else
+          echo 'DNS y TCP hacia MongoDB: no comprobables desde el contenedor detenido.' >&2
+        fi
+      fi
+      ;;
+  esac
 }
 
 smoke_profile() {
   local profile=$1 network=$2 mongo=$3 replica=$4
   local container="$prefix-$profile" database="gtog_$profile" file="$output/runtime/$profile.properties" log code
+  smoke_context=$profile
+  smoke_container=$container
+  last_probe=
+  last_http=
+  image_phase 'arranque del contenedor'
   cat > "$file" <<PROPERTIES
 spring.mongodb.database=$database
 spring.mongodb.uri=mongodb://$mongo:27017/$database?replicaSet=$replica&directConnection=true
@@ -114,30 +245,45 @@ PROPERTIES
     --env "SPRING_PROFILES_ACTIVE=$profile" \
     --env SPRING_CONFIG_ADDITIONAL_LOCATION=file:/etc/gtog/config/application.properties \
     --mount "type=bind,src=$PWD/$file,dst=/etc/gtog/config/application.properties,readonly" "$image" >/dev/null
-  docker inspect "$container" | jq -e --arg network "$network" '
-    .[0] | .NetworkSettings.Networks | keys == [$network]' >/dev/null
+  image_phase_ok
+  image_phase 'montaje y permisos'
   docker inspect "$container" | jq -e '
     .[0].Mounts | any(.Destination == "/etc/gtog/config/application.properties" and .RW == false)' >/dev/null
   docker exec "$container" bash -ec '
     [[ "$(id -u):$(id -g)" == 10001:10001 ]]
     test -r /etc/gtog/config/application.properties
     test ! -w /etc/gtog/config/application.properties
+  '
+  image_phase_ok
+  image_phase 'aislamiento de red'
+  docker inspect "$container" | jq -e --arg network "$network" '
+    .[0] | .NetworkSettings.Networks | keys == [$network]' >/dev/null
+  docker exec "$container" bash -ec '
     awk "NR > 1 && \$2 == \"00000000\" { exit 1 }" /proc/net/route
   '
-  wait_for 90 health_probe "$container"
+  image_phase_ok
+  image_phase 'salud HTTP'
+  wait_for_health "$container"
+  image_phase_ok
+  image_phase 'índice de la base'
   wait_for 30 mongo_eval "$mongo" "quit(db.getSiblingDB('$database').getCollection('events').getIndexes().some(i => i.name === 'event_participant_user') ? 0 : 1)"
+  image_phase_ok
+  image_phase 'apagado ordenado'
   docker kill --signal TERM "$container" >/dev/null
   code=$(timeout 90s docker wait "$container")
   log=$(docker logs "$container" 2>&1)
   [[ "$code" == 0 || "$code" == 143 ]]
   [[ "$log" == *'Commencing graceful shutdown'* && "$log" == *'Graceful shutdown complete'* ]]
+  image_phase_ok
   summary "Smoke $profile: $database, montaje de solo lectura, Bash y /dev/tcp devuelven 200 UP, SIGTERM con inicio y fin del cierre ordenado (salida $code)."
   docker rm -v "$container" >/dev/null
+  smoke_container=
 }
 
 build_image() {
   local network="$prefix-internal" mongo="$prefix-smoke" replica="$prefix-smoke-rs"
   local version
+  image_phase 'construcción de la imagen'
   version=$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("pom.xml").findtext("{*}version"))')
   [[ "$version" =~ ^[0-9][A-Za-z0-9.+-]*$ ]]
   mkdir -p "$output/image" "$output/runtime"
@@ -149,9 +295,13 @@ build_image() {
     --label "org.opencontainers.image.version=$version" \
     --label "org.opencontainers.image.created=$(date -u +%FT%TZ)" \
     --tag "$image" .
+  image_phase_ok
   summary 'Construcción única linux/amd64 completada.'
+  image_phase 'inspección de la imagen'
   python3 .github/ci/policy.py inspect "$image"
+  image_phase_ok
 
+  image_phase 'arranques inválidos'
   rejected_start 'requires SPRING_PROFILES_ACTIVE'
   rejected_start 'spring.config.additional-location' --env SPRING_PROFILES_ACTIVE=dev
   rejected_start 'does not exist' --env SPRING_PROFILES_ACTIVE=dev \
@@ -170,19 +320,32 @@ PROPERTIES
   rejected_start 'database in spring.mongodb.uri does not match' --env SPRING_PROFILES_ACTIVE=prod --env "$location" --mount "$mount"
   sed -i 's|/gtog_test?|/gtog_prod?|' "$output/runtime/invalid.properties"
   rejected_start 'Missing GTog configuration property: app.mail.from' --env SPRING_PROFILES_ACTIVE=prod --env "$location" --mount "$mount"
+  image_phase_ok
   summary 'Siete arranques inválidos rechazados con red desactivada.'
 
+  image_phase 'red interna de smoke tests'
   docker network create --internal --ipv6=false --opt com.docker.network.bridge.gateway_mode_ipv4=isolated \
     --label "$label" "$network" >/dev/null
   docker network inspect "$network" | jq -e '.[0] | .Internal and (.EnableIPv6 == false)
     and .Options["com.docker.network.bridge.gateway_mode_ipv4"] == "isolated"' >/dev/null
+  image_phase_ok
+  image_phase 'Replica Set de smoke tests'
+  smoke_mongo=$mongo
   start_mongo "$mongo" "$replica" --network "$network"
+  image_phase_ok
   smoke_profile dev "$network" "$mongo" "$replica"
   smoke_profile prod "$network" "$mongo" "$replica"
+  smoke_context=imagen
+  last_probe=
+  last_http=
+  image_phase 'limpieza de recursos de smoke tests'
   docker rm -fv "$mongo" >/dev/null
   docker network rm "$network" >/dev/null
+  image_phase_ok
+  image_phase 'exportación del artefacto'
   docker save --output "$output/image/backend.tar" "$image"
   python3 .github/ci/policy.py record "$image"
+  image_phase_ok
 }
 
 scan_image() {
@@ -216,7 +379,11 @@ scan_image() {
 
 case "${1:-}" in
   maven) maven ;;
-  image) build_image ;;
+  image)
+    phase=preparación smoke_context=imagen smoke_container= smoke_mongo= last_probe= last_http=
+    trap 'status=$?; report_image_failure "$status" || true; exit "$status"' EXIT
+    build_image
+    ;;
   scan) scan_image ;;
   cleanup) cleanup ;;
   *) exit 2 ;;

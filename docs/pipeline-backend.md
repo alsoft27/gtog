@@ -80,6 +80,9 @@ y el nombre único del Replica Set antes de ejecutar la suite estándar
 conservan sus propios perfiles y dobles. Tras generar el JAR, el trap de salida
 falló al resolver una variable local de limpieza. Se corrigió ese patrón en
 Maven y en el análisis de Trivy.
+La quinta ejecución repitió las 1.464 pruebas sin fallos, errores ni omisiones
+en 1 min 38 s, limpió correctamente el contenedor de Maven y publicó los
+informes de pruebas.
 
 Para las pruebas de la imagen se usa un segundo Replica Set con bases efímeras
 `gtog_dev` y `gtog_prod`. Su red Docker es interna, sin IPv6, con gateway
@@ -98,10 +101,19 @@ volúmenes anónimos incluso tras un fallo, y el runner es desechable.
 - Arranques `dev` y `prod` de la misma imagen, con ficheros sintéticos montados
   en solo lectura, verificación de la red aislada y del índice creado en la base
   correcta. Bash y `/dev/tcp` consultan desde dentro `/actuator/health` y deben
-  obtener `200` con `{"status":"UP"}`. El SMTP sintético apunta al loopback.
+  obtener `200` con `{"status":"UP"}`. La sonda usa HTTP/1.0 con cierre de
+  conexión y valida el JSON con `jq` en el runner. El SMTP sintético apunta al loopback.
 - El pipeline envía SIGTERM y comprueba el inicio y la finalización del cierre
   ordenado de Tomcat, además del código de salida, con un máximo de 90 s.
   El smoke test no mide el drenaje de peticiones o colas bajo carga.
+
+La quinta ejecución completó por primera vez la construcción y exportación
+de Buildx para `linux/amd64`, pero agotó la espera de la sonda. La causa exacta
+sigue sin confirmarse. Se reprodujo un defecto de la sonda anterior con JSON
+válido que contenía espacios y con el cuerpo partido en *chunks*. El paso ahora
+registra cada fase y el último resultado de salud. Ante un fallo, conserva el
+código de salida y muestra, antes de limpiar, el estado del contenedor, sus
+marcadores de arranque saneados y el diagnóstico de MongoDB cuando corresponde.
 
 ### Trivy y evidencias
 
@@ -151,8 +163,8 @@ etiquetas `sha-*` para evitar carreras con publicaciones externas.
 
 ## Pendiente antes de publicar o desplegar
 
-Queda por verificar el paso de limpieza en GitHub Actions, la construcción real,
-la arquitectura, los arranques de la imagen, la política aplicada a un
+Queda por verificar ambos arranques, la exportación del artefacto con `docker save`,
+la política aplicada a un
 informe real y el acceso efectivo a GHCR. La validación posterior en
 infraestructura incluye promoción por digest, límites de recursos, disponibilidad
 y credenciales reales de Atlas, periodos de salud, drenaje bajo carga,
