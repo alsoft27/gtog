@@ -188,9 +188,10 @@ En 8.3.6 quedan las pruebas reales en navegador de cookies, CORS y CSRF, la pol�
 
 ### Disponibilidad y apagado
 
-`GET /actuator/health` responde `200` con `{"status":"UP"}` cuando responde el `ping`
-a la base del perfil. Con Atlas indisponible devuelve `503` y `{"status":"DOWN"}` una
-vez falla la comprobación. El cuerpo no detalla componentes ni credenciales. SMTP queda
+`GET /actuator/health` responde `200` con el campo raíz `status: "UP"` cuando responde
+el `ping` a la base del perfil. Con Atlas indisponible devuelve `503` con
+`status: "DOWN"` una vez falla la comprobación. Actuator puede incluir `groups`.
+El cuerpo no detalla componentes ni credenciales. SMTP queda
 fuera de la comprobación. Este endpoint informa de **disponibilidad funcional**. El
 estado del proceso y su salida son las señales para supervisar el contenedor. Evitar
 que el estado `unhealthy` por una caída temporal de Atlas dispare reinicios automáticos.

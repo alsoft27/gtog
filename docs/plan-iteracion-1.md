@@ -966,6 +966,14 @@ la comparación literal del cuerpo HTTP y se añadió diagnóstico de perfil,
 fase, estado y conectividad antes de limpiar. Queda pendiente completar
 los smoke tests, transferir la imagen validada y publicarla en GHCR.
 
+La sexta ejecución confirmó el arranque en Docker con perfil `dev`, la carga de
+la configuración externa, los permisos, el aislamiento de red y la conectividad
+DNS y TCP hacia MongoDB. Actuator respondió HTTP 200. La sonda rechazó la respuesta
+por exigir un objeto cuya única propiedad fuese `status: "UP"`. La presencia de
+`groups` es la causa probable y sigue sin confirmación directa. Se separó la
+validación del estado del control de privacidad para ambos perfiles. El bloque
+sigue abierto hasta la primera publicación satisfactoria en GHCR.
+
 Requisitos pendientes antes de publicar:
 
 - Limitar por ruta e IP las peticiones de autenticación y operaciones públicas, incluida recuperación.

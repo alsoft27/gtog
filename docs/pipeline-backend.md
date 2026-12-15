@@ -101,8 +101,11 @@ volúmenes anónimos incluso tras un fallo, y el runner es desechable.
 - Arranques `dev` y `prod` de la misma imagen, con ficheros sintéticos montados
   en solo lectura, verificación de la red aislada y del índice creado en la base
   correcta. Bash y `/dev/tcp` consultan desde dentro `/actuator/health` y deben
-  obtener `200` con `{"status":"UP"}`. La sonda usa HTTP/1.0 con cierre de
-  conexión y valida el JSON con `jq` en el runner. El SMTP sintético apunta al loopback.
+  obtener `200` y un único objeto JSON con `status: "UP"`. La sonda usa HTTP/1.0
+  con cierre de conexión y valida el JSON con `jq` en el runner. El control de
+  privacidad de ambos perfiles rechaza `components` y `details` de inmediato
+  cuando la respuesta es saludable. `groups` es opcional. El SMTP sintético
+  apunta al loopback.
 - El pipeline envía SIGTERM y comprueba el inicio y la finalización del cierre
   ordenado de Tomcat, además del código de salida, con un máximo de 90 s.
   El smoke test no mide el drenaje de peticiones o colas bajo carga.
@@ -114,6 +117,15 @@ válido que contenía espacios y con el cuerpo partido en *chunks*. El paso ahor
 registra cada fase y el último resultado de salud. Ante un fallo, conserva el
 código de salida y muestra, antes de limpiar, el estado del contenedor, sus
 marcadores de arranque saneados y el diagnóstico de MongoDB cuando corresponde.
+
+En la sexta ejecución, GTog arrancó en Docker con el perfil `dev`. Pasaron las
+comprobaciones de configuración externa, permisos y aislamiento. MongoDB era
+PRIMARY y el backend confirmó DNS y TCP. Actuator devolvió HTTP 200, pero la
+sonda rechazó el objeto con el predicado que exigía exclusivamente
+`{"status":"UP"}`. El campo `groups` de Actuator es la causa probable y el
+contenido de la respuesta de esa ejecución sigue sin confirmarse. El diagnóstico
+actual distingue el transporte, el cuerpo vacío, la sintaxis y la estructura
+JSON, el estado raíz y la privacidad, sin mostrar el cuerpo.
 
 ### Trivy y evidencias
 
@@ -163,7 +175,7 @@ etiquetas `sha-*` para evitar carreras con publicaciones externas.
 
 ## Pendiente antes de publicar o desplegar
 
-Queda por verificar ambos arranques, la exportación del artefacto con `docker save`,
+Queda por completar los smoke tests de ambos perfiles y verificar la exportación del artefacto con `docker save`,
 la política aplicada a un
 informe real y el acceso efectivo a GHCR. La validación posterior en
 infraestructura incluye promoción por digest, límites de recursos, disponibilidad

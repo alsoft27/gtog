@@ -327,7 +327,19 @@ health_probe fixture
         cases = [
             ("200", b'{"status":"UP"}', 0, "HTTP 200. UP"),
             ("200", b'{\n "status": "UP"\n}', 0, "HTTP 200. UP"),
-            ("200", b'{"status":"DOWN"}', 1, "estado UP"),
+            ("200", b'{"status":"UP","groups":["liveness","readiness"]}', 0, "HTTP 200. UP"),
+            ("200", b'{"status":"UP","groups":"synthetic-secret"}', 0, "HTTP 200. UP"),
+            ("200", b'{"status":"DOWN"}', 1, "Estado raíz distinto de UP: DOWN"),
+            ("200", b'{"status":"UNKNOWN","groups":[]}', 1, "Campos conocidos: groups, status"),
+            ("200", b'{"status":"synthetic-secret","synthetic-secret":true}', 1,
+             "Estado raíz distinto de UP: no reconocido. Campos conocidos: status."),
+            ("200", b'{"groups":[]}', 1, "Estado raíz distinto de UP: ausente"),
+            ("200", b'{"status":"UP","components":{"mongo":"synthetic-secret"}}', 2,
+             "Privacidad incumplida con estado UP. Campos conocidos: components, status."),
+            ("200", b'{"status":"UP","details":null}', 2, "Privacidad incumplida con estado UP"),
+            ("200", b'[{"status":"UP"}]', 1, "Estructura JSON inesperada"),
+            ("200", b'{"status":"UP"} {"status":"UP"}', 1, "Estructura JSON inesperada"),
+            ("200", b'  \r\n', 1, "Cuerpo HTTP vacío"),
             ("503", b'{"status":"DOWN"}', 1, "HTTP 503."),
             ("200", b'{broken', 1, "JSON inválido."),
             ("invalid", b'{"status":"UP"}', 1, "Respuesta HTTP inválida"),
@@ -345,6 +357,32 @@ health_probe fixture
                 self.assertEqual(result.returncode, code, result.stderr)
                 self.assertIn(message, result.stdout)
                 self.assertNotIn("synthetic-header", result.stdout)
+                self.assertNotIn("synthetic-secret", result.stdout)
+
+    def test_privacy_failure_stops_the_wait_for_both_profiles(self):
+        fake = """
+timeout() { shift; "$@"; }
+docker() {
+    case "$1" in
+      inspect) echo running ;;
+      exec) printf '200\n{"status":"UP","groups":[],"details":{"secret":"synthetic-secret"}}\n' ;;
+      *) return 99 ;;
+    esac
+}
+sleep() { echo 'unexpected retry' >&2; exit 99; }
+smoke_context=$1
+status=0
+wait_for_health fixture || status=$?
+printf '%s | %s | %s | %s\n' "$smoke_context" "$phase" "$last_http" "$last_probe"
+exit "$status"
+"""
+        for profile in ("dev", "prod"):
+            with self.subTest(profile=profile):
+                result = self.shell(self.functions + fake, args=(profile,))
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"{profile} | privacidad de salud HTTP | 200 | HTTP 200. Privacidad incumplida",
+                              result.stdout)
+                self.assertNotIn("synthetic-secret", result.stdout)
 
     def test_connection_failure_and_timeout_have_distinct_reasons(self):
         source = self.functions.replace("exec 3<>/dev/tcp/127.0.0.1/8080", "exec 3<>/dev/null/fixture")

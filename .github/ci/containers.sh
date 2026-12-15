@@ -121,10 +121,28 @@ health_probe() {
   fi
   local body=
   if [[ "$response" == *$'\n'* ]]; then body=${response#*$'\n'}; fi
-  health=$(jq -sr 'if length != 1 then "JSON inválido." elif .[0] == {"status":"UP"} then "UP"
-                  else "El JSON de salud no contiene exclusivamente el estado UP." end' <<< "$body" 2>/dev/null) || health='JSON inválido.'
+  health=$(jq -sr '
+    if length == 0 then "Cuerpo HTTP vacío."
+    elif length != 1 or (.[0] | type) != "object" then "Estructura JSON inesperada. Se esperaba un solo objeto."
+    else .[0] |
+      ([keys[] | select(. == "status" or . == "groups" or . == "components" or . == "details")]
+        | if length == 0 then "ninguno" else join(", ") end) as $fields |
+      if .status != "UP" then
+        (if has("status") | not then "ausente"
+         elif .status == "DOWN" or .status == "OUT_OF_SERVICE" or .status == "UNKNOWN" then .status
+         else "no reconocido" end) as $status |
+        "Estado raíz distinto de UP: \($status). Campos conocidos: \($fields)."
+      elif has("components") or has("details") then
+        "Privacidad incumplida con estado UP. Campos conocidos: \($fields)."
+      else "UP"
+      end
+    end' <<< "$body" 2>/dev/null) || health='JSON inválido.'
   echo "$health"
-  [[ "$health" == UP ]]
+  case "$health" in
+    UP) return 0 ;;
+    'Privacidad incumplida'*) return 2 ;;
+    *) return 1 ;;
+  esac
 }
 
 image_phase() {
@@ -153,6 +171,10 @@ wait_for_health() {
     if (( probe_status == 0 )); then
       printf '[%s] %s\n' "$smoke_context" "$last_probe"
       return 0
+    fi
+    if (( probe_status == 2 )); then
+      phase='privacidad de salud HTTP'
+      return 1
     fi
     if (( SECONDS >= end )); then return 1; fi
     sleep 1
