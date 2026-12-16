@@ -284,8 +284,49 @@ Las métricas de la cola automática y sus resultados por destinatario
 siguen disponibles. Las etiquetas operativas derivan de enumeraciones del
 backend. El registro del refresco incluye códigos de diagnóstico, nombres del
 catálogo y tipos de error, sin valores de documentos ni credenciales. La
-exposición de Actuator conserva la sonda de salud. La entrega de alertas
-corresponde a 8.3.5.2.3.
+exposición de Actuator conserva la sonda de salud.
+
+## Alertas operativas por Telegram
+
+El bot privado recibe señales de operación y seguridad del backend para el
+equipo de infraestructura. Cada línea contiene un texto fijo y, si corresponde,
+el nombre de la operación. Las comprobaciones de umbral usan unidades intentadas
+en la ventana, con la misma ponderación que el motor. El texto y el diagnóstico
+local se generan a partir de códigos del backend.
+
+| Señal | Cuándo se genera |
+| --- | --- |
+| Advertencia y crítico | Al subir desde normal a advertencia o al entrar en crítico. Un salto directo a crítico genera el aviso crítico. La bajada de crítico a advertencia no repite el aviso. |
+| Protección automática | Al iniciar la reducción y al terminar por vencimiento o por un cambio de política. El refresco detecta el vencimiento aun sin tráfico. |
+| Suspensión y reactivación manual | Cuando cambia `enabled` entre dos documentos válidos de la misma operación. `OUTBOUND_EMAIL` genera su propio aviso para la suspensión global, sin repetirlo en los cinco controles subordinados. La primera política válida establece la referencia. |
+| Lectura no disponible y restaurada | Una alerta tras dos fallos consecutivos de lectura, seguida de una recuperación al volver a leer. |
+| Documento ausente o inválido y restaurado | Una alerta por operación tras dos lecturas del catálogo que confirmen la anomalía, seguida de una recuperación cuando se obtiene un documento válido. En producción se esperan los 20 documentos. En desarrollo una ausencia inicial permite usar el valor predeterminado. |
+
+`monitoringEnabled` controla la observación de umbrales.
+`notificationsEnabled` habilita los avisos de umbral, protección y cambios
+manuales de esa operación. El diagnóstico de salud de la configuración depende
+solo de la habilitación global de Telegram, ya que el documento puede faltar o
+ser inválido. Los interruptores del array inicial tienen los avisos desactivados.
+Para recibir avisos de suspensión manual de `OUTBOUND_EMAIL` o `POLL_NOTICES`,
+activa `notificationsEnabled` en sus documentos de Atlas. Las pausas por cuenta
+de login se observan mediante la métrica agregada de rechazos.
+
+Las señales permanecen en una cola en memoria de 64 entradas. Un trabajador
+dedicado agrupa hasta 20 en un mensaje cada 5 s desde el fin del trabajo
+anterior. Se admite una señal del mismo tipo y operación como máximo cada
+5 min. La deduplicación también se aplica a los dos avisos globales de
+lectura. Al llenarse la cola se descartan nuevas señales y se incrementa
+`gtog.operational.alerts.dropped`. Los envíos tienen un único intento de
+aplicación y el reinicio descarta la cola y la memoria de deduplicación.
+El arranque carece de mensaje de prueba y de avisos de estado inicial.
+
+`gtog.operational.alerts.delivery` cuenta mensajes con `outcome=accepted`
+para HTTP 2xx y `outcome=failed` para fallos de transporte y demás códigos HTTP.
+El backend registra `OPERATIONAL_TELEGRAM_DELIVERY_FAILED` una vez por racha
+de fallos y `OPERATIONAL_TELEGRAM_DELIVERY_RECOVERED` al aceptar el siguiente
+envío. La entrega es de mejor esfuerzo. El contrato de configuración,
+salida de red y activación se detalla en la
+[guía de despliegue](despliegue-backend.md#alertas-operativas-por-telegram).
 
 ## Contrato y traspaso a Angular
 

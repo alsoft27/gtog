@@ -62,6 +62,9 @@ a la base del entorno y verificar el soporte de transacciones y la creación de 
 | `MAIL_FROM` | Obligatoria en `prod`. Remitente verificado en Mailjet. | Opcional en `dev`. En `test` se usa transporte simulado. |
 | `MAILJET_API_KEY` | Obligatoria en `prod`. Usuario SMTP. | Opcional en `dev`. |
 | `MAILJET_SECRET_KEY` | Obligatoria en `prod`. Contraseña SMTP. | Opcional en `dev`. |
+| `GTOG_TELEGRAM_ENABLED` | Opcional. Usa `true` para activar las alertas del bot privado con el ejemplo de producción. | Desactivado por defecto. El perfil `test` impide usar el transporte real. |
+| `GTOG_TELEGRAM_BOT_TOKEN` | Secreto requerido al activar las alertas. | Ausente por defecto. |
+| `GTOG_TELEGRAM_CHAT_ID` | Identificador numérico del chat privado, requerido al activar las alertas. | Ausente por defecto. |
 | `JAVA_TOOL_OPTIONS` | Opcional. Valor inicial recomendado `-XX:MaxRAMPercentage=65.0` con límite de 3 GiB. | Normalmente sin definir. |
 | `TZ` | `UTC` en la imagen. | La ejecución local conserva el entorno del desarrollador. |
 | `APP_INVITATIONS_AUTOMATIC_THREADS` | Opcional. Valor inicial `1`. | Valor común. |
@@ -102,6 +105,9 @@ app.cors.allowed-origin=${APP_CORS_ALLOWED_ORIGIN:}
 app.mail.from=${MAIL_FROM:}
 spring.mail.username=${MAILJET_API_KEY:}
 spring.mail.password=${MAILJET_SECRET_KEY:}
+app.operational.telegram.enabled=${GTOG_TELEGRAM_ENABLED:false}
+app.operational.telegram.token=${GTOG_TELEGRAM_BOT_TOKEN:}
+app.operational.telegram.chat-id=${GTOG_TELEGRAM_CHAT_ID:}
 
 server.port=8080
 logging.level.root=INFO
@@ -244,6 +250,30 @@ Atlas antes de admitir trabajo. La salud y las consultas ordinarias permanecen
 fuera de esa admisión. La preparación
 de los 20 documentos versionados y el ajuste del rol de lectura corresponden
 a 8.3.5.2.4. [Modelo y procedimiento en Atlas](controles-operativos.md#carga-y-cambios-desde-atlas-data-explorer).
+
+### Alertas operativas por Telegram
+
+Para habilitarlas en producción en 8.3.5.2.4, monta las propiedades del
+ejemplo de producción e inyecta el token de `@GTogMonitorBot` y el identificador
+numérico del chat privado autorizado desde el gestor de secretos. Activa
+`GTOG_TELEGRAM_ENABLED=true` y reinicia para cargar la configuración del
+transporte. Las políticas por operación conservan su refresco desde Atlas.
+Un valor ausente o inválido con el transporte solicitado lo desactiva y
+produce `OPERATIONAL_TELEGRAM_CONFIGURATION_INVALID`; el backend sigue
+arrancando.
+
+Autoriza DNS y salida HTTPS por TCP 443 hacia `api.telegram.org`. El cliente
+HTTP del JDK usa `POST sendMessage` con formulario UTF-8, sin redirecciones,
+con 3 s para conectar y 5 s para recibir la respuesta. Cierra el cuerpo
+sin leerlo. La URL de la petición contiene el token del bot. Mantén
+desactivadas las trazas HTTP del JDK y la captura de URLs y cuerpos en
+instrumentación o proxies. La integración usa solo conexiones salientes.
+[Telegram Bot API](https://core.telegram.org/bots/api#sendmessage).
+
+Durante la validación autorizada, comprueba la recepción y recuperación de
+un control de prueba en el chat privado y restaura la política anterior.
+Las métricas y los códigos fijos de diagnóstico permiten detectar fallos sin
+abrir endpoints adicionales. [Comportamiento de las alertas](controles-operativos.md#alertas-operativas-por-telegram).
 
 ## Validaciones en entorno autorizado
 

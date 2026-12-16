@@ -45,8 +45,9 @@ class OperationalConfigurationIntegrationTest {
 	@Test
 	void publishesValidEntriesIndependentlyAndRetainsLastValidDocumentAfterDeletion() {
 		var engine = new OperationalControlEngine(true, () -> 0L, Map.of());
-		var refresh = new OperationalConfigurationRefresh(reader, engine,
-			new OperationalMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), engine));
+		var meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+		var refresh = new OperationalConfigurationRefresh(reader, engine, new OperationalMetrics(meters, engine),
+				new OperationalAlerts(null, meters, System::nanoTime));
 		refresh.refresh();
 		assertThat(engine.inspect(LOGIN).state()).isEqualTo(UNCONFIGURED);
 		mongo.insert(new Document("_id", OUTBOUND_EMAIL.name()).append("enabled", false)

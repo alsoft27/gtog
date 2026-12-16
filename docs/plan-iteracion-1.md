@@ -1005,7 +1005,7 @@ recoge la configuración en Atlas, las reglas de arranque y el interruptor de co
 | --- | --- |
 | 8.3.5.2.1 | Motor de admisión, ventanas, configuración dinámica y refresco. Aprobado y consolidado. |
 | 8.3.5.2.2 | Integración en entradas HTTP y trabajadores, control por cuenta en login, Micrometer y contrato HTTP. Aprobado y consolidado. |
-| 8.3.5.2.3 | Alertas deduplicadas mediante el bot privado de Telegram. Pendiente. |
+| 8.3.5.2.3 | Alertas deduplicadas mediante el bot privado de Telegram. Consolidado tras la verificación local. |
 | 8.3.5.2.4 | Validación integral, permisos de Atlas y despliegue interno autorizado en OVH. Pendiente. |
 
 La verificación local de 8.3.5.2.1 superó 1.478 pruebas Maven en `gtog_test`
@@ -1029,6 +1029,13 @@ trabajadores y el interruptor maestro de los cinco flujos de correo. La
 regresión anterior sigue vigente sobre el mismo código. El traspaso a Angular
 y los límites operativos quedan documentados en el
 [contrato para el frontend](controles-operativos.md#contrato-y-traspaso-a-angular).
+
+8.3.5.2.3 incorpora alertas de umbral, protección, suspensión manual y
+salud de la configuración. El JDK envía lotes con cola acotada y configuración
+externa. `mvn clean verify` superó 1.502 pruebas en Atlas sobre `gtog_test`
+con correo y Telegram simulados, sin fallos, errores ni omisiones. Incluyó
+10 pruebas nuevas. La activación y la comprobación en el chat privado se incluyen en el
+[contrato para infraestructura](despliegue-backend.md#alertas-operativas-por-telegram).
 
 Requisitos pendientes antes de publicar:
 

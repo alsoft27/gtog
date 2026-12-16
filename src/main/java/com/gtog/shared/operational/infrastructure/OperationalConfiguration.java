@@ -20,16 +20,23 @@ import com.gtog.shared.operational.Operation;
 import com.gtog.shared.operational.OperationalControlEngine;
 import com.gtog.shared.operational.OperationalPolicy;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(OperationalConfiguration.Settings.class)
 class OperationalConfiguration {
 	@Bean
-	OperationalControlEngine operationalControlEngine(Environment environment, Settings settings) {
+	OperationalControlEngine operationalControlEngine(Environment environment, Settings settings, OperationalAlerts alerts) {
 		var overrides = new EnumMap<Operation, OperationalPolicy>(Operation.class);
 		settings.defaults().forEach((operation, policy) -> overrides.put(operation, policy.toPolicy(operation)));
 		long origin = System.nanoTime();
 		return new OperationalControlEngine(environment.matchesProfiles("prod"),
-				() -> TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - origin), overrides);
+				() -> TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - origin), overrides, alerts::transition);
+	}
+
+	@Bean(initMethod = "start")
+	OperationalAlerts operationalAlerts(Environment environment, MeterRegistry meters) {
+		return new OperationalAlerts(TelegramAlertTransport.configured(environment), meters, System::nanoTime);
 	}
 
 	@ConfigurationProperties("app.operational")

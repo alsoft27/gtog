@@ -6,6 +6,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 
 import com.gtog.shared.operational.OperationalPolicy.Window;
@@ -25,12 +26,19 @@ public final class OperationalControlEngine {
 	private final boolean production;
 	private final LongSupplier seconds;
 	private final Map<Operation, OperationalPolicy> fallbacks;
+	private final BiConsumer<Operation, Transition> alertTransition;
 	private final Map<Operation, History> operations = new EnumMap<>(Operation.class);
 	private volatile Map<Operation, OperationalPolicy> configuration = Map.of();
 
 	public OperationalControlEngine(boolean production, LongSupplier seconds, Map<Operation, OperationalPolicy> overrides) {
+		this(production, seconds, overrides, (operation, transition) -> {});
+	}
+
+	public OperationalControlEngine(boolean production, LongSupplier seconds, Map<Operation, OperationalPolicy> overrides,
+			BiConsumer<Operation, Transition> alertTransition) {
 		this.production = production;
 		this.seconds = Objects.requireNonNull(seconds);
+		this.alertTransition = Objects.requireNonNull(alertTransition);
 		var defaults = new EnumMap<Operation, OperationalPolicy>(Operation.class);
 		for (var operation : Operation.values()) {
 			defaults.put(operation, operation.defaultPolicy());
@@ -69,6 +77,8 @@ public final class OperationalControlEngine {
 		return restriction(operation, snapshot) == null;
 	}
 
+	public boolean requiresExplicitConfiguration() { return production; }
+
 	private State restriction(Operation operation, Map<Operation, OperationalPolicy> snapshot) {
 		if (operation.sendsEmail()) {
 			var global = restriction(Operation.OUTBOUND_EMAIL, snapshot);
@@ -83,7 +93,21 @@ public final class OperationalControlEngine {
 		synchronized (history) {
 			long now = seconds.getAsLong();
 			var snapshot = configuration;
-			return history.evaluate(now, effectivePolicy(operation, snapshot), restriction(operation, snapshot), units);
+			var policy = effectivePolicy(operation, snapshot);
+			var previousLevel = history.previousLevel;
+			var decision = history.evaluate(now, policy, restriction(operation, snapshot), units);
+			if (policy != null && policy.notificationsEnabled()) {
+				for (var transition : decision.status().transitions()) {
+					switch (transition) {
+						case WARNING -> {
+							if (previousLevel == Level.NORMAL) { alertTransition.accept(operation, transition); }
+						}
+						case CRITICAL, PROTECTION_STARTED, PROTECTION_ENDED -> alertTransition.accept(operation, transition);
+						default -> {}
+					}
+				}
+			}
+			return decision;
 		}
 	}
 
