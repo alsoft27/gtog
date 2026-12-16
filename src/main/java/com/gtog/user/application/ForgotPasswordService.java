@@ -1,5 +1,8 @@
 package com.gtog.user.application;
 
+import static com.gtog.shared.operational.Operation.PASSWORD_RECOVERY_EMAIL;
+
+import com.gtog.shared.operational.OperationalMailControl;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
@@ -27,32 +30,38 @@ public class ForgotPasswordService implements ForgotPasswordUseCase {
 	private final Duration ttl;
 	private final Clock clock;
 	private final Executor executor;
+	private final OperationalMailControl operationalMail;
 	public ForgotPasswordService(UserRepositoryPort users, AuthMailQuotaPort quota, AuthTokenRepositoryPort tokens,
 			AuthTokenGeneratorPort generator, AuthEmailSenderPort sender, PasswordResetEmailComposer composer, AuthMailPolicy policy,
-			@Value("${app.auth.reset-ttl:PT1H}") Duration ttl, Clock clock, @Qualifier("authMailExecutor") Executor executor) {
+			@Value("${app.auth.reset-ttl:PT1H}") Duration ttl, Clock clock, @Qualifier("authMailExecutor") Executor executor,
+			OperationalMailControl operationalMail) {
 		this.users = users; this.quota = quota; this.tokens = tokens; this.generator = generator; this.sender = sender;
-		this.composer = composer; this.policy = policy; this.ttl = ttl; this.clock = clock; this.executor = executor;
+		this.composer = composer; this.policy = policy; this.ttl = ttl; this.clock = clock; this.executor = executor; this.operationalMail = operationalMail;
 	}
 	@Override public void request(String rawEmail) {
 		String email = User.normalizeEmail(rawEmail);
-		try { executor.execute(() -> send(email)); }
+		try { executor.execute(() -> process(email)); }
 		catch (RejectedExecutionException exception) {
 			LOG.warn("AUTH_MAIL_EXECUTOR_SATURATED exceptionType={} correlationId={}", exception.getClass().getName(), UUID.randomUUID());
 		}
 	}
-	private void send(String email) {
+	private void process(String email) {
 		try {
-			var user = users.findByEmail(email).orElse(null);
-			if (user == null || !user.isEmailVerified()) { return; }
-			var now = clock.instant();
-			if (!quota.reserveReset(user.getId(), now, policy)) { return; }
-			String raw = generator.generate();
-			tokens.replace(new AuthToken(user.getId(), AuthTokenPurpose.PASSWORD_RESET, AuthToken.hash(raw), now.plus(ttl), now));
-			if (!sender.send(composer.compose(user.getEmail(), raw, ttl))) { throw new AuthMailDeliveryException(); }
+			operationalMail.runJob(PASSWORD_RECOVERY_EMAIL, () -> send(email));
 		} catch (RuntimeException exception) {
-			// Conservar la reserva incluso si falla SMTP. Sin mensajes originales ni reintentos.
-			LOG.error("AUTH_MAIL_SEND_FAILED exceptionType={} correlationId={}", exception.getClass().getName(), UUID.randomUUID());
+			LOG.error("AUTH_MAIL_SEND_FAILED exceptionType={} correlationId={}", exception.getClass().getSimpleName(), UUID.randomUUID());
 		}
+	}
+
+	private void send(String email) {
+		var user = users.findByEmail(email).orElse(null);
+		if (user == null || !user.isEmailVerified()) { return; }
+		if (!operationalMail.allowRecipient(PASSWORD_RECOVERY_EMAIL)) { return; }
+		var now = clock.instant();
+		if (!quota.reserveReset(user.getId(), now, policy)) { return; }
+		String raw = generator.generate();
+		tokens.replace(new AuthToken(user.getId(), AuthTokenPurpose.PASSWORD_RESET, AuthToken.hash(raw), now.plus(ttl), now));
+		if (!sender.send(composer.compose(user.getEmail(), raw, ttl))) { throw new AuthMailDeliveryException(); }
 	}
 	private static final class AuthMailDeliveryException extends RuntimeException {}
 }

@@ -1004,24 +1004,37 @@ recoge la configuración en Atlas, las reglas de arranque y el interruptor de co
 | Subbloque | Alcance y estado |
 | --- | --- |
 | 8.3.5.2.1 | Motor de admisión, ventanas, configuración dinámica y refresco. Aprobado y consolidado. |
-| 8.3.5.2.2 | Integración en entradas HTTP y trabajadores, control por cuenta en login, Micrometer y contrato HTTP. Pendiente. |
+| 8.3.5.2.2 | Integración en entradas HTTP y trabajadores, control por cuenta en login, Micrometer y contrato HTTP. Aprobado y consolidado. |
 | 8.3.5.2.3 | Alertas deduplicadas mediante el bot privado de Telegram. Pendiente. |
 | 8.3.5.2.4 | Validación integral, permisos de Atlas y despliegue interno autorizado en OVH. Pendiente. |
 
 La verificación local de 8.3.5.2.1 superó 1.478 pruebas Maven en `gtog_test`
 con correo simulado, sin fallos, errores ni omisiones. Incluye 14 pruebas nuevas
 de motor, refresco, concurrencia e integración. El motor compiló con Java 25
-sin bibliotecas externas y el OpenAPI versionado se conserva byte a byte.
+sin bibliotecas externas y el OpenAPI de ese subbloque se conservó byte a byte.
 El [array inicial para Atlas](operational-controls.initial.json) contiene los
 20 controles del catálogo, incluido `OUTBOUND_EMAIL`. Su carga corresponde
 a 8.3.5.2.4. La revisión de cierre validó los 20 documentos contra el lector
 BSON, la expiración al segundo 300, el máximo de 900 tramos y la primera
 lectura en perfil `prod` con un adaptador simulado.
 
+En 8.3.5.2.2 la regresión final ejecutó 1.492 pruebas en `gtog_test` con
+correo simulado, sin fallos, errores ni omisiones. Incluyó 14 pruebas nuevas.
+El contrato versionado conserva las 51 operaciones y coincide con el
+generado en los rechazos operativos de las 19 rutas protegidas y en el
+motivo de omisión del envío manual.
+
+La revisión de cierre confirmó 15 controles en 19 entradas HTTP, cuatro en
+trabajadores y el interruptor maestro de los cinco flujos de correo. La
+regresión anterior sigue vigente sobre el mismo código. El traspaso a Angular
+y los límites operativos quedan documentados en el
+[contrato para el frontend](controles-operativos.md#contrato-y-traspaso-a-angular).
+
 Requisitos pendientes antes de publicar:
 
-- Limitar por ruta e IP las peticiones de autenticación y operaciones públicas, incluida recuperación.
-  Proteger específicamente el alta pública de invitados frente al agotamiento de plazas.
+- Validar en el despliegue los límites por operación de autenticación y rutas
+  públicas, incluida la protección del alta pública frente al agotamiento de plazas.
+  La limitación por IP queda para después del MVP.
 - Limitar el tamaño de las peticiones HTTP y proteger el acceso directo al backend para que las peticiones
   pasen por los límites de infraestructura.
 - Verificar HTTPS, cookies `Secure` y `SameSite`, origen CORS y recorrido CSRF con la topología real.

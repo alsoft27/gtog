@@ -1,5 +1,7 @@
 package com.gtog.event.infrastructure.in.web;
 
+import com.gtog.shared.operational.infrastructure.OperationalControl;
+import static com.gtog.shared.operational.Operation.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -27,13 +29,15 @@ public class InvitationSendingController {
 			+ "Corte tras tres fallos consecutivos de proveedor o al agotar cuota diaria. Quien ya respondió no recibe correo."
 			+ " El envío y reenvío manual siguen disponibles y comparten reservas y cuotas con el envío automático.")
 	@ApiResponses({
-			@ApiResponse(responseCode = "200", description = "Resultado por invitado y cuota final; Cache-Control: no-store"),
+			@ApiResponse(responseCode = "200", description = "Resultado por invitado y cuota final; Cache-Control: no-store",
+					content = @Content(mediaType = "application/json", schema = @Schema(implementation = SendInvitationsResponse.class))),
 			@ApiResponse(responseCode = "401", description = "Sin sesión", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "404", description = "Evento ajeno o inexistente, o invitado ajeno", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "409", description = "Evento no publicado o cambio concurrente", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "422", description = "Lote vacío, ids repetidos o máximo superado", content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
 	@PostMapping("/send")
+	@OperationalControl(MANUAL_INVITATIONS)
 	public ResponseEntity<SendInvitationsResponse> send(@PathVariable String id,
 			@RequestBody(required = false) SendInvitationsRequest request, @AuthenticationPrincipal AuthenticatedUser principal) {
 		var result = sendInvitations.send(new SendInvitationsCommand(principal.getUserId(), principal.getName(), id,

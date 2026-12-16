@@ -64,6 +64,13 @@ conserva. La recuperación es manual, dentro de los límites vigentes. Si SMTP a
 pero el registro falló, se conservan las reservas. El panel puede seguir sin constancia y un envío
 manual posterior podría duplicarlo. Aceptación SMTP significa aceptación por el proveedor.
 
+Si se deshabilita `OUTBOUND_EMAIL`, los trabajos aún pendientes comprueban
+el permiso al comenzar. Los lotes comprueban además cada destinatario.
+La omisión conserva la escritura ya confirmada y permite recuperar el envío
+manualmente después de reactivar el correo. En verificación, recuperación
+y avisos, el permiso se toma antes de iniciar la emisión del token o la
+reclamación del aviso. [Controles operativos de correo](controles-operativos.md#correo).
+
 Micrometer registra `gtog.invitations.automatic.jobs` con `outcome=accepted|rejected|failed`,
 `gtog.invitations.automatic.recipients` con `outcome=processed|smtp_accepted|skipped|failed` y
 `gtog.invitations.automatic.queue.size` como indicador de trabajos pendientes. `processed` suma

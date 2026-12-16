@@ -1,5 +1,7 @@
 package com.gtog.event.infrastructure.in.web;
 
+import com.gtog.shared.operational.infrastructure.OperationalControl;
+import static com.gtog.shared.operational.Operation.*;
 import java.net.URI;
 import java.util.List;
 import org.springframework.http.*;
@@ -29,6 +31,7 @@ public class GuestBatchController {
 			@ApiResponse(responseCode = "404", description = "Evento inexistente o ajeno", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "409", description = "Estado cerrado, errors con index/code=DUPLICATE_IN_EVENT o code=CAPACITY_EXCEEDED sin errors", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "422", description = "Lista vacía, null o excesiva; errors con index de base cero y BLANK_NAME, NO_CONTACT, INVALID_EMAIL, INVALID_PHONE o DUPLICATE_IN_BATCH", content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
+	@OperationalControl(GUEST_BATCH_ADDITION)
 	@PostMapping public ResponseEntity<List<GuestInvitationResponse>> add(@PathVariable String id,
 			@RequestBody GuestBatchRequest request, @AuthenticationPrincipal AuthenticatedUser principal) {
 		var inputs = request.guests() == null ? null : request.guests().stream()

@@ -64,18 +64,26 @@ public final class OperationalControlEngine {
 		return evaluate(operation, 0).status();
 	}
 
+	public boolean enabled(Operation operation) {
+		var snapshot = configuration;
+		return restriction(operation, snapshot) == null;
+	}
+
+	private State restriction(Operation operation, Map<Operation, OperationalPolicy> snapshot) {
+		if (operation.sendsEmail()) {
+			var global = restriction(Operation.OUTBOUND_EMAIL, snapshot);
+			if (global != null) { return global; }
+		}
+		var policy = effectivePolicy(operation, snapshot);
+		return policy == null ? State.UNCONFIGURED : policy.enabled() ? null : State.DISABLED;
+	}
+
 	private Decision evaluate(Operation operation, int units) {
 		var history = operations.get(operation);
 		synchronized (history) {
 			long now = seconds.getAsLong();
 			var snapshot = configuration;
-			State emailRestriction = null;
-			if (operation.sendsEmail()) {
-				var email = effectivePolicy(Operation.OUTBOUND_EMAIL, snapshot);
-				if (email == null) { emailRestriction = State.UNCONFIGURED; }
-				else if (!email.enabled()) { emailRestriction = State.DISABLED; }
-			}
-			return history.evaluate(now, effectivePolicy(operation, snapshot), emailRestriction, units);
+			return history.evaluate(now, effectivePolicy(operation, snapshot), restriction(operation, snapshot), units);
 		}
 	}
 
@@ -104,7 +112,7 @@ public final class OperationalControlEngine {
 		private State previousState;
 		private Level previousLevel = Level.NORMAL;
 
-		Decision evaluate(long now, OperationalPolicy policy, State emailRestriction, int units) {
+		Decision evaluate(long now, OperationalPolicy policy, State restriction, int units) {
 			var transitions = new ArrayList<Transition>();
 			if (protectedUntil != null && (now >= protectedUntil || policy == null || policy.protection() == null)) {
 				protectedUntil = null;
@@ -112,12 +120,8 @@ public final class OperationalControlEngine {
 			}
 			var window = policy == null ? null : policy.window();
 			if (window != null) { count(now, window.seconds()); }
-			if (emailRestriction != null) {
-				return decision(false, null, emailRestriction, Level.NORMAL, transitions);
-			}
-			if (policy == null || !policy.enabled()) {
-				var state = policy == null ? State.UNCONFIGURED : State.DISABLED;
-				return decision(false, null, state, Level.NORMAL, transitions);
+			if (restriction != null) {
+				return decision(false, null, restriction, Level.NORMAL, transitions);
 			}
 			if (window == null) { return decision(units > 0, null, State.NORMAL, Level.NORMAL, transitions); }
 

@@ -171,16 +171,151 @@ cuando se conoce la próxima liberación de capacidad o el fin de la reducción.
 
 Los presupuestos son agregados para la instancia única. Reiniciar borra los
 contadores operativos y las reducciones en curso. Los interruptores manuales
-se recuperan desde Atlas. La instrumentación y la clasificación de resultados
-de negocio se incorporarán en 8.3.5.2.2.
+se recuperan desde Atlas.
 
-### Correo y siguientes subbloques
+## Entradas, contabilización y cobertura
 
-`OUTBOUND_EMAIL` tiene precedencia sobre verificación, recuperación, invitaciones
-automáticas y manuales y avisos de consultas. En 8.3.5.2.2 se conectará el control
-antes de reservar cuota, emitir tokens, reclamar avisos o iniciar trabajos
-pendientes. La suspensión preservará las operaciones de negocio ya confirmadas.
-Una operación admitida puede terminar. La instrumentación AOP, la distinción de
-fallos de login por identificador y el contrato HTTP se incorporan en 8.3.5.2.2.
-Telegram corresponde a 8.3.5.2.3. La configuración de Atlas, los permisos y la
-validación en OVH corresponden a 8.3.5.2.4.
+La anotación `@OperationalControl` se declara en las entradas MVC. El advisor
+se registra con el creador de proxies de infraestructura de Spring. Seguridad,
+CSRF y la deserialización de la entrada se aplican antes del advisor. La
+admisión antecede a la ejecución del caso de uso y sus reintentos. Un rechazo
+operativo anterior al caso de uso se aplica de forma uniforme, con independencia
+del estado de una cuenta o la existencia de un recurso. Una llamada interna
+entre servicios queda dentro de la admisión de su frontera original.
+
+Cada petición cuenta una vez. En alta por lote, una petición pondera tantas
+unidades como invitados presentados, con mínimo de una unidad. La entrada
+autenticada y las dos entradas de invitación comparten la ventana de
+`PARTICIPATION_RESPONSE`. El alta pública usa su propia ventana, incluso
+cuando incluye una primera respuesta. Las tres rutas de publicación en el
+muro comparten un control y conservan la frecuencia por autor y la idempotencia.
+
+| Operación | Frontera | Evidencia |
+| --- | --- | --- |
+| `USER_REGISTRATION` | `POST /api/auth/register` | `OperationalWiringIntegrationTest`, seguridad, CSRF y ausencia de escrituras ante 503 |
+| `LOGIN` | `POST /api/auth/login` | `OperationalWiringIntegrationTest`, `LoginProtectionTest` y regresión de sesiones |
+| `ACCOUNT_ACTIVATION` | `POST /api/auth/verify-email` | Advisor y OpenAPI en `OperationalWiringIntegrationTest`, regresión de activación |
+| `ACCOUNT_ACTIVATION_PREVIEW` | `POST /api/auth/verify-email/preview` | Advisor y OpenAPI, regresión de la vista previa |
+| `ACTIVATION_RESEND` | `POST /api/auth/resend-verification` | Advisor y OpenAPI, regresión de verificación |
+| `PASSWORD_RECOVERY` | `POST /api/auth/forgot-password` | Advisor y OpenAPI, regresión de recuperación |
+| `PASSWORD_RESET` | `POST /api/auth/reset-password` | Advisor y OpenAPI, regresión de restablecimiento |
+| `EVENT_CREATION` | `POST /api/events` | Advisor y OpenAPI, regresión de creación |
+| `EVENT_PUBLICATION` | `POST /api/events/{id}/publish` | Advisor y OpenAPI, `AutomaticInvitationsIntegrationTest` |
+| `GUEST_ADDITION` | `POST /api/events/{id}/guests` | Advisor y OpenAPI, regresión de alta individual |
+| `GUEST_BATCH_ADDITION` | `POST /api/events/{id}/guests/batch` | Advisor y OpenAPI, regresión de alta por lotes |
+| `PUBLIC_JOIN` | `POST /api/invitations/join/{joinToken}` | Advisor y OpenAPI, `PublicJoinIntegrationTest` |
+| `PARTICIPATION_RESPONSE` | `PUT /api/invitations/{token}/response`, `PUT /api/invitations/{token}/availability` y `PUT /api/participations/{eventId}/response` | Presupuesto compartido, saneado, regresión de participaciones y conteo único con reintento en `ParticipationWriteIntegrationTest` |
+| `COMMENT_PUBLICATION` | `POST` en los muros de anfitrión, invitación y participación | Advisor y OpenAPI, regresión de idempotencia y del límite por autor |
+| `AUTOMATIC_INVITATIONS` | Inicio del trabajo de invitaciones y cada destinatario | `AutomaticInvitationsIntegrationTest`, cola pendiente y recuperación manual |
+| `MANUAL_INVITATIONS` | `POST /api/events/{id}/invitations/send` y cada destinatario | Advisor y OpenAPI, interrupción y compensación en `InvitationSendingIntegrationTest` |
+| `VERIFICATION_EMAIL` | Trabajo de verificación y admisión previa a reserva y emisión | `VerificationEmailServiceTest`, trabajo pendiente |
+| `PASSWORD_RECOVERY_EMAIL` | Trabajo de recuperación y admisión previa a reserva y emisión | `ForgotPasswordServiceTest`, trabajo pendiente |
+| `POLL_NOTICES` | Ciclo del planificador y permiso previo a cada reclamación | `DatePollPublicationIntegrationTest`, pausa y escaneo ordinario tras reactivar |
+| `OUTBOUND_EMAIL` | Interruptor efectivo de los cinco tipos de correo | Precedencia en `OperationalControlEngineTest`, pruebas de lote, cola y avisos |
+
+Para incorporar una operación, ampliar el catálogo y su ejemplo de Atlas,
+anotar la entrada HTTP o proteger la frontera del trabajador, definir la
+unidad y comprobar las rutas alternativas, el escenario sin efectos y la
+correspondencia de OpenAPI. Para nuevos correos, incluir su operación en el
+grupo que depende de `OUTBOUND_EMAIL` y comprobar el permiso antes de los
+efectos irreversibles.
+
+### Login
+
+El límite global usa el motor. Un control adicional reserva plazas para
+cuatro verificaciones simultáneas. Conserva hasta 4.096 identificadores en
+memoria. Las claves son HMAC calculados con una clave aleatoria de proceso y
+el identificador presentado, con espacios exteriores retirados y en
+minúsculas. Se aplica el mismo cálculo a cuentas existentes, pendientes e
+inexistentes. Los cinco fallos de credenciales en 300 s provocan una pausa
+de 60 s. Una autenticación válida limpia los fallos acumulados. Los errores
+técnicos y los rechazos operativos quedan fuera del contador individual. Si
+la tabla llega a su máximo, conserva las entradas activas y aplica el
+presupuesto global a las nuevas claves hasta liberar espacio. Un tercero
+que conozca un correo puede provocar pausas breves sobre ese identificador.
+La recuperación de contraseña conserva su propio control.
+
+| Propiedad externa | Inicial |
+| --- | ---: |
+| `app.operational.login.window-seconds` | 300 |
+| `app.operational.login.pause-seconds` | 60 |
+| `app.operational.login.failures` | 5 |
+| `app.operational.login.concurrent` | 4 |
+| `app.operational.login.capacity` | 4096 |
+
+### Correo
+
+`OUTBOUND_EMAIL` prevalece sobre los cinco controles individuales. Un
+trabajo en cola vuelve a pedir admisión al comenzar. Los lotes de
+invitaciones evalúan cada destinatario antes de reservar y vuelven a
+comprobarlo antes de SMTP. Si la suspensión llega entre ambos puntos,
+compensan las reservas como en el resto de omisiones. Los destinatarios
+restantes quedan sin enviar y el lote manual los identifica como
+`SKIPPED / OPERATION_DISABLED`. Un envío ya iniciado puede finalizar.
+
+Los trabajos de autenticación piden el último permiso justo antes de reservar
+cuota y emitir el token. Los avisos lo piden antes de reclamar el envío.
+La admisión inicia ese intento individual, que puede completar su escritura
+y SMTP. Así se preservan el token anterior y los avisos pendientes cuando
+el control rechaza el intento. Los avisos admitidos siguen el tratamiento
+existente de fallos de proveedor. Inscripción, publicación y alta de
+invitados conservan sus escrituras ya confirmadas.
+
+Para recuperar invitaciones omitidas, reactivar el correo y usar el envío
+manual sujeto a reservas, cuotas e intervalos. Para autenticación, el usuario
+puede solicitar un nuevo reenvío o recuperación. El siguiente escaneo ordinario
+procesa avisos que sigan pendientes y no se hayan reclamado. Las respuestas
+uniformes de autenticación conservan su semántica cuando se admite la
+solicitud HTTP. El control de un trabajo de correo opera después de esa
+solicitud y no cambia su resultado.
+
+## Métricas
+
+| Métrica bajo `gtog.operational` | Unidad y etiquetas |
+| --- | --- |
+| `received`, `admitted`, `rejected` | Una entrada HTTP, trabajo o decisión de destinatario. Etiquetas `operation`, `boundary` y `reason` para rechazos. |
+| `completed` | Una finalización HTTP o de trabajo admitido. `outcome` indica ejecución correcta, rechazo de negocio o error técnico. |
+| `transitions` | Cambio observado de estado o nivel, incluidos inicio y fin de protección. Etiquetas `operation` y `transition`. El refresco también observa las transiciones sin tráfico. |
+| `refresh.failures` | Lectura fallida o lectura con documentos inválidos, identificada por `reason`. |
+| `configuration.age`, `enabled` | Antigüedad en segundos de la última fila válida y habilitación efectiva por operación. La edad permanece sin valor hasta la primera lectura. |
+| `smtp.attempts`, `smtp.completed` | Llamadas efectivas al transporte y resultado `accepted` o `failed`. Una aceptación del proveedor no acredita entrega. |
+
+Las métricas de la cola automática y sus resultados por destinatario
+siguen disponibles. Las etiquetas operativas derivan de enumeraciones del
+backend. El registro del refresco incluye códigos de diagnóstico, nombres del
+catálogo y tipos de error, sin valores de documentos ni credenciales. La
+exposición de Actuator conserva la sonda de salud. La entrega de alertas
+corresponde a 8.3.5.2.3.
+
+## Contrato y traspaso a Angular
+
+Las entradas protegidas añaden `429` con `OPERATION_RATE_LIMITED` y `503`
+con `OPERATION_DISABLED`. El segundo cubre una suspensión manual o una
+operación que espera su primera configuración válida. Ambos devuelven
+`application/problem+json` con `Cache-Control: no-store`. `Retry-After` indica
+segundos cuando el plazo se conoce. En el origen CORS admitido, el navegador
+puede leer esta cabecera. Los mensajes de los controles son uniformes y sus
+instancias permanecen saneadas. El muro conserva su código `COMMENT_RATE_LIMIT`.
+
+Angular debe mostrar un mensaje de espera o indisponibilidad según el código,
+conservar los datos del formulario y ofrecer reintento manual. Las escrituras
+quedan fuera de los reintentos automáticos. En invitaciones manuales, un
+`200` con `SKIPPED / OPERATION_DISABLED` describe solo a los destinatarios
+omitidos. El `401` de inicio de sesión o de participación y los rechazos
+de CSRF mantienen sus circuitos existentes. El [OpenAPI](openapi.json)
+mantiene las 51 operaciones. La sincronización con `gtog_app`, los permisos de
+Atlas y la validación en OVH corresponden a sus etapas autorizadas.
+
+## Criterios de aceptación de 8.3.5.2.2
+
+- Las 19 entradas HTTP pasan por el advisor después de seguridad y CSRF.
+  Los reintentos de una escritura y las llamadas internas conservan una
+  única admisión por entrada.
+- Suspender una operación impide sus nuevas escrituras. La pausa global de
+  correo preserva las altas confirmadas, los avisos pendientes, los tokens
+  ya emitidos y las cuotas de destinatarios omitidos durante un lote.
+- Los límites global e individual de login permanecen independientes, con
+  diagnóstico agregado y sin identificadores. Las métricas se registran
+  sin ampliar la exposición de Actuator.
+- El contrato generado y el versionado coinciden en los rechazos operativos.
+  Las integraciones se verifican con `gtog_test` y transporte simulado.

@@ -58,6 +58,7 @@ class AutomaticInvitationsIntegrationTest {
 	private static final String PATH = "/api/events/" + EVENT;
 	private final MockMvc mvc;
 	private final MongoTemplate mongo;
+	private final com.gtog.shared.operational.OperationalControlEngine operational;
 	@MockitoSpyBean private AutomaticInvitationQueuePort queue;
 	private final GuestResponseRepositoryPort responses;
 	private final LinkedBlockingQueue<AutomaticInvitationJob> completed = new LinkedBlockingQueue<>();
@@ -67,10 +68,12 @@ class AutomaticInvitationsIntegrationTest {
 	@MockitoSpyBean private CapturingEmailSenderAdapter mail;
 	@MockitoSpyBean private SendInvitationsService sending;
 
-	AutomaticInvitationsIntegrationTest(MockMvc mvc, MongoTemplate mongo, GuestResponseRepositoryPort responses) {
+	AutomaticInvitationsIntegrationTest(MockMvc mvc, MongoTemplate mongo, GuestResponseRepositoryPort responses,
+			com.gtog.shared.operational.OperationalControlEngine operational) {
 		this.mvc = mvc;
 		this.mongo = mongo;
 		this.responses = responses;
+		this.operational = operational;
 	}
 
 	@BeforeEach
@@ -195,6 +198,31 @@ class AutomaticInvitationsIntegrationTest {
 		assertThat(events.findById(EVENT).orElseThrow().getGuests()).hasSize(1);
 		verify(queue, never()).submit(any());
 		assertThat(mail.attempts()).isEmpty();
+	}
+
+	@Test
+	void suspendingMailSkipsQueuedWorkWithoutUndoingTheGuestAddition() throws Exception {
+		var outbound = com.gtog.shared.operational.Operation.OUTBOUND_EMAIL;
+		var gate = blockDelivery("guest101@example.com");
+		events.insert(event(EVENT, EventStatus.DRAFT, null, guest(101)));
+		try {
+			try {
+				publish().andExpect(status().isOk());
+				gate.arrived();
+				add("queued@example.com").andExpect(status().isCreated());
+				operational.update(java.util.Map.of(outbound, com.gtog.shared.operational.OperationalPolicy.switchOnly(false)));
+			} finally { gate.release(); }
+			awaitJob(EVENT);
+			awaitJob(EVENT);
+			assertRecipients("guest101@example.com");
+			var queued = events.findById(EVENT).orElseThrow().getGuests().getLast();
+			assertThat(queued.getEmailSendCount()).isZero();
+			operational.update(java.util.Map.of(outbound, outbound.defaultPolicy()));
+			manual(queued.getId()).andExpect(status().isOk()).andExpect(jsonPath("$.results[0].status").value("SENT"));
+			assertRecipients("guest101@example.com", "queued@example.com");
+		} finally {
+			operational.update(java.util.Map.of(outbound, outbound.defaultPolicy()));
+		}
 	}
 
 	@Test

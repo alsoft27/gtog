@@ -239,8 +239,9 @@ El motor de 8.3.5.2.1 consulta `operational_controls` en la base del perfil.
 La primera consulta se programa al arrancar, sin demora inicial.
 `app.operational.refresh-interval` controla la espera entre las siguientes
 lecturas y su valor inicial es 30 s. Se puede ajustar desde el fichero externo.
-En producción, las operaciones del catálogo requieren documentos válidos en
-Atlas antes de admitir trabajo cuando se conecten los controles. La preparación
+En producción, las operaciones protegidas requieren documentos válidos en
+Atlas antes de admitir trabajo. La salud y las consultas ordinarias permanecen
+fuera de esa admisión. La preparación
 de los 20 documentos versionados y el ajuste del rol de lectura corresponden
 a 8.3.5.2.4. [Modelo y procedimiento en Atlas](controles-operativos.md#carga-y-cambios-desde-atlas-data-explorer).
 

@@ -1,5 +1,7 @@
 package com.gtog.event.infrastructure.in.web;
 
+import com.gtog.shared.operational.infrastructure.OperationalControl;
+import static com.gtog.shared.operational.Operation.*;
 import java.net.URI;
 import java.util.List;
 
@@ -69,6 +71,7 @@ public class GuestController {
 			@ApiResponse(responseCode = "422", description = "Nombre o contacto invalido",
 					content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
 	@PostMapping
+	@OperationalControl(GUEST_ADDITION)
 	public ResponseEntity<GuestInvitationResponse> add(@PathVariable String id, @Valid @RequestBody GuestRequest request,
 			@AuthenticationPrincipal AuthenticatedUser principal) {
 		var guest = addGuest.add(new AddGuestCommand(principal.getUserId(), id, request.name(), request.email(), request.phone()));

@@ -29,12 +29,13 @@ public class InvitationMailConfig {
 	@Profile("!test")
 	public EmailSenderPort emailSenderPort(ObjectProvider<JavaMailSender> sender,
 			@Value("${spring.mail.username:}") String username, @Value("${spring.mail.password:}") String password,
-			@Value("${app.mail.from:}") String from, @Value("${app.mail.from-name:GTog}") String fromName) {
+			@Value("${app.mail.from:}") String from, @Value("${app.mail.from-name:GTog}") String fromName,
+			io.micrometer.core.instrument.MeterRegistry meters) {
 		if (username.isBlank() || password.isBlank() || from.isBlank()) {
 			return new UnavailableEmailSenderAdapter();
 		}
 		JavaMailSender configuredSender = sender.getIfAvailable();
 		return configuredSender == null ? new UnavailableEmailSenderAdapter()
-				: new SmtpEmailSenderAdapter(configuredSender, from, fromName);
+				: new SmtpEmailSenderAdapter(configuredSender, from, fromName, meters);
 	}
 }

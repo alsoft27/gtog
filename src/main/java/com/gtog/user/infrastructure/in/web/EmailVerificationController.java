@@ -1,5 +1,7 @@
 package com.gtog.user.infrastructure.in.web;
 
+import com.gtog.shared.operational.infrastructure.OperationalControl;
+import static com.gtog.shared.operational.Operation.*;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -38,6 +40,7 @@ public class EmailVerificationController {
 	@ApiResponse(responseCode = "400", description = "Token inválido, caducado o usado")
 	@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido")
 	@PostMapping("/verify-email/preview")
+	@OperationalControl(ACCOUNT_ACTIVATION_PREVIEW)
 	public ResponseEntity<PreviewResponse> preview(@RequestBody PreviewRequest request) {
 		var result = verification.preview(request.token());
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new PreviewResponse(result.name(), result.email()));
@@ -48,6 +51,7 @@ public class EmailVerificationController {
 			@ApiResponse(responseCode = "400", description = "Token inválido, caducado o usado; detalle genérico", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "422", description = "Nombre, contraseña o zona inválidos; el token sigue disponible") })
+	@OperationalControl(ACCOUNT_ACTIVATION)
 	@PostMapping("/verify-email") public ResponseEntity<Void> verify(@RequestBody VerifyEmailRequest request) {
 		verification.verify(request.token(), request.name(), request.newPassword(), request.timeZone()); return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
 	}
@@ -55,6 +59,7 @@ public class EmailVerificationController {
 	@ApiResponses({ @ApiResponse(responseCode = "204", description = "Solicitud recibida; sin cuerpo, no-store exacto"),
 			@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "422", description = "Correo inválido") })
+	@OperationalControl(ACTIVATION_RESEND)
 	@PostMapping("/resend-verification") public ResponseEntity<Void> resend(@RequestBody ForgotPasswordRequest request) {
 		resend.resend(request.email()); return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
 	}

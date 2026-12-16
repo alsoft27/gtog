@@ -1,5 +1,9 @@
 package com.gtog.event.application;
 
+import static com.gtog.shared.operational.Operation.AUTOMATIC_INVITATIONS;
+import static com.gtog.shared.operational.Operation.MANUAL_INVITATIONS;
+
+import com.gtog.shared.operational.OperationalMailControl;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,13 +35,14 @@ public class SendInvitationsService implements SendInvitationsUseCase, SendAutom
 	private final InvitationEmailComposer composer;
 	private final EmailSendPolicy policy;
 	private final Clock clock;
+	private final OperationalMailControl operationalMail;
 	private final HostNamesPort hostNames;
 
 	public SendInvitationsService(EventRepositoryPort events, GuestResponseRepositoryPort responses,
 			GuestEmailSendReservationPort guestReservations, HostSendQuotaPort quotas, EmailSendReservationService reservations,
-			EmailSenderPort sender, InvitationEmailComposer composer, EmailSendPolicy policy, Clock clock, HostNamesPort hostNames) {
+			EmailSenderPort sender, InvitationEmailComposer composer, EmailSendPolicy policy, Clock clock, HostNamesPort hostNames, OperationalMailControl operationalMail) {
 		this.events = events; this.responses = responses; this.guestReservations = guestReservations; this.quotas = quotas;
-		this.reservations = reservations; this.sender = sender; this.composer = composer; this.policy = policy; this.clock = clock; this.hostNames = hostNames;
+		this.reservations = reservations; this.sender = sender; this.composer = composer; this.policy = policy; this.clock = clock; this.operationalMail = operationalMail; this.hostNames = hostNames;
 	}
 
 	@Override
@@ -52,6 +57,12 @@ public class SendInvitationsService implements SendInvitationsUseCase, SendAutom
 
 	@Override
 	public void sendAutomatically(AutomaticInvitationJob job, Consumer<InvitationSendStatus> outcome) {
+		if (!operationalMail.runJob(AUTOMATIC_INVITATIONS, () -> sendAutomaticJob(job, outcome))) {
+			job.recipients().forEach(recipient -> outcome.accept(InvitationSendStatus.SKIPPED));
+		}
+	}
+
+	private void sendAutomaticJob(AutomaticInvitationJob job, Consumer<InvitationSendStatus> outcome) {
 		Event event = events.findById(job.eventId()).orElse(null);
 		if (event == null || !job.hostId().equals(event.getHostId()) || event.getStatus() != EventStatus.PUBLISHED) {
 			job.recipients().forEach(recipient -> outcome.accept(InvitationSendStatus.SKIPPED));
@@ -76,12 +87,17 @@ public class SendInvitationsService implements SendInvitationsUseCase, SendAutom
 
 	private void sendSelected(Event event, String hostName, List<Guest> selected, boolean automatic,
 			Consumer<GuestEmailSendResult> outcome) {
+		var operation = automatic ? AUTOMATIC_INVITATIONS : MANUAL_INVITATIONS;
 		Set<String> answered = InvitationAnswers.tokens(responses, event);
 		EmailSendSkipReason stopped = null;
 		int providerFailures = 0;
 		for (Guest guest : selected) {
 			if (automatic && Thread.currentThread().isInterrupted()) { return; }
 			if (stopped != null) { outcome.accept(GuestEmailSendResult.skipped(guest.getId(), stopped)); continue; }
+			if (!operationalMail.beforeReservation(operation)) {
+				outcome.accept(GuestEmailSendResult.skipped(guest.getId(), EmailSendSkipReason.OPERATION_DISABLED));
+				continue;
+			}
 			EmailSendReservationResult permit;
 			try {
 				permit = reservations.reserve(event, guest, answered.contains(guest.getToken()), automatic);
@@ -118,6 +134,11 @@ public class SendInvitationsService implements SendInvitationsUseCase, SendAutom
 			} catch (RuntimeException exception) {
 				reservations.compensate(reservation);
 				throw exception;
+			}
+			if (!operationalMail.allowRecipient(operation)) {
+				reservations.compensate(reservation);
+				outcome.accept(GuestEmailSendResult.skipped(guest.getId(), EmailSendSkipReason.OPERATION_DISABLED));
+				continue;
 			}
 			EmailDeliveryResult delivery = deliver(email);
 			if (delivery.accepted()) {

@@ -19,6 +19,18 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(OutputCaptureExtension.class)
 class ForgotPasswordServiceTest {
+	private final com.gtog.shared.operational.OperationalMailControl operationalMail =
+			mock(com.gtog.shared.operational.OperationalMailControl.class);
+
+	@org.junit.jupiter.api.BeforeEach
+	void allowOperationalMail() {
+		lenient().when(operationalMail.runJob(any(), any())).thenAnswer(call -> {
+			call.getArgument(1, Runnable.class).run();
+			return true;
+		});
+		lenient().when(operationalMail.allowRecipient(any())).thenReturn(true);
+	}
+
 	private static final Instant NOW = Instant.parse("2027-01-01T10:00:00Z");
 	private final UserRepositoryPort users = mock(UserRepositoryPort.class);
 	private final AuthMailQuotaPort quota = mock(AuthMailQuotaPort.class);
@@ -28,7 +40,7 @@ class ForgotPasswordServiceTest {
 	private ForgotPasswordService service(Executor executor) {
 		return new ForgotPasswordService(users, quota, tokens, generator, sender,
 				new PasswordResetEmailComposer("https://public.example", "/reset-password"),
-				new AuthMailPolicy(Duration.ofMinutes(5), 5), Duration.ofMinutes(37), Clock.fixed(NOW, ZoneOffset.UTC), executor);
+				new AuthMailPolicy(Duration.ofMinutes(5), 5), Duration.ofMinutes(37), Clock.fixed(NOW, ZoneOffset.UTC), executor, operationalMail);
 	}
 	@Test void accountLookupAndReservationWaitUntilTheControlledExecutorRuns() {
 		var jobs = new ArrayList<Runnable>();
@@ -63,5 +75,13 @@ class ForgotPasswordServiceTest {
 		service(task -> { throw new RejectedExecutionException("private@example.com"); }).request("private@example.com");
 		verifyNoInteractions(users, quota, tokens, generator, sender);
 		assertThat(output.getAll()).contains("WARN", "AUTH_MAIL_EXECUTOR_SATURATED", RejectedExecutionException.class.getName(), "correlationId=").doesNotContain("private@example.com");
+	}
+
+	@Test void dropsQueuedWorkBeforeAnyLookupWhenMailIsDisabled() {
+		var jobs = new java.util.ArrayList<Runnable>();
+		service(jobs::add).request("pending@example.com");
+		doReturn(false).when(operationalMail).runJob(any(), any());
+		jobs.getFirst().run();
+		verifyNoInteractions(users, quota, generator, sender);
 	}
 }

@@ -1,5 +1,7 @@
 package com.gtog.event.infrastructure.in.web;
 
+import com.gtog.shared.operational.infrastructure.OperationalControl;
+import static com.gtog.shared.operational.Operation.*;
 import java.net.URI;
 
 import com.gtog.event.domain.model.GuestIdentityPolicy;
@@ -50,6 +52,7 @@ public class PublicJoinController {
 	@ApiResponse(responseCode = "401", description = "PARTICIPANT_AUTHENTICATION_REQUIRED")
 	@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido")
 	@ApiResponse(responseCode = "409", description = "Conflicto de estado, identidad, revisión o cupo")
+	@OperationalControl(PUBLIC_JOIN)
 	public ResponseEntity<ParticipationReceipt> post(@PathVariable String joinToken, @RequestBody Request body,
 			HttpServletRequest request, @AuthenticationPrincipal AuthenticatedUser principal) {
 		if (body.response() == null) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST); }

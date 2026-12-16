@@ -1,5 +1,7 @@
 package com.gtog.event.infrastructure.in.web;
 
+import com.gtog.shared.operational.infrastructure.OperationalControl;
+import static com.gtog.shared.operational.Operation.*;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -122,6 +124,7 @@ public class EventController {
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ProblemDetail.class))) })
 	@PostMapping
+	@OperationalControl(EVENT_CREATION)
 	public ResponseEntity<EventResponse> createEvent(@Valid @RequestBody CreateEventRequest request,
 			@AuthenticationPrincipal AuthenticatedUser principal) {
 		List<ResponseOptionDraft> responseOptionDrafts = request.responseOptions() == null ? null
@@ -259,6 +262,7 @@ public class EventController {
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ProblemDetail.class))) })
 	@PostMapping("/{id}/publish")
+	@OperationalControl(EVENT_PUBLICATION)
 	public EventResponse publishEvent(@PathVariable String id, @AuthenticationPrincipal AuthenticatedUser principal) {
 		return EventResponse.from(publishEventUseCase.publish(principal.getUserId(), id));
 	}

@@ -24,7 +24,8 @@ import com.gtog.shared.operational.OperationalPolicy;
 class OperationalConfigurationRefreshTest {
 	private final OperationalConfigurationReader reader = mock(OperationalConfigurationReader.class);
 	private final OperationalControlEngine engine = new OperationalControlEngine(true, () -> 0L, Map.of());
-	private final OperationalConfigurationRefresh refresh = new OperationalConfigurationRefresh(reader, engine);
+	private final OperationalConfigurationRefresh refresh = new OperationalConfigurationRefresh(reader, engine,
+			new OperationalMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), engine));
 
 	@Test
 	void keepsLastValidManualDisableThroughFailureAndRecoversAfterReconnect() {
@@ -85,7 +86,9 @@ class OperationalConfigurationRefreshTest {
 					"app.operational.refresh-interval", "20s",
 					"app.operational.defaults.outbound-email.enabled", "false")));
 			context.registerBean(OperationalConfigurationReader.class, () -> reader);
-			context.register(OperationalConfiguration.class, OperationalConfigurationRefresh.class);
+			context.registerBean(io.micrometer.core.instrument.MeterRegistry.class,
+					io.micrometer.core.instrument.simple.SimpleMeterRegistry::new);
+			context.register(OperationalConfiguration.class, OperationalConfigurationRefresh.class, OperationalMetrics.class);
 			context.refresh();
 			assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
 			assertThat(context.getBean(OperationalControlEngine.class).inspect(com.gtog.shared.operational.Operation.OUTBOUND_EMAIL)

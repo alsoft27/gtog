@@ -1,5 +1,7 @@
 package com.gtog.event.infrastructure.in.web;
 
+import com.gtog.shared.operational.infrastructure.OperationalControl;
+import static com.gtog.shared.operational.Operation.*;
 import java.util.List;
 
 import com.gtog.event.domain.port.in.DownloadInvitationCalendarUseCase;
@@ -63,6 +65,7 @@ class ParticipationController {
 	@ApiResponse(responseCode = "404", description = "Participación no disponible")
 	@ApiResponse(responseCode = "409", description = "Tipo, estado, plazo, edición o revisión incompatibles")
 	@ApiResponse(responseCode = "422", description = "Selección inválida")
+	@OperationalControl(PARTICIPATION_RESPONSE)
 	ResponseEntity<ParticipationDetailResponse> respondParticipation(@PathVariable String eventId,
 			@AuthenticationPrincipal AuthenticatedUser principal, @RequestBody ParticipationSelectionRequest request) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ParticipationDetailResponse.from(

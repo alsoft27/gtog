@@ -195,7 +195,7 @@ class ManualLoginSessionIntegrationTest {
 		assertThat(health.statusCode()).isEqualTo(200);
 		String csrf = cookie(health, "XSRF-TOKEN").orElseThrow();
 		var session = send("GET", "/api/invitations/session-fixture", "", Map.of("Cookie", "XSRF-TOKEN=" + csrf));
-		assertThat(session.statusCode()).isEqualTo(200);
+		assertThat(session.statusCode()).as("Anonymous session fixture response: %s", session.body()).isEqualTo(200);
 		return new Browser(csrf, cookie(session, "JSESSIONID").orElseThrow());
 	}
 	private HttpResponse<String> login(Browser browser) throws Exception {

@@ -21,7 +21,9 @@ de activación y actualizar su respuesta en plazo. Una cuenta activa debe inicia
 Conocer el correo de una cuenta pendiente permite actualizar su respuesta cuando el evento lo permite.
 Esa autorización devuelve solo un acuse y no otorga acceso a su enlace, al muro ni a la información
 privada del evento. Se mantiene la enumeración indirecta de cuentas activas como riesgo aceptado,
-pendiente de las medidas frente a abuso de 8.3.
+pendiente de la validación del despliegue. Los [controles operativos](controles-operativos.md)
+pueden suspender temporalmente una operación y pausar el correo sin revertir
+publicaciones, altas ni registros ya confirmados.
 
 ---
 

@@ -60,6 +60,20 @@ import com.gtog.event.domain.model.EmailNotVerifiedException;
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class GlobalExceptionHandler {
+	@ExceptionHandler(com.gtog.shared.operational.infrastructure.OperationalRejection.class)
+	public ResponseEntity<ProblemDetail> handleOperationalRejection(
+			com.gtog.shared.operational.infrastructure.OperationalRejection rejection) {
+		var status = rejection.isUnavailable() ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.TOO_MANY_REQUESTS;
+		var detail = ProblemDetail.forStatusAndDetail(status,
+				rejection.isUnavailable() ? "Operation temporarily unavailable" : "Too many operation requests");
+		detail.setProperty("code", rejection.isUnavailable() ? "OPERATION_DISABLED" : "OPERATION_RATE_LIMITED");
+		detail.setInstance(URI.create("/api/operations"));
+		var response = ResponseEntity.status(status).cacheControl(CacheControl.noStore())
+				.contentType(MediaType.APPLICATION_PROBLEM_JSON);
+		if (rejection.retryAfter() != null) { response.header("Retry-After", rejection.retryAfter().toString()); }
+		return response.body(detail);
+	}
+
 	private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
 	@ExceptionHandler(StoredDataIntegrityException.class)

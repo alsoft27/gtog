@@ -1,5 +1,7 @@
 package com.gtog.user.infrastructure.in.web;
 
+import com.gtog.shared.operational.infrastructure.OperationalControl;
+import static com.gtog.shared.operational.Operation.*;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -25,6 +27,7 @@ public class PasswordRecoveryController {
 	@ApiResponses({ @ApiResponse(responseCode = "202", description = "Solicitud recibida; sin cuerpo y no-store exacto"),
 			@ApiResponse(responseCode = "422", description = "Correo con formato inválido", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido", content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
+	@OperationalControl(PASSWORD_RECOVERY)
 	@PostMapping("/forgot-password") public ResponseEntity<Void> forgot(@RequestBody ForgotPasswordRequest request) {
 		forgot.request(request.email()); return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).build();
 	}
@@ -34,6 +37,7 @@ public class PasswordRecoveryController {
 			@ApiResponse(responseCode = "422", description = "Contraseña fuera de los límites; token sin consumir", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 			@ApiResponse(responseCode = "500", description = "Fallo posterior al consumo. Si la contraseña ya cambió, las sesiones anteriores quedan revocadas.", content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
+	@OperationalControl(PASSWORD_RESET)
 	@PostMapping("/reset-password") public ResponseEntity<Void> reset(@RequestBody ResetPasswordRequest request) {
 		reset.reset(request.token(), request.newPassword()); return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
 	}

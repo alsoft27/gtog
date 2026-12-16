@@ -1,6 +1,8 @@
 package com.gtog.user.infrastructure.in.web;
 
 
+import com.gtog.shared.operational.infrastructure.OperationalControl;
+import static com.gtog.shared.operational.Operation.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -58,6 +60,7 @@ public class AuthController {
 			@ApiResponse(responseCode = "403", description = "CSRF ausente o inválido"),
 			@ApiResponse(responseCode = "422", description = "Nombre o correo inválidos") })
 	@PostMapping("/register")
+	@OperationalControl(USER_REGISTRATION)
 	public ResponseEntity<Void> register(@RequestBody RegisterUserRequest request) {
 		registerUserUseCase.register(new RegisterUserCommand(request.name(), request.email()));
 		return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).build();
@@ -79,6 +82,7 @@ public class AuthController {
 			@ApiResponse(responseCode = "403", description = "Falta el token CSRF o no es valido.",
 					content = @Content) })
 	@PostMapping("/login")
+	@OperationalControl(LOGIN)
 	public ResponseEntity<AuthUserResponse> login(@Valid @RequestBody LoginRequest request,
 			HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
 		Authentication auth = authenticationManager.authenticate(

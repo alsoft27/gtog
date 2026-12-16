@@ -36,7 +36,9 @@ import static org.mockito.Mockito.*;
 @ExtendWith(OutputCaptureExtension.class)
 class SmtpEmailSenderAdapterTest {
 	private final JavaMailSender smtp = mock(JavaMailSender.class);
-	private final SmtpEmailSenderAdapter adapter = new SmtpEmailSenderAdapter(smtp, "sender@example.com", "GTog");
+	private final io.micrometer.core.instrument.simple.SimpleMeterRegistry meters =
+			new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+	private final SmtpEmailSenderAdapter adapter = new SmtpEmailSenderAdapter(smtp, "sender@example.com", "GTog", meters);
 	private final MailContent content = new MailContent("Cuenta", "Título <script>", "Hola Ana & Luis 🎉",
 			"<img src=x onerror=alert(1)>\nLugar", "Abrir", "https://gtog.example/verify-email#token=token-secreto",
 			"Si no lo has pedido, ignóralo.");
@@ -60,12 +62,15 @@ class SmtpEmailSenderAdapterTest {
 		assertThat(((InternetAddress) message.getFrom()[0]).getPersonal()).isEqualTo("GTog");
 		assertThat(((InternetAddress) message.getFrom()[0]).getAddress()).isEqualTo("sender@example.com");
 		assertThat(message.getSubject()).isEqualTo(email.subject());
+		assertThat(meters.counter("gtog.operational.smtp.attempts").count()).isEqualTo(1);
+		assertThat(meters.counter("gtog.operational.smtp.completed", "outcome", "accepted").count()).isEqualTo(1);
 	}
 
 	@Test
 	void rejectsInvalidRecipientsWithoutCallingTheTransport() {
 		assertThat(adapter.send(new InvitationEmail("bad address", "Title", content)).code()).isEqualTo(EmailSendFailureCode.INVALID_RECIPIENT);
 		verifyNoInteractions(smtp);
+		assertThat(meters.find("gtog.operational.smtp.attempts").counter()).isNull();
 	}
 
 	@Test
@@ -75,6 +80,7 @@ class SmtpEmailSenderAdapterTest {
 		var result = adapter.send(email);
 		assertThat(result.code()).isEqualTo(EmailSendFailureCode.RECIPIENT_REJECTED);
 		assertThat(result.code().isProviderFailure()).isFalse();
+		assertThat(meters.counter("gtog.operational.smtp.completed", "outcome", "failed").count()).isEqualTo(1);
 		verify(smtp, times(1)).send(any(MimeMessage.class));
 	}
 
@@ -170,7 +176,7 @@ class SmtpEmailSenderAdapterTest {
 	void theSerializedMimeDeclaresSpanishAndPreservesTheSanitizedUnicodeSubject(String subject) throws Exception {
 		var transport = new MimeCapturingSender();
 		transport.setDefaultEncoding("UTF-8");
-		var sender = new SmtpEmailSenderAdapter(transport, "sender@example.com", "GTog");
+		var sender = new SmtpEmailSenderAdapter(transport, "sender@example.com", "GTog", new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
 		assertThat(sender.send(new InvitationEmail(email.recipient(), subject, content)).accepted()).isTrue();
 		var bytes = new java.io.ByteArrayOutputStream();
 		transport.message.writeTo(bytes);
@@ -182,7 +188,7 @@ class SmtpEmailSenderAdapterTest {
 	@Test
 	void serializesPlainAndEscapedHtmlWithTheExactLinkAndTheOfficialInlinePng() throws Exception {
 		var transport = new MimeCapturingSender();
-		var sender = new SmtpEmailSenderAdapter(transport, "sender@example.com", "GTog");
+		var sender = new SmtpEmailSenderAdapter(transport, "sender@example.com", "GTog", new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
 		assertThat(sender.send(email).accepted()).isTrue();
 		var bytes = new java.io.ByteArrayOutputStream();
 		transport.message.writeTo(bytes);

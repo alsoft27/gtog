@@ -63,6 +63,7 @@ class ParticipationWriteIntegrationTest {
 	private final EventGuestRepositoryPort guests;
 	@MockitoSpyBean private GuestResponseRepositoryPort responses;
 	private final CapturingEmailSenderAdapter mail;
+	private final io.micrometer.core.instrument.MeterRegistry operationalMetrics;
 	@MockitoBean private Clock clock;
 	@MockitoSpyBean private UserRepositoryPort users;
 	@MockitoSpyBean private ParticipantAccountWritePort accounts;
@@ -70,12 +71,14 @@ class ParticipationWriteIntegrationTest {
 	private String second;
 
 	ParticipationWriteIntegrationTest(MockMvc mvc, MongoTemplate mongo, EventRepositoryPort events,
-			EventGuestRepositoryPort guests, CapturingEmailSenderAdapter mail) {
+			EventGuestRepositoryPort guests, CapturingEmailSenderAdapter mail,
+			io.micrometer.core.instrument.MeterRegistry operationalMetrics) {
 		this.mvc = mvc;
 		this.mongo = mongo;
 		this.events = events;
 		this.guests = guests;
 		this.mail = mail;
+		this.operationalMetrics = operationalMetrics;
 	}
 
 	@BeforeEach
@@ -98,6 +101,9 @@ class ParticipationWriteIntegrationTest {
 		var user = pending();
 		assertThat(guests.bindGuestAccount(EVENT, first, new GuestAccountLink(user.getId(), EMAIL))).isTrue();
 		if (alreadyAnswered) { perform(answer(first, "yes-id")).andExpect(status().isOk()); }
+		double before = operationalMetrics.counter("gtog.operational.admitted", "operation", "PARTICIPATION_RESPONSE",
+				"boundary", "HTTP").count();
+
 		var reachedFence = new CountDownLatch(1);
 		var activated = new CountDownLatch(1);
 		var firstAttempt = new AtomicBoolean(true);
@@ -118,6 +124,8 @@ class ParticipationWriteIntegrationTest {
 			inFlight.get(15, TimeUnit.SECONDS).andExpect(status().isUnauthorized())
 					.andExpect(jsonPath("$.code").value("PARTICIPANT_AUTHENTICATION_REQUIRED"));
 		}
+		assertThat(operationalMetrics.counter("gtog.operational.admitted", "operation", "PARTICIPATION_RESPONSE",
+				"boundary", "HTTP").count()).isEqualTo(before + 1);
 		var response = responses.find(EVENT, first);
 		if (alreadyAnswered) { assertThat(response.orElseThrow().responseOptionIds()).containsExactly("yes-id"); }
 		else { assertThat(response).isEmpty(); }

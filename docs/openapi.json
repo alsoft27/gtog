@@ -464,6 +464,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         }
       }
@@ -848,28 +854,7 @@
             }
           },
           "429": {
-            "description": "Límite compartido por evento y autor entre sesión y enlace individual.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              },
-              "Retry-After": {
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
+            "$ref": "#/components/responses/OperationalWallRateLimited"
           },
           "400": {
             "description": "Entrada JSON o parámetros inválidos.",
@@ -996,6 +981,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
           }
         }
       }
@@ -1272,6 +1260,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -1409,6 +1403,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -1684,6 +1684,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -1804,6 +1810,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -1944,6 +1956,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -2074,6 +2092,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -2339,6 +2363,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -3454,6 +3484,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -3681,6 +3717,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -4190,6 +4232,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -5174,6 +5222,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -6078,6 +6132,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -6419,6 +6479,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -6797,6 +6863,12 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         },
         "security": [
@@ -7186,30 +7258,10 @@
             }
           },
           "429": {
-            "description": "COMMENT_RATE_LIMIT.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              },
-              "Retry-After": {
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 10
-                },
-                "description": "Segundos hasta el próximo intervalo."
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
+            "$ref": "#/components/responses/OperationalWallRateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
           }
         }
       }
@@ -7687,30 +7739,7 @@
             }
           },
           "429": {
-            "description": "COMMENT_RATE_LIMIT.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              },
-              "Retry-After": {
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 10
-                },
-                "description": "Segundos hasta el próximo intervalo."
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
+            "$ref": "#/components/responses/OperationalWallRateLimited"
           },
           "401": {
             "description": "La escritura exige iniciar sesión en la cuenta correspondiente. Código PARTICIPANT_AUTHENTICATION_REQUIRED.",
@@ -7747,6 +7776,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
           }
         },
         "description": "Si la petición incluye sesión autenticada, se exige CSRF. Una cuenta activa vinculada exige su propia sesión para escribir."
@@ -8028,12 +8060,91 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/OperationalDisabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/OperationalRateLimited"
           }
         }
       }
     }
   },
   "components": {
+    "responses": {
+      "OperationalRateLimited": {
+        "description": "Límite operativo temporal (OPERATION_RATE_LIMITED).",
+        "headers": {
+          "Cache-Control": {
+            "description": "Valor exacto.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          },
+          "Retry-After": {
+            "description": "Segundos hasta el próximo intento cuando se conoce el plazo.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      },
+      "OperationalWallRateLimited": {
+        "description": "Límite existente de frecuencia del muro (COMMENT_RATE_LIMIT). Límite operativo temporal (OPERATION_RATE_LIMITED).",
+        "headers": {
+          "Cache-Control": {
+            "description": "Valor exacto.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          },
+          "Retry-After": {
+            "description": "Segundos hasta el próximo intento cuando se conoce el plazo.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      },
+      "OperationalDisabled": {
+        "description": "Operación deshabilitada o pendiente de configuración (OPERATION_DISABLED).",
+        "headers": {
+          "Cache-Control": {
+            "description": "Valor exacto.",
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      }
+    },
     "schemas": {
       "ParticipationSummaryResponse": {
         "type": "object",
@@ -10561,7 +10672,8 @@
               "LIMIT_REACHED",
               "DAILY_LIMIT",
               "PROVIDER_UNAVAILABLE",
-              "UNVERIFIED_CONTACT"
+              "UNVERIFIED_CONTACT",
+              "OPERATION_DISABLED"
             ]
           },
           "recorded": {

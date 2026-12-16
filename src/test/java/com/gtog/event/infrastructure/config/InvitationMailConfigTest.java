@@ -21,6 +21,8 @@ class InvitationMailConfigTest {
 			.withInitializer(new ConfigDataApplicationContextInitializer())
 			.withConfiguration(AutoConfigurations.of(MailSenderAutoConfiguration.class, MailHealthContributorAutoConfiguration.class))
 			.withUserConfiguration(InvitationMailConfig.class)
+			.withBean(io.micrometer.core.instrument.MeterRegistry.class,
+					io.micrometer.core.instrument.simple.SimpleMeterRegistry::new)
 			.withPropertyValues("spring.mail.username=", "spring.mail.password=", "app.mail.from=");
 
 	@Test

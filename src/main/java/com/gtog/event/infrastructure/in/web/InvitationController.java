@@ -1,5 +1,7 @@
 package com.gtog.event.infrastructure.in.web;
 
+import com.gtog.shared.operational.infrastructure.OperationalControl;
+import static com.gtog.shared.operational.Operation.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -68,6 +70,7 @@ public class InvitationController {
 		@ApiResponse(responseCode = "409", description = "Estado, tipo, plazo, fin, cambios no permitidos o STALE_SCHEDULE", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
 		@ApiResponse(responseCode = "422", description = "Selección inválida, correo inválido o campo comment retirado", content = @Content(schema = @Schema(implementation = ProblemDetail.class))) })
 	@PutMapping("/{token}/response")
+	@OperationalControl(PARTICIPATION_RESPONSE)
 	public ResponseEntity<?> respond(@PathVariable String token, @RequestBody RecordGuestResponseRequest request,
 			@AuthenticationPrincipal AuthenticatedUser principal) {
 		return write(token, principal, request.email(), new WriteParticipationUseCase.Selection.FixedDate(
@@ -85,6 +88,7 @@ public class InvitationController {
 		@ApiResponse(responseCode = "409", description = "Tipo, estado, plazo, ronda o cambio no permitido"),
 		@ApiResponse(responseCode = "422", description = "Revisión o candidatas inválidas") })
 	@PutMapping("/{token}/availability")
+	@OperationalControl(PARTICIPATION_RESPONSE)
 	public ResponseEntity<?> availability(@PathVariable String token, @RequestBody RecordAvailabilityRequest request,
 			@AuthenticationPrincipal AuthenticatedUser principal) {
 		return write(token, principal, request.email(), new WriteParticipationUseCase.Selection.DatePoll(

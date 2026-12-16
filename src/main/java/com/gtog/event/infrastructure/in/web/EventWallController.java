@@ -1,5 +1,7 @@
 package com.gtog.event.infrastructure.in.web;
 
+import com.gtog.shared.operational.infrastructure.OperationalControl;
+import static com.gtog.shared.operational.Operation.*;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -45,6 +47,7 @@ class EventWallController {
 	@ApiResponse(responseCode = "201", description = "Comentario publicado")
 	@ApiResponse(responseCode = "200", description = "Reintento de la misma publicación")
 	@PostMapping("/api/events/{id}/comments")
+	@OperationalControl(COMMENT_PUBLICATION)
 	ResponseEntity<EventCommentResponse> postHost(@PathVariable String id,
 			@AuthenticationPrincipal AuthenticatedUser principal, @RequestHeader("Idempotency-Key") String key,
 			@RequestBody EventCommentRequest request) {
@@ -58,6 +61,7 @@ class EventWallController {
 	@ApiResponse(responseCode = "201", description = "Comentario publicado")
 	@ApiResponse(responseCode = "200", description = "Reintento de la misma publicación")
 	@PostMapping("/api/invitations/{token}/comments")
+	@OperationalControl(COMMENT_PUBLICATION)
 	ResponseEntity<EventCommentResponse> postGuest(@PathVariable String token, @RequestHeader("Idempotency-Key") String key,
 			@RequestBody EventCommentRequest request, @AuthenticationPrincipal AuthenticatedUser principal) {
 		return publish(invitation(token, principal), key, request, "comments/");
@@ -104,6 +108,7 @@ class EventWallController {
 	@ApiResponse(responseCode = "409", description = "Muro de solo lectura o conflicto de idempotencia")
 	@ApiResponse(responseCode = "429", description = "Límite de frecuencia compartido con el enlace individual")
 	@PostMapping("/api/participations/{eventId}/comments")
+	@OperationalControl(COMMENT_PUBLICATION)
 	ResponseEntity<EventCommentResponse> postParticipationComment(@PathVariable String eventId,
 			@AuthenticationPrincipal AuthenticatedUser principal, @RequestHeader("Idempotency-Key") String key,
 			@RequestBody EventCommentRequest request) {

@@ -32,10 +32,12 @@ public final class SmtpEmailSenderAdapter implements EmailSenderPort {
 	private static final Logger log = LoggerFactory.getLogger(SmtpEmailSenderAdapter.class);
 	private final JavaMailSender sender;
 	private final String from;
+	private final io.micrometer.core.instrument.MeterRegistry meters;
 	private final EmailHtmlRenderer renderer = new EmailHtmlRenderer();
 
-	public SmtpEmailSenderAdapter(JavaMailSender sender, String from, String fromName) {
+	public SmtpEmailSenderAdapter(JavaMailSender sender, String from, String fromName, io.micrometer.core.instrument.MeterRegistry meters) {
 		this.sender = sender;
+		this.meters = meters;
 		try {
 			InternetAddress address = new InternetAddress(from, fromName.replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}]", " ").strip(), "UTF-8");
 			address.validate();
@@ -60,7 +62,14 @@ public final class SmtpEmailSenderAdapter implements EmailSenderPort {
 			mime.setHeader("Content-Language", "es");
 			mime.setHeader("X-Mailjet-TrackClick", "0");
 			mime.setHeader("X-Mailjet-TrackOpen", "0");
-			sender.send(mime);
+			meters.counter("gtog.operational.smtp.attempts").increment();
+			String outcome = "failed";
+			try {
+				sender.send(mime);
+				outcome = "accepted";
+			} finally {
+				meters.counter("gtog.operational.smtp.completed", "outcome", outcome).increment();
+			}
 			return EmailDeliveryResult.success();
 		}
 		catch (AddressException exception) {

@@ -47,6 +47,7 @@ class InvitationSendingIntegrationTest {
 	private final UserMongoRepository users;
 	private final PasswordEncoder passwords;
 	private final CapturingEmailSenderAdapter mail;
+	private final com.gtog.shared.operational.OperationalControlEngine operational;
 	private final HttpClient client = HttpClient.newHttpClient();
 	@MockitoBean private Clock clock;
 	@MockitoSpyBean private GuestEmailSendReservationPort guestReservations;
@@ -55,8 +56,9 @@ class InvitationSendingIntegrationTest {
 	private Map<String, String> auth;
 
 	InvitationSendingIntegrationTest(@Value("${local.server.port}") int port, MongoTemplate mongo,
-			EventRepositoryPort events, UserMongoRepository users, PasswordEncoder passwords, CapturingEmailSenderAdapter mail) {
-		this.port = port; this.mongo = mongo; this.events = events; this.users = users; this.passwords = passwords; this.mail = mail;
+			EventRepositoryPort events, UserMongoRepository users, PasswordEncoder passwords, CapturingEmailSenderAdapter mail,
+			com.gtog.shared.operational.OperationalControlEngine operational) {
+		this.port = port; this.mongo = mongo; this.events = events; this.users = users; this.passwords = passwords; this.mail = mail; this.operational = operational;
 	}
 
 	@BeforeEach void setUp() throws Exception {
@@ -262,6 +264,34 @@ class InvitationSendingIntegrationTest {
 		var result = batch("{}");
 		assertThat(read(result, "$.results[0].reason")).isEqualTo("ALREADY_ANSWERED");
 		assertThat(mail.attempts()).isEmpty(); assertQuotaAndGuestCountersAreZero();
+	}
+
+	@Test void stopsDuringABatchAndCompensatesTheReservationAlreadyAcquired() throws Exception {
+		seedGuests(3);
+		var outbound = com.gtog.shared.operational.Operation.OUTBOUND_EMAIL;
+		var reservations = new java.util.concurrent.atomic.AtomicInteger();
+		doAnswer(call -> {
+			var reservation = call.callRealMethod();
+			if (reservations.incrementAndGet() == 2) {
+				operational.update(Map.of(outbound, com.gtog.shared.operational.OperationalPolicy.switchOnly(false)));
+			}
+			return reservation;
+		}).when(guestReservations).reserve(anyString(), anyString(), anyString(), anyString(), any(), any(), anyBoolean());
+		try {
+			var result = batch("{}");
+			assertThat(result.statusCode()).isEqualTo(200);
+			assertThat(read(result, "$.results[0].status")).isEqualTo("SENT");
+			assertThat(read(result, "$.results[1].reason")).isEqualTo("OPERATION_DISABLED");
+			assertThat(read(result, "$.results[2].reason")).isEqualTo("OPERATION_DISABLED");
+			assertThat(reservations.get()).isEqualTo(2);
+			assertThat(mail.attempts()).hasSize(1);
+			assertThat(read(result, "$.dailyLimit.remaining")).isEqualTo(99);
+			assertThat(events.findById(event.getId()).orElseThrow().getGuests())
+					.extracting(Guest::getEmailSendCount).containsExactly(1, 0, 0);
+			assertThat(batch("{}").statusCode()).isEqualTo(503);
+		} finally {
+			operational.update(Map.of(outbound, outbound.defaultPolicy()));
+		}
 	}
 
 	private void seedGuests(int count) {

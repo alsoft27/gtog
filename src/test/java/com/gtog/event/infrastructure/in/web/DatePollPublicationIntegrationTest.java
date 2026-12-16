@@ -75,6 +75,7 @@ class DatePollPublicationIntegrationTest {
 	private final CapturingEmailSenderAdapter mail;
 	private final SendPollNoticesUseCase notices;
 	private final PollNoticeRepositoryPort noticeRepository;
+	private final com.gtog.shared.operational.OperationalControlEngine operational;
 	private final HttpClient client = HttpClient.newHttpClient();
 	private Map<String, String> auth;
 	@MockitoBean private Clock clock;
@@ -84,9 +85,10 @@ class DatePollPublicationIntegrationTest {
 
 	DatePollPublicationIntegrationTest(@Value("${local.server.port}") int port, MongoTemplate mongo,
 			EventRepositoryPort events, PasswordEncoder passwords, CapturingEmailSenderAdapter mail,
-			SendPollNoticesUseCase notices, PollNoticeRepositoryPort noticeRepository) {
+			SendPollNoticesUseCase notices, PollNoticeRepositoryPort noticeRepository,
+			com.gtog.shared.operational.OperationalControlEngine operational) {
 		this.port = port; this.mongo = mongo; this.events = events; this.passwords = passwords; this.mail = mail;
-		this.notices = notices; this.noticeRepository = noticeRepository;
+		this.notices = notices; this.noticeRepository = noticeRepository; this.operational = operational;
 	}
 
 	@BeforeEach void setUp() throws Exception {
@@ -557,6 +559,25 @@ class DatePollPublicationIntegrationTest {
 
 		var personal = send("GET", invitation(ana), "", Map.of());
 		assertThat(JsonPath.parse(personal.body()).<List<String>>read("$.myAvailability.candidateDateIds")).isEqualTo(ids);
+	}
+
+	@Test void disabledMailLeavesTheNoticeUnclaimedForTheNextRegularScan() throws Exception {
+		String id = create(null);
+		add(id, "Ana", "ana@example.com", null);
+		publish(id);
+		var outbound = com.gtog.shared.operational.Operation.OUTBOUND_EMAIL;
+		when(clock.instant()).thenReturn(LocalDateTime.of(2027, 5, 9, 18, 0).atZone(ZoneId.of("Europe/Madrid"))
+				.toInstant().plusNanos(1));
+		try {
+			operational.update(Map.of(outbound, com.gtog.shared.operational.OperationalPolicy.switchOnly(false)));
+			notices.sendDueNotices();
+			assertThat(mail.attempts()).isEmpty();
+			assertThat(bson(id).get("datePoll", Document.class).get("noticeClaimedRevision")).isNull();
+		} finally {
+			operational.update(Map.of(outbound, outbound.defaultPolicy()));
+		}
+		notices.sendDueNotices();
+		assertThat(mail.messages()).hasSize(1);
 	}
 
 	@Test void theDeadlineNoticeOnlyEmailsTheHostOfAPublishedPollAndHonorsTheInclusiveBoundary() throws Exception {

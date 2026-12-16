@@ -134,6 +134,7 @@ public class SecurityConfig {
 		config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
 		config.setAllowedHeaders(List.of("*"));
 		config.setAllowCredentials(true);
+		config.setExposedHeaders(List.of("Retry-After"));
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 		CorsConfiguration wall = new CorsConfiguration(config);
 		wall.setExposedHeaders(List.of("Retry-After", "Location"));
