@@ -233,6 +233,17 @@ cola en memoria. El ejecutor de correo de autenticación conserva su propio cicl
 y tampoco tiene una cola persistente. La recuperación de invitaciones omitidas sigue siendo
 manual y sujeta a cuotas. [Métricas y recuperación](correos-transaccionales.md#programación-automática-de-invitaciones).
 
+### Configuración dinámica de controles operativos
+
+El motor de 8.3.5.2.1 consulta `operational_controls` en la base del perfil.
+La primera consulta se programa al arrancar, sin demora inicial.
+`app.operational.refresh-interval` controla la espera entre las siguientes
+lecturas y su valor inicial es 30 s. Se puede ajustar desde el fichero externo.
+En producción, las operaciones del catálogo requieren documentos válidos en
+Atlas antes de admitir trabajo cuando se conecten los controles. La preparación
+de los 20 documentos versionados y el ajuste del rol de lectura corresponden
+a 8.3.5.2.4. [Modelo y procedimiento en Atlas](controles-operativos.md#carga-y-cambios-desde-atlas-data-explorer).
+
 ## Validaciones en entorno autorizado
 
 GitHub Actions verificó la construcción y ejecución para `linux/amd64` con ambos

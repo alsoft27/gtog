@@ -996,6 +996,28 @@ La octava ejecución confirmó `libc6`, `libc-bin` y `locales` en
 sobre permisos de contenedores, Trivy, transferencia de artefactos, verificación
 en GHCR y simplicidad de las validaciones.
 
+**8.3.5.2 · Monitorización y protección de casos de uso.** El firewall y
+aislamiento de Docker de 8.3.5.1 están cerrados en infraestructura. El diseño
+de 8.3.5.2 está aprobado. El [modelo de controles operativos](controles-operativos.md)
+recoge la configuración en Atlas, las reglas de arranque y el interruptor de correo.
+
+| Subbloque | Alcance y estado |
+| --- | --- |
+| 8.3.5.2.1 | Motor de admisión, ventanas, configuración dinámica y refresco. Aprobado y consolidado. |
+| 8.3.5.2.2 | Integración en entradas HTTP y trabajadores, control por cuenta en login, Micrometer y contrato HTTP. Pendiente. |
+| 8.3.5.2.3 | Alertas deduplicadas mediante el bot privado de Telegram. Pendiente. |
+| 8.3.5.2.4 | Validación integral, permisos de Atlas y despliegue interno autorizado en OVH. Pendiente. |
+
+La verificación local de 8.3.5.2.1 superó 1.478 pruebas Maven en `gtog_test`
+con correo simulado, sin fallos, errores ni omisiones. Incluye 14 pruebas nuevas
+de motor, refresco, concurrencia e integración. El motor compiló con Java 25
+sin bibliotecas externas y el OpenAPI versionado se conserva byte a byte.
+El [array inicial para Atlas](operational-controls.initial.json) contiene los
+20 controles del catálogo, incluido `OUTBOUND_EMAIL`. Su carga corresponde
+a 8.3.5.2.4. La revisión de cierre validó los 20 documentos contra el lector
+BSON, la expiración al segundo 300, el máximo de 900 tramos y la primera
+lectura en perfil `prod` con un adaptador simulado.
+
 Requisitos pendientes antes de publicar:
 
 - Limitar por ruta e IP las peticiones de autenticación y operaciones públicas, incluida recuperación.

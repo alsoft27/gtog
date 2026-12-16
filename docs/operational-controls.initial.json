@@ -1,0 +1,238 @@
+[
+  {
+    "_id": "USER_REGISTRATION",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 300,
+    "warningThreshold": 10,
+    "criticalThreshold": 30,
+    "maxAccepted": 50,
+    "protection": {
+      "enabled": true,
+      "maxAccepted": 15,
+      "cooldownSeconds": 600
+    },
+    "description": "Registro público de cuentas",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "LOGIN",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 60,
+    "warningThreshold": 60,
+    "criticalThreshold": 100,
+    "maxAccepted": 120,
+    "description": "Intentos de inicio de sesión",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "ACCOUNT_ACTIVATION",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 300,
+    "warningThreshold": 20,
+    "criticalThreshold": 60,
+    "maxAccepted": 100,
+    "description": "Activación de cuenta",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "ACCOUNT_ACTIVATION_PREVIEW",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 300,
+    "warningThreshold": 40,
+    "criticalThreshold": 100,
+    "maxAccepted": 200,
+    "description": "Vista previa de activación",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "ACTIVATION_RESEND",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 300,
+    "warningThreshold": 10,
+    "criticalThreshold": 30,
+    "maxAccepted": 50,
+    "description": "Solicitud de reenvío de activación",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "PASSWORD_RECOVERY",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 300,
+    "warningThreshold": 10,
+    "criticalThreshold": 30,
+    "maxAccepted": 50,
+    "description": "Solicitud de recuperación de contraseña",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "PASSWORD_RESET",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 300,
+    "warningThreshold": 10,
+    "criticalThreshold": 30,
+    "maxAccepted": 50,
+    "description": "Restablecimiento de contraseña",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "EVENT_CREATION",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 300,
+    "warningThreshold": 20,
+    "criticalThreshold": 50,
+    "description": "Creación de eventos",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "EVENT_PUBLICATION",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 300,
+    "warningThreshold": 10,
+    "criticalThreshold": 25,
+    "description": "Publicación de eventos",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "GUEST_ADDITION",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 300,
+    "warningThreshold": 150,
+    "criticalThreshold": 400,
+    "description": "Alta individual de invitados",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "GUEST_BATCH_ADDITION",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 300,
+    "warningThreshold": 150,
+    "criticalThreshold": 400,
+    "description": "Alta de invitados por lote",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "PUBLIC_JOIN",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 60,
+    "warningThreshold": 40,
+    "criticalThreshold": 100,
+    "maxAccepted": 150,
+    "protection": {
+      "enabled": true,
+      "maxAccepted": 75,
+      "cooldownSeconds": 120
+    },
+    "description": "Alta y respuesta mediante enlace público",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "PARTICIPATION_RESPONSE",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 60,
+    "warningThreshold": 100,
+    "criticalThreshold": 250,
+    "description": "Respuestas de asistencia y disponibilidad",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "COMMENT_PUBLICATION",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 60,
+    "warningThreshold": 30,
+    "criticalThreshold": 75,
+    "maxAccepted": 120,
+    "description": "Publicación de comentarios del muro",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "AUTOMATIC_INVITATIONS",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 60,
+    "warningThreshold": 10,
+    "criticalThreshold": 25,
+    "description": "Trabajos de invitación automática",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "MANUAL_INVITATIONS",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 60,
+    "warningThreshold": 10,
+    "criticalThreshold": 25,
+    "maxAccepted": 40,
+    "description": "Envío y reenvío manual de invitaciones",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "VERIFICATION_EMAIL",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 60,
+    "warningThreshold": 20,
+    "criticalThreshold": 60,
+    "maxAccepted": 100,
+    "description": "Trabajos de correo de verificación",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "PASSWORD_RECOVERY_EMAIL",
+    "enabled": true,
+    "monitoringEnabled": true,
+    "notificationsEnabled": true,
+    "windowSeconds": 60,
+    "warningThreshold": 20,
+    "criticalThreshold": 60,
+    "maxAccepted": 100,
+    "description": "Trabajos de correo de recuperación",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "POLL_NOTICES",
+    "enabled": true,
+    "monitoringEnabled": false,
+    "notificationsEnabled": false,
+    "description": "Avisos de consultas de disponibilidad",
+    "changeReason": "Configuración inicial"
+  },
+  {
+    "_id": "OUTBOUND_EMAIL",
+    "enabled": true,
+    "monitoringEnabled": false,
+    "notificationsEnabled": false,
+    "description": "Interruptor global de correo saliente",
+    "changeReason": "Configuración inicial"
+  }
+]
