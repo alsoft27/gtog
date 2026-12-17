@@ -144,6 +144,17 @@ Revisar y retirar esta sobrescritura cuando el BOM de Spring Boot gestione una
 versión suficientemente corregida. La actualización dirigida de glibc en runtime
 está descrita en el [contrato de despliegue](despliegue-backend.md#imagen-y-contrato-para-gtog_infra).
 
+El 17 de diciembre de 2026, las pruebas, la construcción y la validación del
+contenedor terminaron correctamente. Trivy bloqueó la publicación por
+CVE-2026-150246 (HIGH) en `login` y `passwd` instalados en
+`1:4.13+dfsg1-4ubuntu3.2`. Canonical fija el mínimo corregido para Noble en
+`1:4.13+dfsg1-4ubuntu3.4`. Los dos binarios `linux/amd64` se descargaron desde
+`noble-security` y se verificaron contra el tamaño y SHA-256 de su índice APT.
+El Dockerfile incluye ambos paquetes en la actualización dirigida del runtime.
+La comprobación de la imagen corregida queda para una ejecución autorizada
+del pipeline. [Ficha de Canonical](https://ubuntu.com/security/CVE-2026-150246),
+[USN-9867-1](https://ubuntu.com/security/notices/USN-9867-1).
+
 Se analiza el archivo de imagen con
 `ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36`.
 Cada ejecución descarga la base de vulnerabilidades y la de Java en una caché

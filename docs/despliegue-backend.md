@@ -134,13 +134,15 @@ de las bases resueltas cuando Buildx suministra su procedencia. La fijación de 
 por digest requiere revisión del manifiesto y aprobación expresa. Sus actualizaciones
 requieren revisión de parches, reconstrucción y análisis de la imagen.
 
-En la etapa runtime, APT actualiza solo los paquetes instalados `libc6`,
-`libc-bin` y `locales`. La construcción registra sus versiones y falla si
-alguna queda por debajo de `2.39-0ubuntu8.13`, usando la comparación de versiones
-de Debian. Este mínimo corrige CVE-2026-136270 en Ubuntu Noble. Los índices APT
-se retiran de la capa. La versión concreta que resuelve APT depende del estado
-de los repositorios de Ubuntu en el momento del build. La imagen publicada
-se sigue identificando por su digest.
+En la etapa runtime, una sola actualización de índices APT sirve para
+actualizar los paquetes instalados `libc6`, `libc-bin`, `locales`, `login` y
+`passwd`. La construcción registra sus versiones y exige un mínimo mediante
+`dpkg --compare-versions`. Para los tres paquetes de glibc, el mínimo es
+`2.39-0ubuntu8.13` por CVE-2026-136270. Para `login` y `passwd`, es
+`1:4.13+dfsg1-4ubuntu3.4` por CVE-2026-150246. Se admiten revisiones posteriores.
+Los índices APT se retiran de la capa. La versión concreta depende de los
+repositorios de Ubuntu disponibles durante la construcción. La imagen
+publicada se identifica por su digest. [Aviso de seguridad de Ubuntu](https://ubuntu.com/security/notices/USN-9867-1).
 
 En un entorno autorizado, una construcción diagnóstica local puede verificar el Dockerfile:
 
