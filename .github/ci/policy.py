@@ -1,4 +1,5 @@
 """Comprueba la evidencia local y genera informes que se pueden publicar."""
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -15,6 +16,12 @@ ARCHIVE = OUTPUT / "image/backend.tar"
 IDENTITY = OUTPUT / "image/identity.json"
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}\Z")
 IDENTIFIER = re.compile(r"[A-Za-z0-9_.:+~-]{1,150}\Z")
+SHADOW_CVE = "CVE-2026-150246"
+SHADOW_PACKAGES = ("login", "passwd")
+SHADOW_VERSION = "1:4.13+dfsg1-4ubuntu3.4"
+SHADOW_EXPIRY = datetime(2026, 12, 20, tzinfo=timezone.utc)
+SHADOW_ADVISORY = "https://ubuntu.com/security/notices/USN-9867-1"
+SHADOW_REASON = "Canonical confirma esta revisión de Noble como corregida en USN-9867-1."
 
 
 def require(condition, message):
@@ -57,11 +64,31 @@ def safe_identifier(value):
     return value if isinstance(value, str) and IDENTIFIER.fullmatch(value) else "[omitido]"
 
 
-def evaluate(report):
+def installed_shadow_fix(packages, name):
+    entries = [package for package in packages if package.get("Name") == name]
+    if len(entries) != 1:
+        return False
+    package = entries[0]
+    epoch = package.get("Epoch")
+    return (type(epoch) is int and epoch == 1
+            and f'{epoch}:{package.get("Version")}-{package.get("Release")}' == SHADOW_VERSION)
+
+
+def evaluate(report, *, now=None):
     require(isinstance(report, dict) and report.get("SchemaVersion") == 2, "Esquema de Trivy inválido.")
     require(report.get("ArtifactType") == "container_image", "El informe no corresponde a una imagen.")
     results = list_field(report, "Results")
     require(results, "Informe sin resultados.")
+    metadata = report.get("Metadata")
+    os_metadata = metadata.get("OS") if isinstance(metadata, dict) else None
+    os_results = [result for result in results if result.get("Class") == "os-pkgs"]
+    noble = (isinstance(os_metadata, dict) and os_metadata.get("Family") == "ubuntu"
+             and os_metadata.get("Name") == "24.04"
+             and len(os_results) == 1 and os_results[0].get("Type") == "ubuntu")
+    shadow_packages = list_field(os_results[0], "Packages") if noble else []
+    shadow_fixed = {name for name in SHADOW_PACKAGES if installed_shadow_fix(shadow_packages, name)}
+    before_expiry = (datetime.now(timezone.utc) if now is None else now) < SHADOW_EXPIRY
+    shadow_detected = False
     operating_system = java = False
     findings = []
     secret_count = 0
@@ -81,23 +108,39 @@ def evaluate(report):
                     and isinstance(issue.get("PkgName"), str) and issue["PkgName"]
                     and isinstance(issue.get("InstalledVersion"), str) and issue["InstalledVersion"],
                     "Vulnerabilidad incompleta.")
-            fix = issue.get("FixedVersion") or ""
+            fix = issue.get("FixedVersion", "")
             require(isinstance(fix, str), "Corrección inválida en el informe.")
             decision = "informar"
             if severity == "CRITICAL" or (severity == "HIGH" and fix.strip()):
                 decision = "bloquear"
             elif severity == "HIGH":
                 decision = "requiere revisión expresa"
-            findings.append({
+            finding = {
                 "id": safe_identifier(issue["VulnerabilityID"]),
                 "package": safe_identifier(issue["PkgName"]),
                 "installed": safe_identifier(issue["InstalledVersion"]),
                 "fixed": ", ".join(safe_identifier(version.strip()) for version in fix.split(",")) if fix else "",
                 "severity": severity, "decision": decision,
-            })
+            }
+            if issue["VulnerabilityID"] == SHADOW_CVE:
+                shadow_detected = True
+                expected_pkg_id = f'{issue["PkgName"]}@{SHADOW_VERSION}'
+                if (before_expiry and noble and result is os_results[0]
+                        and severity == "HIGH" and issue["PkgName"] in shadow_fixed
+                        and issue["InstalledVersion"] == SHADOW_VERSION and not fix
+                        and issue.get("Status", "unknown") in ("affected", "unknown")
+                        and issue.get("PkgID", expected_pkg_id) == expected_pkg_id):
+                    finding["decision"] = "exceptuar"
+                    finding["exception"] = {
+                        "reason": SHADOW_REASON, "expires_at": SHADOW_EXPIRY.isoformat(), "reference": SHADOW_ADVISORY,
+                    }
+            findings.append(finding)
     require(operating_system and java, "Falta evidencia del análisis de Ubuntu o del JAR de Spring Boot.")
-    passed = secret_count == 0 and all(finding["decision"] == "informar" for finding in findings)
-    return {"passed": passed, "coverage": ["ubuntu", "java"], "secrets": secret_count, "vulnerabilities": findings}
+    passed = secret_count == 0 and all(finding["decision"] in {"informar", "exceptuar"} for finding in findings)
+    outcome = {"passed": passed, "coverage": ["ubuntu", "java"], "secrets": secret_count, "vulnerabilities": findings}
+    if noble and not shadow_detected:
+        outcome["exception_notice"] = f"Trivy ya no detecta {SHADOW_CVE} en la imagen Noble. Se puede retirar la excepción."
+    return outcome
 
 
 def scan_report(raw):
@@ -112,17 +155,26 @@ def scan_report(raw):
         raise ValueError(message) from None
     counts = {severity: sum(finding["severity"] == severity for finding in report["vulnerabilities"])
               for severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")}
-    blocking = [finding for finding in report["vulnerabilities"] if finding["severity"] in {"CRITICAL", "HIGH"}]
+    blocking = [finding for finding in report["vulnerabilities"] if finding["decision"] not in {"informar", "exceptuar"}]
+    excepted = [finding for finding in report["vulnerabilities"] if finding["decision"] == "exceptuar"]
     report.update(total_vulnerabilities=sum(counts.values()), severities=counts, blocking_vulnerabilities=len(blocking),
-                  total_findings=sum(counts.values()) + report["secrets"], blocking_findings=len(blocking) + report["secrets"])
+                  total_findings=sum(counts.values()) + report["secrets"], blocking_findings=len(blocking) + report["secrets"],
+                  excepted_findings=len(excepted))
     write_json(output, report)
     severities = ", ".join(f"{name}={count}" for name, count in counts.items())
     scan_evidence(f"Trivy: cobertura Ubuntu y Java. Hallazgos totales: {report['total_findings']}. "
-                  f"Hallazgos bloqueantes: {report['blocking_findings']}. Vulnerabilidades: {report['total_vulnerabilities']} "
+                  f"Hallazgos bloqueantes efectivos: {report['blocking_findings']}. Hallazgos exceptuados: {len(excepted)}. "
+                  f"Vulnerabilidades: {report['total_vulnerabilities']} "
                   f"({severities}). Vulnerabilidades bloqueantes: {len(blocking)}. Secretos: {report['secrets']}.")
     for finding in blocking:
         scan_evidence(f"- {finding['id']} ({finding['severity']}), {finding['package']} "
                       f"{finding['installed']}, versión corregida: {finding['fixed'] or 'sin corrección disponible'}.")
+    for finding in excepted:
+        exception = finding["exception"]
+        scan_evidence(f"- Exceptuado: {finding['id']} ({finding['severity']}), {finding['package']} {finding['installed']}. "
+                      f"{exception['reason']} Caduca {exception['expires_at']}. {exception['reference']}")
+    if "exception_notice" in report:
+        scan_evidence(report["exception_notice"])
     if report["passed"]:
         scan_evidence("Trivy: política superada.")
     if blocking:

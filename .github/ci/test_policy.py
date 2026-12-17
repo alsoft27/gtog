@@ -1,5 +1,6 @@
 """Prueba las decisiones de publicación sin Docker ni servicios externos."""
 from contextlib import ExitStack, nullcontext
+from datetime import datetime, timezone
 import hashlib
 import io
 import json
@@ -93,7 +94,8 @@ class TrivyPolicyTest(unittest.TestCase):
             policy.scan_report(policy.Path("unused"))
         rendered = log.getvalue()
         self.assertEqual(rendered, "".join(call.args[0] + "\n" for call in summary.call_args_list))
-        for marker in ("cobertura Ubuntu y Java", "Hallazgos totales: 5", "Hallazgos bloqueantes: 3",
+        for marker in ("cobertura Ubuntu y Java", "Hallazgos totales: 5", "Hallazgos bloqueantes efectivos: 3",
+                       "Hallazgos exceptuados: 0",
                        "Vulnerabilidades: 4", "Vulnerabilidades bloqueantes: 2",
                        "Secretos: 1", "CVE-2099-0001 (HIGH), bash 1.1", "versión corregida: 1.2",
                        "bloqueada por vulnerabilidades", "bloqueada por secretos"):
@@ -108,6 +110,125 @@ class TrivyPolicyTest(unittest.TestCase):
             "PkgName": "bash", "InstalledVersion": "1.1", "FixedVersion": fix,
         }]
         return report
+
+
+class TemporaryTrivyExceptionTest(unittest.TestCase):
+    before_expiry = datetime(2026, 12, 19, 23, 59, 59, tzinfo=timezone.utc)
+    expiry = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    version = "1:4.13+dfsg1-4ubuntu3.4"
+
+    @classmethod
+    def report_with(cls, *names, **issue_fields):
+        report = clean_report()
+        report["Metadata"] = {"OS": {"Family": "ubuntu", "Name": "24.04"}}
+        result = report["Results"][0]
+        result["Packages"] += [{"Name": name, "Epoch": 1, "Version": "4.13+dfsg1", "Release": "4ubuntu3.4"}
+                               for name in ("login", "passwd")]
+        result["Vulnerabilities"] = [dict({
+            "VulnerabilityID": "CVE-2026-150246", "PkgName": name, "PkgID": f"{name}@{cls.version}",
+            "Severity": "HIGH", "InstalledVersion": cls.version, "Status": "affected",
+        }, **issue_fields) for name in names]
+        return report
+
+    def test_exact_match_keeps_both_findings_with_reason_reference_and_expiry(self):
+        report = self.report_with("login", "passwd")
+        passwd = report["Results"][0]["Vulnerabilities"][1]
+        del passwd["Status"], passwd["PkgID"]
+        outcome = policy.evaluate(report, now=self.before_expiry)
+        self.assertTrue(outcome["passed"])
+        self.assertEqual(["login", "passwd"], [finding["package"] for finding in outcome["vulnerabilities"]])
+        for finding in outcome["vulnerabilities"]:
+            self.assertEqual("exceptuar", finding["decision"])
+            self.assertEqual(self.version, finding["installed"])
+            self.assertEqual("2026-12-20T00:00:00+00:00", finding["exception"]["expires_at"])
+            self.assertEqual("https://ubuntu.com/security/notices/USN-9867-1", finding["exception"]["reference"])
+            self.assertIn("Canonical", finding["exception"]["reason"])
+
+    def test_blocks_other_versions_packages_cves_and_critical(self):
+        for fields in ({"InstalledVersion": "1:4.13+dfsg1-4ubuntu3.2"},
+                       {"InstalledVersion": "1:4.13+dfsg1-4ubuntu3.5"},
+                       {"VulnerabilityID": "CVE-2026-150247"}, {"Severity": "CRITICAL"}):
+            with self.subTest(fields=fields):
+                result = policy.evaluate(self.report_with("login", **fields), now=self.before_expiry)
+                self.assertFalse(result["passed"])
+                self.assertNotIn("exception", result["vulnerabilities"][0])
+        report = self.report_with("uidmap")
+        report["Results"][0]["Packages"].append(dict(report["Results"][0]["Packages"][1], Name="uidmap"))
+        self.assertFalse(policy.evaluate(report, now=self.before_expiry)["passed"])
+
+    def test_requires_consistent_distribution_and_package_inventory(self):
+        for metadata in (None, {}, {"OS": {"Family": "ubuntu", "Name": "22.04"}},
+                         {"OS": {"Family": "debian", "Name": "24.04"}}):
+            with self.subTest(metadata=metadata):
+                report = self.report_with("login")
+                report["Metadata"] = metadata
+                self.assertFalse(policy.evaluate(report, now=self.before_expiry)["passed"])
+        for change in ({"Release": "4ubuntu3.2"}, {"Epoch": True}, {"Epoch": None}, {"Name": "uidmap"}):
+            with self.subTest(change=change):
+                report = self.report_with("login")
+                report["Results"][0]["Packages"][1].update(change)
+                self.assertFalse(policy.evaluate(report, now=self.before_expiry)["passed"])
+        report = self.report_with("login")
+        report["Results"][1]["Vulnerabilities"] = report["Results"][0].pop("Vulnerabilities")
+        self.assertFalse(policy.evaluate(report, now=self.before_expiry)["passed"])
+
+    def test_blocks_if_trivy_supplies_a_fix_or_conflicting_status_or_package_id(self):
+        for fields in ({"FixedVersion": self.version}, {"FixedVersion": " "}, {"Status": "fixed"},
+                       {"PkgID": "login@1:4.13+dfsg1-4ubuntu3.2"}):
+            with self.subTest(fields=fields):
+                report = self.report_with("login", **fields)
+                self.assertFalse(policy.evaluate(report, now=self.before_expiry)["passed"])
+        with self.assertRaises(ValueError):
+            policy.evaluate(self.report_with("login", FixedVersion=None), now=self.before_expiry)
+
+    def test_blocks_at_the_exact_utc_expiry_and_after(self):
+        report = self.report_with("passwd")
+        for now in (self.expiry, datetime(2026, 12, 21, tzinfo=timezone.utc)):
+            with self.subTest(now=now):
+                outcome = policy.evaluate(report, now=now)
+                self.assertFalse(outcome["passed"])
+                self.assertNotIn("exception", outcome["vulnerabilities"][0])
+
+    def test_absence_produces_removal_notice_without_blocking_even_after_expiry(self):
+        report = self.report_with()
+        report["Results"][0]["Packages"][1]["Release"] = "4ubuntu3.5"
+        outcome = policy.evaluate(report, now=self.expiry)
+        self.assertTrue(outcome["passed"])
+        self.assertIn("Se puede retirar la excepción", outcome["exception_notice"])
+        self.assertNotIn("exception_notice", policy.evaluate(clean_report(), now=self.expiry))
+        report["Results"][0]["Vulnerabilities"] = self.report_with("login", Severity="LOW")["Results"][0]["Vulnerabilities"]
+        self.assertNotIn("exception_notice", policy.evaluate(report, now=self.expiry))
+
+    def test_scan_report_and_summary_separate_effective_blocks_and_exceptions(self):
+        report = self.report_with("login", "passwd")
+        report["Results"][0]["Vulnerabilities"].extend(
+            self.report_with("login", Severity="CRITICAL")["Results"][0]["Vulnerabilities"])
+        with patch.object(policy.Path, "read_text", return_value=json.dumps(report)), patch.object(
+                policy, "datetime", wraps=datetime) as clock, patch.object(policy, "write_json") as write, patch.object(
+                policy, "summary") as summary, patch.object(policy.sys, "stdout", new_callable=io.StringIO) as log:
+            clock.now.return_value = self.before_expiry
+            with self.assertRaisesRegex(ValueError, "Trivy bloqueó"):
+                policy.scan_report(policy.Path("unused"))
+        sanitized = write.call_args.args[1]
+        self.assertEqual(3, sanitized["total_findings"])
+        self.assertEqual(1, sanitized["blocking_findings"])
+        self.assertEqual(2, sanitized["excepted_findings"])
+        self.assertEqual(3, len(sanitized["vulnerabilities"]))
+        rendered = log.getvalue()
+        self.assertEqual(rendered, "".join(call.args[0] + "\n" for call in summary.call_args_list))
+        for marker in ("Hallazgos totales: 3", "Hallazgos bloqueantes efectivos: 1", "Hallazgos exceptuados: 2",
+                       "CVE-2026-150246 (CRITICAL)", "Exceptuado: CVE-2026-150246 (HIGH)",
+                       "2026-12-20T00:00:00+00:00", "https://ubuntu.com/security/notices/USN-9867-1"):
+            self.assertIn(marker, rendered)
+
+    def test_scan_report_and_summary_publish_removal_notice(self):
+        with patch.object(policy.Path, "read_text", return_value=json.dumps(self.report_with())), patch.object(
+                policy, "write_json") as write, patch.object(policy, "scan_evidence") as evidence:
+            policy.scan_report(policy.Path("unused"))
+        sanitized = write.call_args.args[1]
+        self.assertTrue(sanitized["passed"])
+        self.assertEqual(0, sanitized["excepted_findings"])
+        self.assertIn(sanitized["exception_notice"], [call.args[0] for call in evidence.call_args_list])
 
 
 class RegistryPolicyTest(unittest.TestCase):

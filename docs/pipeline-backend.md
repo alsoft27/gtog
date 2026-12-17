@@ -151,8 +151,9 @@ CVE-2026-150246 (HIGH) en `login` y `passwd` instalados en
 `1:4.13+dfsg1-4ubuntu3.4`. Los dos binarios `linux/amd64` se descargaron desde
 `noble-security` y se verificaron contra el tamaño y SHA-256 de su índice APT.
 El Dockerfile incluye ambos paquetes en la actualización dirigida del runtime.
-La comprobación de la imagen corregida queda para una ejecución autorizada
-del pipeline. [Ficha de Canonical](https://ubuntu.com/security/CVE-2026-150246),
+Una ejecución posterior encontró ambos paquetes en la versión corregida, pero
+Trivy seguía informando que la corrección no estaba disponible.
+[Ficha de Canonical](https://ubuntu.com/security/CVE-2026-150246),
 [USN-9867-1](https://ubuntu.com/security/notices/USN-9867-1).
 
 Se analiza el archivo de imagen con
@@ -165,15 +166,28 @@ análisis usan el UID y GID del runner, con caché, `HOME` y `TMPDIR` en directo
 privados. Se bloquean las vulnerabilidades Critical, las High con corrección,
 las High sin corrección hasta revisión expresa, y cualquier hallazgo de secretos.
 Medium y Low se informan. Los fallos del analizador o de las bases y los informes
-vacíos, inválidos o incompletos también bloquean. No existen exclusiones
-automáticas. Una vulnerabilidad bloqueante requiere revisar la evidencia antes
-de proponer cambios de bases o dependencias.
+vacíos, inválidos o incompletos también bloquean. Una vulnerabilidad bloqueante
+requiere revisar la evidencia antes de proponer cambios de bases o dependencias.
 
-El log y el resumen detallan la cobertura, los recuentos por severidad, los
-bloqueos, los secretos detectados y las versiones instaladas y corregidas de
-los hallazgos bloqueantes. Distinguen un fallo del escáner, un informe inválido,
-un bloqueo por política y un error de limpieza. La limpieza fallida bloquea la
-publicación y conserva el informe ya generado.
+**Excepción temporal para CVE-2026-150246.** El evaluador solo la aplica a
+hallazgos HIGH de `login` y `passwd` instalados exactamente en
+`1:4.13+dfsg1-4ubuntu3.4`, con Ubuntu 24.04 en los metadatos de Trivy y la
+versión corroborada por el inventario de paquetes de Ubuntu del mismo informe.
+El hallazgo debe seguir figurando sin versión corregida en los datos de
+Trivy. Si la evidencia falta o se contradice, se aplica el bloqueo. La
+excepción caduca automáticamente el **20 de diciembre de 2026 a las 00:00 UTC**.
+Si el informe de la imagen Noble deja de contener el CVE, el evaluador avisa
+de que se puede retirar la excepción. La comprobación
+en un workflow queda pendiente de una ejecución autorizada.
+[Aviso oficial de Canonical](https://ubuntu.com/security/notices/USN-9867-1).
+
+El informe saneado y el Summary separan los hallazgos totales, los bloqueos
+efectivos y los hallazgos exceptuados. Cada excepción conserva el CVE, la
+severidad, el paquete, la versión instalada, el motivo, el aviso oficial y la
+caducidad. El informe conserva todos los hallazgos. El log y el Summary
+distinguen fallos del escáner, informes inválidos, bloqueos por política y
+errores de limpieza. La limpieza fallida bloquea la publicación y conserva
+el informe ya generado.
 
 La validación local de la corrección superó las 1.464 pruebas Maven en
 `gtog_test` sin fallos, errores ni omisiones, y las 27 pruebas del pipeline,
